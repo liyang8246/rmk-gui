@@ -1,6 +1,7 @@
 import type { BatteryStatus, ConnectionType } from '../rynk'
 import type { KeyboardDevice, KeyboardStatus } from '../stores/keyboard/types'
 import { match, P } from 'ts-pattern'
+import { activeConnection } from '../rynk/core'
 import { renderVariants } from './layout'
 
 export interface BatteryCell {
@@ -37,20 +38,8 @@ export function batteryCells(status: KeyboardStatus | null): BatteryCell[] {
   ].filter(c => c.level !== null)
 }
 
-/// Which transport the keyboard is actually typing over, or null when neither
-/// is up. Mirrors the firmware's own `ConnectionStatus::decide_active`: readiness
-/// decides, and `preferred` only breaks a tie. `GetConnectionType` answers with
-/// `preferred` alone, so reading it reports USB on a BLE-only link.
 export function activeOutput(status: KeyboardStatus | null): ConnectionType | null {
-  const connection = status?.connectionStatus
-  if (!connection) return null
-  // Suspended USB stays routable for remote wakeup, so it counts as ready.
-  const usb = connection.usb === 'Configured' || connection.usb === 'Suspended'
-  const ble = connection.ble.state === 'Connected'
-  if (usb && ble) return connection.preferred
-  if (usb) return 'Usb'
-  if (ble) return 'Ble'
-  return null
+  return status ? activeConnection(status.connectionStatus) ?? null : null
 }
 
 export function outputLabel(type: ConnectionType | null): 'USB' | 'BLE' | '—' {

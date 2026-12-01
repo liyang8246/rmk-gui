@@ -1,3 +1,5 @@
+import type { ConnectionStatus } from './wasm/rynk_wasm.js'
+
 export interface JsByteLink {
   send: (frame: Uint8Array) => Promise<void>
   recv: () => Promise<Uint8Array>
@@ -151,21 +153,25 @@ export async function probeVersion(link: JsByteLink, timeoutMs = PROBE_TIMEOUT_M
   }
 }
 
-/// One core speaks one protocol version; its handshake rejects any other with
-/// `VersionMismatch`, so every probed version loads it.
-async function loadCore() {
-  return await import('./wasm/rynk_wasm.js')
+let initializedCore: typeof import('./wasm/rynk_wasm.js') | undefined
+
+async function loadCore(wasm?: BufferSource) {
+  const core = await import('./wasm/rynk_wasm.js')
+  await core.default(wasm ? { module_or_path: wasm } : undefined)
+  initializedCore = core
+  return core
+}
+
+export function activeConnection(status: ConnectionStatus) {
+  return initializedCore?.decide_active_connection(status)
 }
 
 /// `wasm` overrides where the module is fetched from. The browser default
 /// resolves it next to the JS glue, which Node's fetch cannot do (file: URL).
 export async function connectClient(link: JsByteLink, wasm?: BufferSource, timeoutMs?: number) {
-  // Start the fetch and compile now so they overlap the probe round trip.
-  // loadCore resolves to this same in-flight import; a failed probe leaves it caught.
   import('./wasm/rynk_wasm.js').catch(() => {})
   const { major, minor } = await probeVersion(link, timeoutMs)
-  const core = await loadCore()
-  await core.default(wasm ? { module_or_path: wasm } : undefined)
+  const core = await loadCore(wasm)
   const client = await core.connect(link)
   return { client, major, minor }
 }
@@ -175,8 +181,7 @@ export async function connectClient(link: JsByteLink, wasm?: BufferSource, timeo
 /// next; a TS union cannot be iterated, so the wasm hands over the values.
 /// Initialising twice is cheap — the glue returns the module it already has.
 export async function keycodeTables(wasm?: BufferSource) {
-  const core = await loadCore()
-  await core.default(wasm ? { module_or_path: wasm } : undefined)
+  const core = await loadCore(wasm)
   return {
     hid: core.all_hid_keycodes(),
     // Parallel to `hid`: the wire byte a keyboard macro stores a key as. The

@@ -3,6 +3,7 @@ import type net from 'node:net'
 import type { KeyboardConfig } from '../src/stores'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { activeOutput } from '../src/lib/device'
 import { fromSteps } from '../src/lib/macro-editor'
 import { keycodeTables } from '../src/rynk/core'
 import { keyboardStore } from '../src/stores'
@@ -62,7 +63,7 @@ it('connects and lands the whole fixture config in the store', () => {
   expect(config.forks[0]!.trigger).toEqual({ Single: { Key: { Hid: 'A' } } })
   // Tables come padded to capacity on this firmware.
   expect(config.combos).toHaveLength(caps.max_combos)
-  expect(config.morses).toHaveLength(caps.max_morse)
+  expect(config.morses).toHaveLength(caps.max_morses)
   expect(config.forks).toHaveLength(caps.max_forks)
   expect(config.macros).toHaveLength(caps.max_macros)
   expect(config.defaultLayer).toBe(0)
@@ -74,7 +75,10 @@ it('connects and lands the whole fixture config in the store', () => {
 
 it('streams the fixture topics into the status', async () => {
   // test_topics publishes wpm/layer/led/sleep on a 200ms cadence.
-  await vi.waitFor(() => expect(keyboardStore.status!.wpm).toBeGreaterThan(0), { timeout: 5_000 })
+  await vi.waitFor(() => {
+    expect(keyboardStore.status!.wpm).toBeGreaterThan(0)
+    expect(activeOutput(keyboardStore.status)).toBe('Usb')
+  }, { timeout: 5_000 })
 })
 
 it('writes a key and restores it', async () => {
@@ -117,8 +121,9 @@ it('rewrites the fixture fork and restores it', async () => {
   const original = snapshot(keyboardStore.config!.forks[0]!)
   const swapped = {
     ...original,
-    negative_output: original.positive_output,
+    negative_output: 'Transparent' as const,
     positive_output: original.negative_output,
+    layers: 1,
   }
   expect((await keyboardStore.setFork(0, swapped)).isOk()).toBe(true)
   expect(keyboardStore.config!.forks[0]).toEqual(swapped)

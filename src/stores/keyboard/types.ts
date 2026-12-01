@@ -1,10 +1,8 @@
 import type {
   BatteryStatus,
   BehaviorConfig,
-  BleStatus,
   Combo,
   ConnectionStatus,
-  ConnectionType,
   DeviceCapabilities,
   DeviceInfo,
   EncoderAction,
@@ -56,10 +54,7 @@ export interface KeyboardConfig {
 
 export interface KeyboardStatus {
   batteryStatus: BatteryStatus
-  /// null unless the device reports `ble_enabled`.
-  bleStatus: BleStatus | null
   connectionStatus: ConnectionStatus
-  connectionType: ConnectionType
   currentLayer: number
   ledIndicator: LedIndicator
   lockStatus: LockStatus

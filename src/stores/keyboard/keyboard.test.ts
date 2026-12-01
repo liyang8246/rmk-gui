@@ -1,6 +1,7 @@
-import type { ConnectedDevice, DeviceCapabilities, EncoderAction, Fork, KeyAction, MacroOp, Morse, RynkClient, StorageResetMode, TopicEvent } from '../../rynk'
+import type { BatteryStatus, ConnectedDevice, ConnectionStatus, DeviceCapabilities, EncoderAction, Fork, KeyAction, MacroOp, Morse, RynkClient, StorageResetMode, TopicEvent } from '../../rynk'
 import type { KeyboardConfig } from './types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseBackup } from '../../lib/backup'
 
 const connectClient = vi.hoisted(() => vi.fn())
 vi.mock('../../rynk', () => ({ connectClient }))
@@ -17,7 +18,7 @@ const CAPS: DeviceCapabilities = {
   max_macros: 0,
   macro_space_size: 256,
   macros_writable: true,
-  max_morse: 0,
+  max_morses: 0,
   max_patterns_per_key: 4,
   max_forks: 0,
   storage_enabled: true,
@@ -26,16 +27,18 @@ const CAPS: DeviceCapabilities = {
   num_split_peripherals: 0,
   ble_enabled: false,
   num_ble_profiles: 0,
+  max_connections: 0,
+  dongle_profile: undefined,
   max_payload_size: 64,
   max_bulk_keys: 16,
   max_bulk_items: 4,
   bulk_transfer_supported: true,
 }
 
-const BLE_CAPS: DeviceCapabilities = { ...CAPS, ble_enabled: true, num_ble_profiles: 3 }
+const BLE_CAPS: DeviceCapabilities = { ...CAPS, ble_enabled: true, num_ble_profiles: 3, max_connections: 2 }
 
 /// Every optional table present, for the morse/fork/encoder mutations.
-const FULL_CAPS: DeviceCapabilities = { ...CAPS, max_morse: 2, max_forks: 1, num_encoders: 1 }
+const FULL_CAPS: DeviceCapabilities = { ...CAPS, max_morses: 2, max_forks: 1, num_encoders: 1 }
 
 function emptyMorse(): Morse {
   return {
@@ -75,6 +78,7 @@ function emptyFork(): Fork {
     match_none: state(),
     kept_modifiers: mods(),
     bindable: false,
+    layers: 0xFFFFFFFF,
   }
 }
 
@@ -119,7 +123,9 @@ class FakeClient {
 
   defaultLayer = 0
   matrixReads = 0
-  bleProfile = 0
+  connectionStatus: ConnectionStatus = { usb: 'Configured', ble: [], selected: 0, preferred: 'Usb' }
+  battery: BatteryStatus = 'Unavailable'
+  pushTopic?: (event: TopicEvent) => void
   /// Queued failure for the next session-ending command (reboot et al).
   failEndSession: Error | null = null
   private killTopic: ((e: Error) => void) | null = null
@@ -167,16 +173,8 @@ class FakeClient {
     })
   }
 
-  get_battery_status() { return this.log('get_battery_status', 'Unavailable') }
-  get_ble_status() { return this.log('get_ble_status', { profile: this.bleProfile, state: 'Inactive' }) }
-  get_connection_status() {
-    return this.log('get_connection_status', {
-      usb: 'Configured',
-      ble: { profile: 0, state: 'Inactive' },
-    })
-  }
-
-  get_connection_type() { return this.log('get_connection_type', 'Usb') }
+  get_battery_status() { return this.log('get_battery_status', this.battery) }
+  get_connection_status() { return this.log('get_connection_status', structuredClone(this.connectionStatus)) }
   get_current_layer() { return this.log('get_current_layer', 0) }
   get_led_indicator() {
     return this.log('get_led_indicator', {
@@ -259,12 +257,14 @@ class FakeClient {
 
   async switch_ble_profile(slot: number) {
     this.calls.push(`switch_ble_profile:${slot}`)
-    this.bleProfile = slot
   }
 
   async clear_ble_profile(slot: number) {
     this.calls.push(`clear_ble_profile:${slot}`)
-    if (this.bleProfile === slot) this.bleProfile = 0
+  }
+
+  async disconnect_ble_profile(slot: number) {
+    this.calls.push(`disconnect_ble_profile:${slot}`)
   }
 
   async storage_reset(mode: StorageResetMode) {
@@ -286,7 +286,8 @@ class FakeClient {
   }
 
   next_topic(): Promise<TopicEvent> {
-    return new Promise((_resolve, reject) => {
+    return new Promise((resolve, reject) => {
+      this.pushTopic = resolve
       this.killTopic = reject
     })
   }
@@ -326,6 +327,13 @@ describe('connect', () => {
     expect(keyboardStore.config?.keymap).toEqual([[['No', 'No']]])
     expect(keyboardStore.status?.matrixState).toEqual({ pressed_bitmap: [0] })
     expect(client.freed).toBe(false)
+  })
+
+  it('reads a wired keyboard’s battery during connection', async () => {
+    const client = new FakeClient()
+    client.battery = { Available: { charge_state: 'Charging', level: 42 } }
+    await connected(client)
+    expect(keyboardStore.status?.batteryStatus).toEqual(client.battery)
   })
 
   it('labels the session with the reported product name', async () => {
@@ -536,10 +544,21 @@ describe('import', () => {
     expect(client.calls).toHaveLength(before)
   })
 
+  it('restores Rynk 0.2 steno keys and all-layer overrides', async () => {
+    await fullConnected()
+    const backup = JSON.stringify({
+      config: { ...keyboardStore.config, keymap: [[[{ Single: { Steno: 0 } }, { Single: { Steno: 63 } }]]] },
+    }, (key, value) => key === 'layers' ? undefined : value)
+    const config = parseBackup(backup)!
+    expect((await keyboardStore.importConfig(config)).isOk()).toBe(true)
+    expect(keyboardStore.config?.keymap[0]?.[0]).toEqual([{ Single: { Steno: 'S1' } }, { Single: { Steno: 'X26' } }])
+    expect(keyboardStore.config?.forks[0]?.layers).toBe(0xFFFFFFFF)
+  })
+
   it('writes every table then refetches the device view', async () => {
     const client = await fullConnected()
     // Reads through the store's $state proxy; structuredClone can't.
-    const config = JSON.parse(JSON.stringify(keyboardStore.config)) as KeyboardConfig
+    const config = parseBackup(JSON.stringify(keyboardStore.config))!
     config.keymap[0]![0]![1] = 'Transparent'
     client.calls.length = 0
 
@@ -585,37 +604,41 @@ describe('link death', () => {
 })
 
 describe('ble', () => {
-  async function bleConnected(): Promise<FakeClient> {
+  async function bleConnected(caps = BLE_CAPS): Promise<FakeClient> {
     const client = new FakeClient()
-    client.caps = BLE_CAPS
+    client.caps = caps
+    const count = caps.num_ble_profiles + Number(caps.dongle_profile !== undefined)
+    client.connectionStatus.ble = Array.from({ length: count }, () => ({ state: 'Inactive', bonded: false }))
     return await connected(client)
   }
 
-  it('caches the refreshed status', async () => {
-    const client = await bleConnected()
-    client.bleProfile = 2
-    const result = await keyboardStore.refreshBleStatus()
-    expect(result._unsafeUnwrap()).toEqual({ profile: 2, state: 'Inactive' })
-    expect(keyboardStore.status?.bleStatus).toEqual({ profile: 2, state: 'Inactive' })
-  })
-
-  it('switches a profile and reads the new status back', async () => {
+  it('takes selection and all profile states from connection pushes', async () => {
     const client = await bleConnected()
     client.calls.length = 0
-    const result = await keyboardStore.switchBleProfile(1)
-    expect(result.isOk()).toBe(true)
-    expect(client.calls).toEqual(['switch_ble_profile:1', 'get_ble_status'])
-    expect(keyboardStore.status?.bleStatus?.profile).toBe(1)
+    expect((await keyboardStore.switchBleProfile(1)).isOk()).toBe(true)
+    expect(client.calls).toEqual(['switch_ble_profile:1'])
+    expect(keyboardStore.status?.connectionStatus.selected).toBe(0)
+
+    const snapshot: ConnectionStatus = {
+      ...client.connectionStatus,
+      selected: 1,
+      ble: [
+        { state: 'Connected', bonded: true },
+        { state: 'Connected', bonded: true },
+        { state: 'Inactive', bonded: false },
+      ],
+    }
+    client.pushTopic!({ ConnectionChange: snapshot })
+    await vi.waitFor(() => expect(keyboardStore.status?.connectionStatus).toEqual(snapshot))
   })
 
-  it('clears a profile and reads the new status back', async () => {
-    const client = await bleConnected()
-    client.bleProfile = 1
+  it('allows switching, disconnecting and clearing the advertised dongle slot', async () => {
+    const client = await bleConnected({ ...BLE_CAPS, dongle_profile: 3 })
     client.calls.length = 0
-    const result = await keyboardStore.clearBleProfile(1)
-    expect(result.isOk()).toBe(true)
-    expect(client.calls).toEqual(['clear_ble_profile:1', 'get_ble_status'])
-    expect(keyboardStore.status?.bleStatus?.profile).toBe(0)
+    expect((await keyboardStore.switchBleProfile(3)).isOk()).toBe(true)
+    expect((await keyboardStore.disconnectBleProfile(3)).isOk()).toBe(true)
+    expect((await keyboardStore.clearBleProfile(3)).isOk()).toBe(true)
+    expect(client.calls).toEqual(['switch_ble_profile:3', 'disconnect_ble_profile:3', 'clear_ble_profile:3'])
   })
 
   it('rejects an out-of-range slot without touching the device', async () => {

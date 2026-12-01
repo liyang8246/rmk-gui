@@ -19,6 +19,7 @@
   const NO_MOUSE: MouseButtons = { button1: false, button2: false, button3: false, button4: false, button5: false, button6: false, button7: false, button8: false }
   const NO_STATE: StateBits = { modifiers: { ...NO_MODIFIERS }, leds: NO_LEDS, mouse: NO_MOUSE }
 
+  const ALL_LAYERS = 0xFFFFFFFF
   const EMPTY: Fork = {
     trigger: 'No',
     negative_output: 'No',
@@ -27,6 +28,7 @@
     match_none: structuredClone(NO_STATE),
     kept_modifiers: { ...NO_MODIFIERS },
     bindable: false,
+    layers: ALL_LAYERS,
   }
 
   const MODS = [
@@ -50,6 +52,7 @@
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const forks = $derived(keyboardStore.config?.forks ?? [])
+  const layers = $derived(Array.from({ length: Math.min(caps?.num_layers ?? 0, 32) }, (_, layer) => layer))
   /// A slot with no trigger key is free; the firmware always reports the full
   /// array, so a draft claims the first empty one.
   const visible = $derived(forks
@@ -90,11 +93,17 @@
     picking = null
     const fork = forks[target.slot]
     if (!fork) return
-    if (action === 'Transparent') {
-      toast.warning('An override cannot be transparent')
+    if (action === 'Transparent' && target.field !== 'negative_output') {
+      toast.warning('Only the fallback can pass the original key through')
       return
     }
     save(target.slot, { ...fork, [target.field]: action })
+  }
+
+  function toggleLayer(slot: number, fork: Fork, layer: number) {
+    const mask = fork.layers === ALL_LAYERS ? 0 : fork.layers
+    // JS bitwise operators return a signed integer, but Rynk expects u32.
+    save(slot, { ...fork, layers: (mask ^ (1 << layer)) >>> 0 })
   }
 
   function toggleMod(slot: number, side: 'match_any' | 'match_none' | 'kept', flag: keyof ModifierCombination) {
@@ -197,6 +206,22 @@
           </div>
 
           {#snippet advanced()}
+            <FieldRow label='Trigger layers'>
+              <span class='inline-flex flex-wrap gap-1'>
+                <ToggleChip pressed={fork.layers === ALL_LAYERS} onclick={() => save(entry.slot, { ...fork, layers: ALL_LAYERS })}>
+                  All
+                </ToggleChip>
+                {#each layers as layer (layer)}
+                  <ToggleChip
+                    mono
+                    pressed={fork.layers !== ALL_LAYERS && (fork.layers & (1 << layer)) !== 0}
+                    onclick={() => toggleLayer(entry.slot, fork, layer)}
+                  >
+                    {layer}
+                  </ToggleChip>
+                {/each}
+              </span>
+            </FieldRow>
             <FieldRow label='Suppress when' hint='Any of these held keeps the override off.'>
               {@render modChips(entry.slot, 'match_none', fork.match_none.modifiers)}
             </FieldRow>
@@ -222,9 +247,6 @@
       {/if}
     </div>
 
-    <p class='mt-3.5 text-xs text-muted-foreground'>
-      With no modifier condition, an override always takes its “matched” branch.
-    </p>
   {/if}
 </ScreenScroll>
 

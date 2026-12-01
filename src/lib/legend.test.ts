@@ -2,7 +2,7 @@ import type { DeviceCapabilities } from '../rynk'
 import { describe, expect, it } from 'vitest'
 import { capLegend } from './legend'
 
-const CAPS = { ble_enabled: true, num_ble_profiles: 3, is_split: false } as DeviceCapabilities
+const CAPS = { ble_enabled: true, num_ble_profiles: 3, dongle_profile: 3, is_split: false } as DeviceCapabilities
 
 describe('capLegend', () => {
   it('names a User key from the device that gave it its meaning', () => {

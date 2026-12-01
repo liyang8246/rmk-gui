@@ -25,10 +25,14 @@ tokio = { version = "1.53.1", features = [
 # peers. Neither is reimplemented here — discovery rules belong with the
 # protocol. Pinned by rev: the firmware fixture and the wasm client must speak
 # the same protocol commit, so all three rmk pins move together.
-rynk = { git = "https://github.com/rmk-rs/rmk.git", rev = "7a12a70660e7f04b44ce4fe82cce7ba284584a38" }
-rynk-usb = { git = "https://github.com/rmk-rs/rmk.git", rev = "7a12a70660e7f04b44ce4fe82cce7ba284584a38" }
-rynk-ble = { git = "https://github.com/rmk-rs/rmk.git", rev = "7a12a70660e7f04b44ce4fe82cce7ba284584a38" }
+rynk = { git = "https://github.com/rmk-rs/rmk.git", rev = "70a786836192ac955a035689020d327bdd707799" }
+rynk-usb = { git = "https://github.com/rmk-rs/rmk.git", rev = "70a786836192ac955a035689020d327bdd707799" }
+rynk-ble = { git = "https://github.com/rmk-rs/rmk.git", rev = "70a786836192ac955a035689020d327bdd707799" }
 uuid = { version = "1.24.0", features = [ "v4" ] }
 
 [lints.clippy]
 all = "warn"
+
+# Match Rynk's bluest revision for Linux support on Rust 1.100.
+[patch.crates-io]
+bluest = { git = "https://github.com/alexmoon/bluest", rev = "de787d02a45dbc93ef9bbff6e387dc31651ec882" }

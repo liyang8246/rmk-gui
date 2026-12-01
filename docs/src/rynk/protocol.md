@@ -2,7 +2,7 @@
 
 Rynk is RMK's native host-communication protocol. It carries RMK's canonical
 types (`KeyAction`, `Combo`, `Morse`, `Fork`, `EncoderAction`, `BatteryStatus`,
-`BleStatus`) on the wire as a 3-byte fixed header plus a postcard-encoded
+`ConnectionStatus`) on the wire as a 3-byte fixed header plus a postcard-encoded
 payload, COBS-framed. This page documents the wire format, the command table,
 frame routing, error handling, and the versioning contract.
 
@@ -224,11 +224,11 @@ encodes the domain; the low byte encodes the command within that domain.
 
 | Cmd                | Value    | Request | Response          | Notes          |
 |--------------------|----------|---------|-------------------|----------------|
-| GetConnectionType  | `0x0701` | `()`    | `ConnectionType`  |                |
+| GetConnectionType  | `0x0701` | `()`    | `ConnectionType`  | Preferred transport. |
 | GetConnectionStatus | `0x0702` | `()`   | `ConnectionStatus`| Full snapshot. |
-| GetBleStatus       | `0x0703` | `()`    | `BleStatus`        | `_ble`         |
 | SwitchBleProfile   | `0x0704` | `u8`    | `()`              | `_ble`         |
-| ClearBleProfile    | `0x0705` | `u8`    | `()`              | `_ble`         |
+| ClearBleProfile    | `0x0705` | `u8`    | `()`              | `_ble`, forget bond |
+| DisconnectBleProfile | `0x0706` | `u8` | `()`              | `_ble`, keep bond |
 
 #### Status (`0x08xx`)
 
@@ -236,7 +236,7 @@ encodes the domain; the low byte encodes the command within that domain.
 |---------------------|----------|---------|-------------------|------------------------------------|
 | GetCurrentLayer     | `0x0801` | `()`    | `u8`              |                                    |
 | GetMatrixState      | `0x0802` | `()`    | `MatrixState`     |                                    |
-| GetBatteryStatus    | `0x0803` | `()`    | `BatteryStatus`   | `_ble`                             |
+| GetBatteryStatus    | `0x0803` | `()`    | `BatteryStatus`   | All transports.                    |
 | GetPeripheralStatus | `0x0804` | `u8`    | `PeripheralStatus`| `split`                            |
 | GetWpm              | `0x0805` | `()`    | `u16`             | Snapshot of `WpmUpdate` topic.     |
 | GetSleepState       | `0x0806` | `()`    | `bool`            | Snapshot of `SleepState` topic.    |
@@ -267,7 +267,7 @@ topics! {
 | ConnectionChange    | `0x8003` | `ConnectionStatus`|          |
 | SleepState          | `0x8004` | `bool`            |          |
 | LedIndicatorChange  | `0x8005` | `LedIndicator`    |          |
-| BatteryStatusChange | `0x8006` | `BatteryStatus`   | `_ble`   |
+| BatteryStatusChange | `0x8006` | `BatteryStatus`   |          |
 
 Source: `rmk-types/src/protocol/rynk/command.rs` (`topics!` table)
 
@@ -284,7 +284,6 @@ pub enum TopicEvent {
     ConnectionChange(ConnectionStatus),
     SleepState(bool),
     LedIndicatorChange(LedIndicator),
-    #[cfg(feature = "_ble")]
     BatteryStatusChange(BatteryStatus),
 }
 ```
@@ -425,7 +424,7 @@ framing, versioning, and envelope-decoding failures:
 | `Io(ErrorKind)`    | I/O error from the transport.                                     |
 | `Transport(&'static str, String)` | A transport step (GATT attach, port open, …) failed; the detail string is what a device picker shows when the chosen device can't be reached. |
 | `DeviceNotFound(String)` | No matching device found during discovery.                 |
-| `VersionMismatch { firmware_major, firmware_minor, host_major, host_max_minor }` | Protocol major version mismatch; firmware speaks a different major. |
+| `VersionMismatch { firmware_major, firmware_minor, host_major, host_minor }` | Incompatible protocol version. |
 | `Rejected(RynkError)` | Firmware received the request but answered with an error.     |
 | `Encode(Cmd)`      | Request failed to encode, or exceeds the device's advertised `max_payload_size`. |
 | `Deserialize { cmd, source }` | Response decode failed; `source` is the `postcard::Error`. |
@@ -457,7 +456,7 @@ pub struct ProtocolVersion {
 }
 ```
 
-The current protocol version is `CURRENT = { major: 0, minor: 1 }`.
+The current protocol version is `CURRENT = { major: 0, minor: 3 }`.
 
 Source: `rmk-types/src/protocol/rynk/payload/system.rs`
 (`ProtocolVersion::CURRENT`)
@@ -473,15 +472,11 @@ During `RynkDevice::connect()` the handshake sends `GetVersion` and
 before the capability snapshot is released (`handshake` in
 `rynk/src/device.rs`):
 
-- **Major mismatch** — hard reject with `VersionMismatch`. The host must use
-  a tool matching the firmware's major, or flash firmware matching the host.
-- **Same major, newer minor** — connect, with an informational log. New
-  commands or topics may be unavailable on the host, but existing ones keep
-  working.
+A major mismatch returns `VersionMismatch`. Version 0.x also requires an exact minor match. Starting at 1.0, peers with the same major can connect across minor versions.
 
 ### Compatibility contract
 
-Within a major version, changes must keep old hosts working:
+Starting at 1.0, changes within a major version must keep old hosts working.
 
 - **Adding** a new `Cmd` or topic is a **minor** bump. Old peers answer
   `UnknownCmd` for the new request, or ignore trailing topic bytes they do not

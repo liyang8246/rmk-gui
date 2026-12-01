@@ -10,7 +10,6 @@
   import Unsupported from '../components/ui/Unsupported.svelte'
   import { activeOutput, batteryCells, firmwareVersion, formFactor, outputLabel } from '../lib/device'
   import { toast } from '../lib/toast.svelte'
-  import { dongleSlot } from '../lib/wireless-keys'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
   const device = $derived(keyboardStore.device)
@@ -19,12 +18,8 @@
   const cells = $derived(batteryCells(status))
   const output = $derived(outputLabel(activeOutput(status)))
   const connected = $derived(keyboardStore.connection?.phase === 'connected')
-  const profiles = $derived(caps?.ble_enabled ? (caps.num_ble_profiles ?? 0) : 0)
-  const activeProfile = $derived(status?.bleStatus?.profile ?? -1)
-  /// Only shown once the keyboard reports standing on it: no capability says
-  /// whether the firmware carries the dongle slot at all, and every build
-  /// without it would otherwise gain a row that can never become active.
-  const onDongle = $derived(activeProfile === dongleSlot(caps))
+  const profiles = $derived(caps?.ble_enabled ? status?.connectionStatus.ble ?? [] : [])
+  const locked = $derived(status?.lockStatus.locked ?? true)
 
   let confirming = $state<'reset' | null>(null)
 
@@ -44,14 +39,21 @@
 
   function switchProfile(slot: number) {
     void keyboardStore.switchBleProfile(slot).match(
-      () => toast.success(`Switched to profile ${slot}`),
+      () => toast.info('Profile switch requested'),
+      e => toast.error(describeKeyboardError(e)),
+    )
+  }
+
+  function disconnectProfile(slot: number) {
+    void keyboardStore.disconnectBleProfile(slot).match(
+      () => toast.info('Disconnect requested'),
       e => toast.error(describeKeyboardError(e)),
     )
   }
 
   function clearProfile(slot: number) {
     void keyboardStore.clearBleProfile(slot).match(
-      () => toast.success(`Cleared profile ${slot}`),
+      () => toast.info('Bond removal requested'),
       e => toast.error(describeKeyboardError(e)),
     )
   }
@@ -192,14 +194,17 @@
     <div class='px-4 pt-4 pb-1 text-[13.5px] font-semibold text-foreground'>
       Bluetooth profiles
     </div>
-    <p class='px-4 pb-2.5 text-xs text-muted-foreground'>
-      {profiles > 0
-        ? `Pair up to ${profiles} hosts and switch between them.`
-        : 'This firmware was built without Bluetooth.'}
-    </p>
+    {#if !caps?.ble_enabled}
+      <p class='px-4 pb-2.5 text-xs text-muted-foreground'>This firmware was built without Bluetooth.</p>
+    {:else if caps.max_connections > 1}
+      <p class='px-4 pb-2.5 text-xs text-muted-foreground'>
+        Up to {caps.max_connections} simultaneous Bluetooth connections.
+      </p>
+    {/if}
 
-    {#each { length: profiles } as _, slot (slot)}
-      {@const active = slot === activeProfile}
+    {#each profiles.entries() as [slot, profile] (slot)}
+      {@const selected = slot === status?.connectionStatus.selected}
+      {@const dongle = slot === caps?.dongle_profile}
       <Row class='border-t border-border'>
         <span
           class={[
@@ -207,64 +212,49 @@
               inline-flex size-[30px] flex-none items-center justify-center
               rounded-lg text-xs font-extrabold
             `,
-            active
+            selected
               ? 'bg-brand-fill text-brand-fill-fg'
               : `bg-muted text-muted-foreground`,
           ]}
-        >{slot}</span>
-        <span class='text-[13.5px] font-semibold text-foreground'>
-          Profile {slot}
+        >
+          {#if dongle}
+            <Icon icon='lucide:radio' width={15} height={15} />
+          {:else}
+            {slot}
+          {/if}
         </span>
-        {#if active}
-          <Pill tone='ok'>{status?.bleStatus?.state.toLowerCase() ?? 'active'}</Pill>
-        {/if}
+        <span class='text-[13.5px] font-semibold text-foreground'>
+          {dongle ? 'Dongle' : `Profile ${slot}`}
+        </span>
+        <Pill tone={profile.state === 'Connected' ? 'ok' : 'muted'}>
+          {profile.state === 'Inactive' ? (profile.bonded ? 'Paired' : 'Unpaired') : profile.state}
+        </Pill>
         <div class='ml-auto flex gap-2'>
-          {#if !active}
-            <Button size='sm' onclick={() => switchProfile(slot)}>Switch</Button>
+          <Button size='sm' disabled={selected} onclick={() => switchProfile(slot)}>
+            {selected ? 'Selected' : 'Switch'}
+          </Button>
+          {#if profile.state === 'Connected'}
+            <Button
+              size='sm'
+              disabled={locked}
+              title={locked ? 'Unlock the keyboard to disconnect a profile' : 'Disconnect and keep the bond'}
+              onclick={() => disconnectProfile(slot)}
+            >
+              Disconnect
+            </Button>
           {/if}
           <Button
             size='sm'
-            disabled
-            title='Pairing is driven by the keyboard, not by the host'
+            disabled={locked}
+            title={locked ? 'Unlock the keyboard to clear a bond' : 'Forget this bond'}
+            onclick={() => clearProfile(slot)}
           >
-            Pair
-          </Button>
-          <Button size='sm' onclick={() => clearProfile(slot)}>
             <Icon icon='lucide:trash-2' width={14} height={14} />
             Clear
           </Button>
         </div>
       </Row>
     {/each}
-
-    {#if onDongle}
-      <Row class='border-t border-border'>
-        <span
-          class={`
-            inline-flex size-[30px] flex-none items-center justify-center
-            rounded-lg bg-kc-blue-top text-kc-blue-fg
-          `}
-        >
-          <Icon icon='lucide:radio' width={15} height={15} />
-        </span>
-        <span class='text-[13.5px] font-semibold text-foreground'>Dongle</span>
-        <Pill tone='ok'>{status?.bleStatus?.state.toLowerCase() ?? 'active'}</Pill>
-        <!-- The firmware bounds both profile commands on `num_ble_profiles`, so
-             it answers `Invalid` for this slot however the host asks. -->
-        <span class='ml-auto text-xs text-muted-foreground'>
-          Managed from the keyboard's dongle key
-        </span>
-      </Row>
-    {/if}
-
-    {#if profiles > 0}
-      <Row class='border-t border-border'>
-        <Unsupported>
-          Slots are numbered: the keyboard stores a bond per slot, not the
-          host's name.
-        </Unsupported>
-      </Row>
-    {/if}
   </Card>
 </ScreenScroll>
 

@@ -1,7 +1,6 @@
 import type { Result } from 'neverthrow'
 import type {
   BehaviorConfig,
-  BleStatus,
   Combo,
   ConnectedDevice,
   DeviceCapabilities,
@@ -164,10 +163,7 @@ async function fetchConfig(client: RynkClient, caps: DeviceCapabilities): Promis
 
 async function fetchStatus(client: RynkClient, caps: DeviceCapabilities): Promise<KeyboardStatus> {
   const lockStatus = await client.get_lock_status()
-  const batteryStatus = caps.ble_enabled ? await client.get_battery_status() : 'Unavailable'
-  const bleStatus = caps.ble_enabled ? await client.get_ble_status() : null
-  const connectionStatus = await client.get_connection_status()
-  const connectionType = await client.get_connection_type()
+  const batteryStatus = await client.get_battery_status()
   const currentLayer = await client.get_current_layer()
   const ledIndicator = await client.get_led_indicator()
   // GetMatrixState is unlock-gated upstream; asking while locked fails connect.
@@ -180,9 +176,7 @@ async function fetchStatus(client: RynkClient, caps: DeviceCapabilities): Promis
   }
   return {
     batteryStatus,
-    bleStatus,
-    connectionStatus,
-    connectionType,
+    connectionStatus: await client.get_connection_status(),
     currentLayer,
     ledIndicator,
     lockStatus,
@@ -595,18 +589,16 @@ class KeyboardStoreClass {
     })
   }
 
-  refreshBleStatus(): ResultAsync<BleStatus, KeyboardError> {
-    return runCommand(c => c.get_ble_status())
-      .andTee((s) => { if (this.#status) this.#status.bleStatus = s })
-  }
-
   switchBleProfile(slot: number): ResultAsync<void, KeyboardError> {
     return this.bleProfileCmd(slot, (c, s) => c.switch_ble_profile(s))
   }
 
-  /// Unlock-gated upstream: deleting a bond opens a re-pair hijack window.
   clearBleProfile(slot: number): ResultAsync<void, KeyboardError> {
     return this.bleProfileCmd(slot, (c, s) => c.clear_ble_profile(s))
+  }
+
+  disconnectBleProfile(slot: number): ResultAsync<void, KeyboardError> {
+    return this.bleProfileCmd(slot, (c, s) => c.disconnect_ble_profile(s))
   }
 
   private bleProfileCmd(
@@ -616,11 +608,10 @@ class KeyboardStoreClass {
     const caps = this.#device?.capabilities
     if (!caps) return notConnected<void>()
     if (!caps.ble_enabled) return invalid('device has no BLE')
-    if (slot < 0 || slot >= caps.num_ble_profiles) return invalid(`ble profile ${slot} out of range`)
-    return runCommand(async (c) => {
-      await call(c, slot)
-      if (this.#status) this.#status.bleStatus = await c.get_ble_status()
-    })
+    if (!Number.isInteger(slot) || slot < 0 || (slot >= caps.num_ble_profiles && slot !== caps.dongle_profile))
+      return invalid(`ble profile ${slot} out of range`)
+    // Profile commands acknowledge queueing. ConnectionChange supplies the resulting state.
+    return runCommand(c => call(c, slot))
   }
 
   reboot(): ResultAsync<void, KeyboardError> {

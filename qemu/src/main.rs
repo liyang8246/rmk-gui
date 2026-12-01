@@ -123,7 +123,7 @@ async fn test_topics() {
     use rmk::types::connection::{ConnectionStatus, UsbState};
     use rmk::types::led_indicator::LedIndicator;
 
-    // Let run_session start and create its topic subscribers.
+    // Let the Rynk service subscribe before publishing.
     Timer::after(Duration::from_millis(50)).await;
 
     let mut wpm: u16 = 0;
@@ -197,8 +197,7 @@ async fn main(spawner: Spawner) {
     });
 
     let service = rmk::host::HostService::new(&keymap, rmk_config);
-    // run_session returns on link EOF; re-enter so a reconnecting host is served.
     loop {
-        service.run_session(&mut rx, &mut tx).await;
+        service.run(&mut rx, &mut tx).await;
     }
 }

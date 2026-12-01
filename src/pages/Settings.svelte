@@ -11,11 +11,12 @@
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Segmented from '../components/ui/Segmented.svelte'
   import Unsupported from '../components/ui/Unsupported.svelte'
+  import { parseBackup } from '../lib/backup'
   import { theme } from '../lib/theme.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
-  let fileInput = $state<HTMLInputElement | null>(null)
+  let fileInput: HTMLInputElement | undefined
   /// Parsed and waiting for the user to confirm the overwrite.
   let pending = $state<KeyboardConfig | null>(null)
 
@@ -38,30 +39,17 @@
     toast.success(`Exported ${a.download}`)
   }
 
-  /// Only the presence of the tables is checked here; the store validates
-  /// every dimension against the live capabilities before writing.
-  function isConfigShaped(v: unknown): v is KeyboardConfig {
-    if (typeof v !== 'object' || v === null) return false
-    const c = v as Record<string, unknown>
-    return Array.isArray(c.keymap) && Array.isArray(c.combos)
-      && Array.isArray(c.macros) && Array.isArray(c.morses)
-      && Array.isArray(c.forks) && Array.isArray(c.encoders)
-      && typeof c.defaultLayer === 'number'
-      && typeof c.behavior === 'object' && c.behavior !== null
-  }
-
   async function readBackup(file: File) {
     try {
-      const parsed: unknown = JSON.parse(await file.text())
-      const config = (parsed as { config?: unknown }).config ?? parsed
-      if (!isConfigShaped(config)) {
+      const config = parseBackup(await file.text())
+      if (!config) {
         toast.error('Not a backup this app exported', 'The file is missing the configuration tables.')
         return
       }
       pending = config
     }
-    catch {
-      toast.error('Could not read the backup', 'The file is not valid JSON.')
+    catch (e) {
+      toast.error('Could not read the backup', e instanceof RangeError ? e.message : 'Invalid keyboard backup file.')
     }
   }
 
@@ -129,7 +117,7 @@
           class='hidden'
           type='file'
           accept='.json,application/json'
-          bind:this={fileInput}
+          {@attach (node) => { fileInput = node }}
           onchange={(e) => {
             const file = e.currentTarget.files?.[0]
             e.currentTarget.value = ''

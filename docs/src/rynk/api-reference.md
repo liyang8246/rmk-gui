@@ -43,10 +43,7 @@ The one entry point, implemented per transport (USB serial, BLE, web). It
 opens the link and drives the handshake — `GetVersion` and `GetCapabilities`
 ride **one** round trip, joined:
 
-1. `GetVersion` — rejects only a **major**-version mismatch
-   (`RynkHostError::VersionMismatch`). A newer **minor** is accepted (logged
-   as informational); commands/topics new to that minor are simply
-   unavailable.
+1. `GetVersion` requires an exact match for 0.x. From 1.0 the major must match.
 2. `GetCapabilities` — cached on the client and used for every later
    capability gate and for request-size limits.
 
@@ -551,8 +548,7 @@ Source: `Client::get_matrix_state` in `rynk/src/api.rs`.
 
 ### `get_battery_status() -> BatteryStatus`
 
-Read battery status. BLE firmware only — rejected locally with
-`Unsupported` when `!ble_enabled`, without touching the wire.
+Read battery status over any transport. Firmware without a battery reading returns `Unavailable`.
 
 ```rust
 pub async fn get_battery_status(&self) -> Result<BatteryStatus, RynkHostError>
@@ -597,14 +593,13 @@ Source: `Client::get_led_indicator` in `rynk/src/api.rs`.
 
 ### `get_connection_type() -> ConnectionType`
 
-Read the active connection type (USB / BLE).
+Read the preferred transport. Use `ConnectionStatus::decide_active()` for the current input route.
 
 Source: `Client::get_connection_type` in `rynk/src/api.rs`.
 
 ### `get_connection_status() -> ConnectionStatus`
 
-Read the full connection status — the same payload the `ConnectionChange`
-topic pushes. Useful for recovering a missed push.
+Read the same snapshot that `ConnectionChange` pushes. `selected` indexes the input profile in `ble`, which contains the state and bond status of every host and optional dongle slot.
 
 ```rust
 pub async fn get_connection_status(&self) -> Result<ConnectionStatus, RynkHostError>
@@ -612,18 +607,9 @@ pub async fn get_connection_status(&self) -> Result<ConnectionStatus, RynkHostEr
 
 Source: `Client::get_connection_status` in `rynk/src/api.rs`.
 
-### `get_ble_status() -> BleStatus`
-
-Read BLE status (active profile, connection state). BLE firmware only —
-rejected locally with `Unsupported` when `!ble_enabled`, without touching the
-wire.
-
-Source: `Client::get_ble_status` in `rynk/src/api.rs`.
-
 ### `switch_ble_profile(slot)`
 
-Switch to a BLE profile by slot. BLE firmware only; rejected locally with
-`Unsupported` otherwise.
+Queue selection of a host or dongle slot. A successful reply acknowledges the request. `ConnectionChange` reports the resulting selection.
 
 ```rust
 pub async fn switch_ble_profile(&self, slot: u8) -> Result<(), RynkHostError>
@@ -633,7 +619,7 @@ Source: `Client::switch_ble_profile` in `rynk/src/api.rs`.
 
 ### `clear_ble_profile(slot)`
 
-Clear (unbond) a BLE profile by slot. Tears down the active link if it
+Clear (unbond) an unlocked keyboard’s BLE profile by slot. Tears down the active link if it
 targets the connected profile. BLE firmware only; rejected locally with
 `Unsupported` otherwise. **Gated behind the lock** on the firmware side —
 deleting a bond opens a re-pair hijack window.
@@ -644,6 +630,10 @@ pub async fn clear_ble_profile(&self, slot: u8) -> Result<(), RynkHostError>
 
 Source: `Client::clear_ble_profile` in `rynk/src/api.rs`.
 
+### `disconnect_ble_profile(slot)`
+
+Disconnect the specified host or dongle slot on an unlocked keyboard. The existing bond is kept until a replacement pairs. Operating on the requesting slot can drop the link before the reply arrives.
+
 ## 10. Capability Gating Summary
 
 Several commands are rejected **locally** — before any wire send — when the
@@ -652,7 +642,7 @@ that lets a UI distinguish "feature unavailable" from "disconnected."
 
 | Gate | Method | Rejects locally when | Error |
 |------|--------|----------------------|-------|
-| `require_ble` | `get_battery_status`, `get_ble_status`, `switch_ble_profile`, `clear_ble_profile` | `!ble_enabled` | `Unsupported` |
+| `require_ble` | `switch_ble_profile`, `clear_ble_profile`, `disconnect_ble_profile` | `!ble_enabled` | `Unsupported` |
 | `require_bulk_transfer` | `get/set_keymap_bulk`, `get/set_combo_bulk`, `get/set_morse_bulk` (and through them the `read_all_*` / `write_all_*` pagers) | `!bulk_transfer_supported` | `Unsupported` |
 | (inline) | `storage_reset` | `!storage_enabled` | `Unsupported` |
 | (inline) | `get_peripheral_status` | `!is_split` | `Unsupported` |

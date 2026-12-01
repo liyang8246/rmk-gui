@@ -220,8 +220,7 @@ count), and a failed write leaves the earlier pages applied.
 | `get_wpm` | `()` | `u16` |
 | `get_sleep_state` | `()` | `bool` |
 
-`get_matrix_state` is gated behind the lock. `get_battery_status` requires
-`DeviceCapabilities.ble_enabled`. `get_peripheral_status` requires `is_split`.
+`get_matrix_state` requires an unlocked keyboard. `get_battery_status` works over any transport. `get_peripheral_status` requires `is_split`.
 
 ### Connection
 
@@ -229,13 +228,13 @@ count), and a failed write leaves the earlier pages applied.
 |--------|-----------|---------|
 | `get_connection_type` | `()` | `ConnectionType` |
 | `get_connection_status` | `()` | `ConnectionStatus` |
-| `get_ble_status` | `()` | `BleStatus` |
 | `switch_ble_profile` | `(slot: u8)` | `()` |
 | `clear_ble_profile` | `(slot: u8)` | `()` |
+| `disconnect_ble_profile` | `(slot: u8)` | `()` |
 
-`get_ble_status`, `switch_ble_profile`, and `clear_ble_profile` require
-`DeviceCapabilities.ble_enabled`; otherwise they reject with `Unsupported`
-without touching the wire.
+`get_connection_type` returns the preferred transport. The WASM export `decide_active_connection(status)` returns the current input route or `undefined`.
+
+All three profile commands require `ble_enabled`. They accept host slots and the optional `dongle_profile`. Clearing or disconnecting a slot requires an unlocked keyboard. Disconnecting preserves the bond.
 
 ## JS Error Names
 
@@ -251,7 +250,7 @@ behind the `wasm` feature). Use `error.name` to branch in JS:
 | `DeviceNotFound(_)` | `"DeviceNotFound"` | No matching device (native) |
 | `Rejected(_)` | `"Rejected"` | Firmware returned a `RynkError` |
 | `Unsupported(..)` | `"Unsupported"` | Capability gate rejected the command |
-| `VersionMismatch { .. }` | `"VersionMismatch"` | Protocol major version mismatch |
+| `VersionMismatch { .. }` | `"VersionMismatch"` | Protocol version mismatch |
 | `Encode(_)` | `"RequestEncodeError"` | Request failed to encode or exceeds the device's `max_payload_size` |
 | `Deserialize { .. }` | `"ResponseDecodeError"` | Response deserialization failed |
 | `Layout(_)` | `"LayoutDecodeError"` | Layout blob inflate/decode failed |

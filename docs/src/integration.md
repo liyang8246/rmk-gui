@@ -85,10 +85,12 @@ alive — it is not a fatal error.
 
 | Capability                  | `false` means                                          |
 |-----------------------------|--------------------------------------------------------|
-| `ble_enabled`              | Hide battery, BLE status, BLE profile controls.      |
+| `ble_enabled`              | Hide BLE profiles and their controls.      |
 | `bulk_transfer_supported`  | Use single-key get/set instead of bulk.              |
 | `is_split`                 | Hide peripheral status.                               |
 | `storage_enabled`           | Hide storage reset.                                   |
+
+Query battery status on every transport. Use `ConnectionStatus.selected` and the indexed `ble` array to display profile selection and link state.
 
 The reference implementation maps `Unsupported` to a neutral glyph (not an
 error):
