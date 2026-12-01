@@ -79,8 +79,7 @@ const NOT_BINDABLE: readonly HidKeyCode[] = ['No', 'ErrorRollover', 'PostFail', 
 export function actionCatalog(
   caps: DeviceCapabilities | undefined,
   hid: readonly HidKeyCode[] = [],
-  /// Live morse-table length — `caps.max_morse` is only the build-time
-  /// capacity, and the firmware rejects references past the actual table.
+  // Morse references must fit the live table even when the firmware advertises more capacity.
   morseSlots = 0,
 ): CatalogGroup[] {
   // Every group is a view over the firmware's table, so without it there is

@@ -45,6 +45,16 @@ it('reports the fixture geometry', async () => {
   expect(caps.num_encoders).toBe(ENCODERS)
 })
 
+it('reports battery and connection status on firmware without Bluetooth', async () => {
+  const caps = await client.get_capabilities()
+  expect(caps.ble_enabled).toBe(false)
+  expect(caps.max_connections).toBe(0)
+  expect(caps.dongle_profile).toBeUndefined()
+  expect(caps.num_ble_profiles).toBe(0)
+  expect((await client.get_connection_status()).ble.every(p => p.state === 'Inactive' && !p.bonded)).toBe(true)
+  expect(await client.get_battery_status()).toBe('Unavailable')
+})
+
 it('reads the whole keymap in one paged transfer', async () => {
   const flat = await client.read_all_keymap()
   expect(flat).toHaveLength(LAYERS * ROWS * COLS)
@@ -104,7 +114,7 @@ it('serves every table filled to its capacity, ending with Invalid', async () =>
   const combos = await client.read_all_combos()
   expect(combos).toHaveLength(caps.max_combos)
   expect(combos.every(c => c.actions.length === 0)).toBe(true)
-  expect(await client.read_all_morses()).toHaveLength(caps.max_morse)
+  expect(await client.read_all_morses()).toHaveLength(caps.max_morses)
   expect((await client.get_fork(caps.max_forks - 1)).trigger).toBe('No')
   await expect(client.get_fork(caps.max_forks)).rejects.toThrow('device rejected Invalid')
 })

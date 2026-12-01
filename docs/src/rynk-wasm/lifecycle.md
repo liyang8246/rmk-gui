@@ -61,7 +61,7 @@ load the wasm package for the reported major:
 ```js
 async function loadCore(major) {
   switch (major) {
-    case 0: // protocol v0.x (ProtocolVersion::CURRENT = {0, 1})
+    case 0: // protocol v0.x
       return await import('./pkg/rynk_wasm.js')
     default:
       throw new Error(`no rynk-core wasm for protocol major ${major}`)

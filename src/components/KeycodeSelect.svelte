@@ -48,8 +48,6 @@
   /// Advanced lists the ready-made keys, or builds one around a plain key.
   let mode = $state<'keys' | 'MK' | 'LT' | 'MT'>('keys')
 
-  /// The live table length, not `caps.max_morse`: that is only capacity, and
-  /// the firmware rejects a `Morse n` past the actual table.
   const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
 
   const groups = $derived.by(() => {

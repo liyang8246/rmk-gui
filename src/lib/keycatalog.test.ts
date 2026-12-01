@@ -22,7 +22,7 @@ const HID = [
 
 const CAPS = {
   num_layers: 2,
-  max_morse: 4,
+  max_morses: 4,
   max_macros: 32,
   macro_space_size: 256,
   macros_writable: true,
@@ -45,7 +45,7 @@ describe('actionCatalog', () => {
   })
 
   it('drops what the firmware left out', () => {
-    const bare = actionCatalog({ ...CAPS, max_morse: 0, max_macros: 0, lighting_enabled: false }, HID)
+    const bare = actionCatalog({ ...CAPS, max_morses: 0, max_macros: 0, lighting_enabled: false }, HID)
     expect(bare.map(g => g.name)).not.toContain('Light')
     const advanced = bare.find(g => g.name === 'Advanced')!.entries.map(e => e.id)
     expect(advanced.some(id => id.startsWith('Morse'))).toBe(false)
@@ -55,8 +55,6 @@ describe('actionCatalog', () => {
   })
 
   it('offers one Morse reference per live slot, not per capacity slot', () => {
-    // max_morse is 4, but the fixture's live table holds 2 — a Morse 2 would
-    // be rejected by the firmware, so it must not be offered.
     const advanced = actionCatalog(CAPS, HID, 2).find(g => g.name === 'Advanced')!
     const morses = advanced.entries.filter(e => e.id.startsWith('Morse'))
     expect(morses.map(e => e.action)).toEqual([{ Morse: 0 }, { Morse: 1 }])
@@ -114,7 +112,7 @@ describe('actionCatalog', () => {
   it('offers the wireless keys as `User` actions on a BLE board', () => {
     // Binding these is the only way to reach a dongle: the protocol refuses the
     // dongle bond slot, so the keyboard's own key has to drive the pairing.
-    const wireless = actionCatalog({ ...CAPS, ble_enabled: true, num_ble_profiles: 3 }, HID)
+    const wireless = actionCatalog({ ...CAPS, ble_enabled: true, num_ble_profiles: 3, dongle_profile: 3 }, HID)
       .find(g => g.name === 'Wireless')!
     expect(wireless.entries.find(e => e.label === 'Dongle')?.action).toEqual({ Single: { User: 8 } })
     expect(wireless.entries.map(e => e.id)).toContain('User 0')
