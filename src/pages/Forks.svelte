@@ -1,5 +1,5 @@
 <script lang='ts'>
-  import type { Fork, KeyAction, LedIndicator, ModifierCombination, MouseButtons, StateBits } from '../rynk'
+  import type { Fork, KeyAction, ModifierCombination } from '../rynk'
   import Icon from '@iconify/svelte'
   import KeycodeSelect from '../components/KeycodeSelect.svelte'
   import Button from '../components/ui/Button.svelte'
@@ -10,26 +10,10 @@
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import ToggleChip from '../components/ui/ToggleChip.svelte'
-  import { NO_MODIFIERS } from '../lib/keycode'
   import { capLegend } from '../lib/legend'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
-
-  const NO_LEDS: LedIndicator = { num_lock: false, caps_lock: false, scroll_lock: false, compose: false, kana: false }
-  const NO_MOUSE: MouseButtons = { button1: false, button2: false, button3: false, button4: false, button5: false, button6: false, button7: false, button8: false }
-  const NO_STATE: StateBits = { modifiers: { ...NO_MODIFIERS }, leds: NO_LEDS, mouse: NO_MOUSE }
-
-  const ALL_LAYERS = 0xFFFFFFFF
-  const EMPTY: Fork = {
-    trigger: 'No',
-    negative_output: 'No',
-    positive_output: 'No',
-    match_any: structuredClone(NO_STATE),
-    match_none: structuredClone(NO_STATE),
-    kept_modifiers: { ...NO_MODIFIERS },
-    bindable: false,
-    layers: ALL_LAYERS,
-  }
+  import { ALL_LAYERS, emptyFork } from '../stores/keyboard/slots'
 
   const MODS = [
     ['left_ctrl', 'LCtl'],
@@ -81,9 +65,10 @@
     const fork = forks[slot]
     if (draft === slot) draft = null
     // A draft nothing was written to has nothing to clear on the keyboard.
-    if (!fork || JSON.stringify(fork) === JSON.stringify(EMPTY)) return
+    const empty = emptyFork()
+    if (!fork || JSON.stringify(fork) === JSON.stringify(empty)) return
     const had = fork.trigger !== 'No'
-    save(slot, structuredClone(EMPTY))
+    save(slot, empty)
     if (had) toast.success(`Deleted override ${slot}`)
   }
 

@@ -17,19 +17,9 @@
   import { decodePattern, DOUBLE_TAP, encodePattern, HOLD, HOLD_AFTER_TAP, MAX_PATTERN_STEPS, patternName, TAP } from '../lib/morse'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
+  import { emptyMorse } from '../stores/keyboard/slots'
 
   const PRESETS = [TAP, HOLD, DOUBLE_TAP, HOLD_AFTER_TAP]
-
-  const EMPTY_PROFILE: MorseProfile = {
-    unilateral_tap: undefined,
-    enable_flow_tap: undefined,
-    mode: undefined,
-    hold_timeout_ms: undefined,
-    gap_timeout_ms: undefined,
-    quick_tap_timeout_ms: undefined,
-  }
-
-  const EMPTY: Morse = { profile: { ...EMPTY_PROFILE }, actions: [] }
 
   /// Set while the action picker overlay is open: which slot, and which
   /// pattern the picked action will be bound to.
@@ -65,9 +55,10 @@
     if (draft === slot) draft = null
     if (building?.slot === slot) building = null
     // A draft nothing was written to has nothing to clear on the keyboard.
-    if (!morse || JSON.stringify(morse) === JSON.stringify(EMPTY)) return
+    const empty = emptyMorse()
+    if (!morse || JSON.stringify(morse) === JSON.stringify(empty)) return
     const had = morse.actions.length > 0
-    save(slot, { profile: { ...EMPTY_PROFILE }, actions: [] })
+    save(slot, empty)
     if (had) toast.success(`Deleted morse key ${slot}`)
   }
 

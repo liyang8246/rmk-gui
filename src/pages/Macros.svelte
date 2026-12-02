@@ -44,9 +44,10 @@
   let dropAt = $state<number | null>(null)
 
   const caps = $derived(keyboardStore.device?.capabilities)
-  const space = $derived(caps?.max_macros ? caps.macro_space_size : 0)
-  const used = $derived(keyboardStore.macroBytes)
   const macros = $derived(keyboardStore.config?.macros ?? [])
+  const demo = $derived(keyboardStore.isDemo)
+  const space = $derived(demo ? macros.length : caps?.max_macros ? caps.macro_space_size : 0)
+  const used = $derived(demo ? macros.filter(ops => ops.length).length : keyboardStore.macroBytes)
   const slots = $derived(macros.map(toSteps))
   const locked = $derived(!caps?.macros_writable)
   const visible = $derived(slots.map((steps, slot) => ({ steps, slot }))
@@ -169,7 +170,7 @@
     {#if space > 0}
       <div class='flex flex-col justify-center gap-1'>
         <span class='text-right text-xs font-bold text-muted-foreground'>
-          {used} / {space} bytes
+          {used} / {space} {demo ? 'slots' : 'bytes'}
         </span>
         <div class='h-[5px] w-32 overflow-hidden rounded-full bg-base-200'>
           <div
@@ -339,7 +340,7 @@
               <AddChip
                 label={kind.label}
                 title={`Add ${kind.label}`}
-                disabled={locked || used >= space || (kind.kind === 'pause' && steps.some(s => s.kind === 'pause'))}
+                disabled={locked || (!demo && used >= space) || (kind.kind === 'pause' && steps.some(s => s.kind === 'pause'))}
                 onclick={() => addStep(entry.slot, kind.kind)}
               />
             {/each}

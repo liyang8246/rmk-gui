@@ -3,10 +3,12 @@
   import Icon from '@iconify/svelte'
   import { isTauri } from '@tauri-apps/api/core'
   import logo from '../assets/img/logo.svg'
+  import Button from '../components/ui/Button.svelte'
   import Card from '../components/ui/Card.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import Pill from '../components/ui/Pill.svelte'
   import Segmented from '../components/ui/Segmented.svelte'
+  import { screens } from '../lib/screens.svelte'
   import { deviceStore, keyboardStore } from '../stores'
 
   type Method = 'usb' | 'ble'
@@ -256,6 +258,17 @@
           This browser has no {label(method)} support.
         </p>
       {/if}
+      <Button
+        class='mt-2'
+        disabled={busy}
+        onclick={() => {
+          screens.go('keymap')
+          keyboardStore.startDemo()
+        }}
+      >
+        <Icon icon='lucide:keyboard' width={16} height={16} />
+        Try a demo keyboard
+      </Button>
     </Card>
   </div>
 </div>

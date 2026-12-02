@@ -125,7 +125,8 @@
           }}
         />
         <Button
-          disabled={!keyboardStore.config}
+          title={keyboardStore.isDemo ? 'Connect a keyboard to restore a configuration backup' : undefined}
+          disabled={!keyboardStore.config || keyboardStore.isDemo}
           onclick={() => fileInput?.click()}
         >
           <Icon icon='lucide:folder-open' width={15} height={15} />

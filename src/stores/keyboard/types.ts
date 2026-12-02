@@ -25,7 +25,7 @@ export type NumericBehaviorField = {
   [K in keyof BehaviorConfig]: BehaviorConfig[K] extends number ? K : never
 }[keyof BehaviorConfig]
 
-export type ConnectionPhase = 'connecting' | 'connected' | 'disconnected' | 'error'
+export type ConnectionPhase = 'connecting' | 'connected' | 'demo' | 'disconnected' | 'error'
 
 export interface ConnectionState {
   phase: ConnectionPhase
