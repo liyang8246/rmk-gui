@@ -1,8 +1,8 @@
 import type { ChildProcess } from 'node:child_process'
 import type net from 'node:net'
-import type { KeyboardConfig } from '../src/stores'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { parseBackup } from '../src/lib/backup'
 import { activeOutput } from '../src/lib/device'
 import { fromSteps } from '../src/lib/macro-editor'
 import { keycodeTables } from '../src/rynk/core'
@@ -184,10 +184,10 @@ it('keeps the lock gate open on the insecure fixture', async () => {
 })
 
 it('imports a modified backup and lands the device view', async () => {
-  const original = snapshot(keyboardStore.config!)
+  const original = parseBackup(JSON.stringify({ device: keyboardStore.device, config: keyboardStore.config }))
   const edited = snapshot(original)
-  edited.keymap[0]![0]![1] = { Single: { Key: { Hid: 'X' } } }
-  edited.defaultLayer = 1
+  edited.config.keymap[0]![0]![1] = { Single: { Key: { Hid: 'X' } } }
+  edited.config.defaultLayer = 1
 
   expect((await keyboardStore.importConfig(edited)).isOk()).toBe(true)
   // importConfig re-reads the device after writing, so this is the firmware's
@@ -201,8 +201,8 @@ it('imports a modified backup and lands the device view', async () => {
 })
 
 it('refuses a backup with foreign geometry before writing', async () => {
-  const alien = snapshot(keyboardStore.config!)
-  alien.keymap = [[['No']]]
+  const alien = parseBackup(JSON.stringify({ device: keyboardStore.device, config: keyboardStore.config }))
+  alien.config.keymap = [[['No']]]
   const result = await keyboardStore.importConfig(alien)
   expect(result._unsafeUnwrapErr().type).toBe('invalid')
 })

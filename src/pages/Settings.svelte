@@ -1,5 +1,5 @@
 <script lang='ts'>
-  import type { KeyboardConfig } from '../stores'
+  import type { KeyboardBackup } from '../lib/backup'
   import Icon from '@iconify/svelte'
   import { isTauri } from '@tauri-apps/api/core'
   import logo from '../assets/img/logo.svg'
@@ -11,14 +11,13 @@
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Segmented from '../components/ui/Segmented.svelte'
   import Unsupported from '../components/ui/Unsupported.svelte'
-  import { parseBackup } from '../lib/backup'
+  import { backupTargetError, describeBackupDevice, parseBackup } from '../lib/backup'
   import { theme } from '../lib/theme.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
   let fileInput: HTMLInputElement | undefined
-  /// Parsed and waiting for the user to confirm the overwrite.
-  let pending = $state<KeyboardConfig | null>(null)
+  let pending = $state.raw<{ fileName: string, backup: KeyboardBackup } | null>(null)
 
   function exportConfig() {
     const device = keyboardStore.device
@@ -41,24 +40,26 @@
 
   async function readBackup(file: File) {
     try {
-      const config = parseBackup(await file.text())
-      if (!config) {
-        toast.error('Not a backup this app exported', 'The file is missing the configuration tables.')
+      const backup = parseBackup(await file.text())
+      const target = keyboardStore.device
+      const error = target ? backupTargetError(backup.device, target) : 'Connect a keyboard to restore this backup.'
+      if (error) {
+        toast.error('Cannot restore backup', error)
         return
       }
-      pending = config
+      pending = { fileName: file.name, backup }
     }
     catch (e) {
-      toast.error('Could not read the backup', e instanceof RangeError ? e.message : 'Invalid keyboard backup file.')
+      toast.error('Could not read the backup', e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Invalid keyboard backup file.')
     }
   }
 
   function applyImport() {
-    const config = pending
+    const backup = pending?.backup
     pending = null
-    if (!config) return
+    if (!backup) return
     toast.info('Restoring backup…')
-    void keyboardStore.importConfig(config).match(
+    void keyboardStore.importConfig(backup).match(
       () => toast.success('Backup restored'),
       e => toast.error('Restore failed', describeKeyboardError(e)),
     )
@@ -162,15 +163,19 @@
   </Card>
 </ScreenScroll>
 
-{#if pending}
+{#if pending && keyboardStore.device}
   <ConfirmOverlay
     title='Restore this backup?'
     confirmLabel='Overwrite keyboard'
     onconfirm={applyImport}
     onclose={() => (pending = null)}
   >
-    The keymap, combos, macros, morse keys, and timing on the keyboard are
-    replaced with the backup's. A backup from a different keyboard model is
-    refused before anything is written.
+    <dl class='mb-3 grid gap-1'>
+      <dt class='font-semibold text-foreground'>Backup source</dt>
+      <dd class='wrap-anywhere'>{pending.fileName}<br />{describeBackupDevice(pending.backup.device)}</dd>
+      <dt class='mt-1 font-semibold text-foreground'>Connected keyboard</dt>
+      <dd>{describeBackupDevice(keyboardStore.device)}</dd>
+    </dl>
+    Restoring will replace the connected keyboard’s configuration with the backup.
   </ConfirmOverlay>
 {/if}

@@ -1,7 +1,7 @@
-import type { BatteryStatus, ConnectedDevice, ConnectionStatus, DeviceCapabilities, EncoderAction, Fork, KeyAction, MacroOp, Morse, RynkClient, StorageResetMode, TopicEvent } from '../../rynk'
-import type { KeyboardConfig } from './types'
+import type { BatteryStatus, ConnectedDevice, ConnectionStatus, DeviceCapabilities, EncoderAction, Fork, KeyAction, LayoutInfo, MacroOp, Morse, RynkClient, StorageResetMode, TopicEvent } from '../../rynk'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseBackup } from '../../lib/backup'
+import { describeKeyboardError } from './errors'
 import { emptyFork, emptyMorse } from './slots'
 
 const connectClient = vi.hoisted(() => vi.fn())
@@ -54,6 +54,22 @@ class FakeClient {
   /// Deliberately unlike the transport label, so tests show which one the
   /// connection state picks up.
   productName = 'Fake60'
+  layout: LayoutInfo = {
+    default_variant: 0,
+    variants: [{
+      name: 'Standard',
+      keys: [0, 1].map(col => ({
+        row: 0,
+        col,
+        rect: { x: col + 0.5, y: 0.5, w: 1, h: 1 },
+        r: 0,
+        rect2: undefined,
+        pivot: undefined,
+      })),
+      encoders: [],
+    }],
+  }
+
   keymap: KeyAction[] = ['No', 'No']
   locked = false
   freed = false
@@ -107,7 +123,7 @@ class FakeClient {
   }
 
   get_capabilities() { return this.log('get_capabilities', this.caps) }
-  get_layout() { return this.log('get_layout', { default_variant: 0, variants: [] }) }
+  get_layout() { return this.log('get_layout', this.layout) }
   get_behavior() { return this.log('get_behavior', {}) }
   get_default_layer() { return this.log('get_default_layer', this.defaultLayer) }
   read_all_keymap() { return this.log('read_all_keymap', [...this.keymap]) }
@@ -485,6 +501,7 @@ async function fullConnected(): Promise<FakeClient> {
   client.morses = [emptyMorse(), emptyMorse()]
   client.forks = [emptyFork()]
   client.encoders = [{ clockwise: 'No', counter_clockwise: 'No' }]
+  client.layout.variants[0]!.encoders = [{ id: 0, x: 2.5, y: 0.5, pivot: undefined }]
   return await connected(client)
 }
 
@@ -550,36 +567,127 @@ describe('morse / fork / encoder / default layer', () => {
   })
 })
 
+function exportedBackup() {
+  const { info, layout, capabilities } = keyboardStore.device!
+  const file = { device: { info, layout, capabilities }, config: keyboardStore.config! }
+  return JSON.parse(JSON.stringify(file)) as typeof file
+}
+
+async function restoreFile(file: unknown) {
+  const result = await keyboardStore.importConfig(parseBackup(JSON.stringify(file)))
+  if (result.isErr()) throw new Error(describeKeyboardError(result.error))
+}
+
 describe('import', () => {
-  it('refuses a config from a different geometry before writing', async () => {
+  it.each([
+    { vendor_id: 9 },
+    { product_id: 9 },
+    { product_name: 'Another model' },
+    { manufacturer: 'Another maker' },
+  ])('refuses a different model with the same matrix (%j) before writing', async (info) => {
     const client = await fullConnected()
-    const before = client.calls.length
-    const config = { ...keyboardStore.config!, keymap: [[['No']]] } as KeyboardConfig
-    const result = await keyboardStore.importConfig(config)
-    expect(result._unsafeUnwrapErr().type).toBe('invalid')
-    expect(client.calls).toHaveLength(before)
+    const file = exportedBackup()
+    Object.assign(file.device.info, info)
+    client.calls.length = 0
+    await expect.soft(restoreFile(file)).rejects.toThrow(/model/i)
+    expect(client.calls).toEqual(['get_device_info', 'get_layout'])
+  })
+
+  it('refuses swapped matrix addresses at the same physical positions before writing', async () => {
+    const client = await fullConnected()
+    const file = exportedBackup()
+    for (const key of file.device.layout.variants[0]!.keys) key.col = 1 - key.col
+    client.calls.length = 0
+    await expect.soft(restoreFile(file)).rejects.toThrow(/layout/i)
+    expect(client.calls).toEqual(['get_device_info', 'get_layout'])
+  })
+
+  it('refuses a moved encoder on the same model before writing', async () => {
+    const client = await fullConnected()
+    const file = exportedBackup()
+    file.device.layout.variants[0]!.encoders[0]!.x = 0
+    client.calls.length = 0
+    await expect.soft(restoreFile(file)).rejects.toThrow(/layout/i)
+    expect(client.calls).toEqual(['get_device_info', 'get_layout'])
+  })
+
+  it('checks the mapping of non-default variants and which one is the default', async () => {
+    const client = new FakeClient()
+    const alternate = structuredClone(client.layout.variants[0]!)
+    alternate.name = 'Alternate'
+    alternate.keys.pop()
+    client.layout.variants.push(alternate)
+    await connected(client)
+    const file = exportedBackup()
+    file.device.layout.variants.reverse()
+    file.device.layout.default_variant = 1
+    await restoreFile(file)
+
+    client.calls.length = 0
+    file.device.layout.default_variant = 0
+    await expect(restoreFile(file)).rejects.toThrow(/layout/i)
+    file.device.layout.default_variant = 1
+    file.device.layout.variants[0]!.keys[0]!.rect.w = 2
+    await expect(restoreFile(file)).rejects.toThrow(/layout/i)
+    expect(client.calls).toEqual(['get_device_info', 'get_layout', 'get_device_info', 'get_layout'])
+  })
+
+  it('refuses files without a verifiable model or physical layout before writing', async () => {
+    const client = await fullConnected()
+    const { device, config } = exportedBackup()
+    client.calls.length = 0
+    for (const [file, reason] of [
+      [config, /model/i],
+      [{ device: { ...device, info: { product_name: 'Fake60' } }, config }, /model/i],
+      [{ device: { info: device.info }, config }, /layout/i],
+      [{ device: { ...device, layout: { default_variant: 0, variants: [] } }, config }, /layout/i],
+    ] as const) {
+      await expect.soft(restoreFile(file)).rejects.toThrow(reason)
+      expect(client.calls).toEqual([])
+    }
+  })
+
+  it('still checks matrix geometry and table sizes on a matching keyboard before writing', async () => {
+    const client = await fullConnected()
+    const file = exportedBackup()
+    client.calls.length = 0
+    await expect(restoreFile({ ...file, config: { ...file.config, keymap: [[['No']]] } })).rejects.toThrow(/cols/)
+    await expect(restoreFile({ ...file, config: { ...file.config, forks: [] } })).rejects.toThrow(/forks/)
+    expect(client.calls).toEqual(['get_device_info', 'get_layout', 'get_device_info', 'get_layout'])
+  })
+
+  it('checks the connected keyboard again when applying a previously selected backup', async () => {
+    const client = await connected()
+    const backup = parseBackup(JSON.stringify(exportedBackup()))
+    client.productName = 'Replacement'
+    client.calls.length = 0
+    const result = await keyboardStore.importConfig(backup)
+    expect(result._unsafeUnwrapErr()).toMatchObject({ type: 'invalid', cause: expect.stringMatching(/model/i) })
+    expect(client.calls).toEqual(['get_device_info', 'get_layout'])
   })
 
   it('restores Rynk 0.2 steno keys and all-layer overrides', async () => {
     await fullConnected()
+    const { device, config } = exportedBackup()
     const backup = JSON.stringify({
-      config: { ...keyboardStore.config, keymap: [[[{ Single: { Steno: 0 } }, { Single: { Steno: 63 } }]]] },
+      device,
+      config: { ...config, keymap: [[[{ Single: { Steno: 0 } }, { Single: { Steno: 63 } }]]] },
     }, (key, value) => key === 'layers' ? undefined : value)
-    const config = parseBackup(backup)!
-    expect((await keyboardStore.importConfig(config)).isOk()).toBe(true)
+    expect((await keyboardStore.importConfig(parseBackup(backup))).isOk()).toBe(true)
     expect(keyboardStore.config?.keymap[0]?.[0]).toEqual([{ Single: { Steno: 'S1' } }, { Single: { Steno: 'X26' } }])
     expect(keyboardStore.config?.forks[0]?.layers).toBe(0xFFFFFFFF)
   })
 
-  it('writes every table then refetches the device view', async () => {
+  it('restores every table to another unit of the same model and layout', async () => {
     const client = await fullConnected()
-    // Reads through the store's $state proxy; structuredClone can't.
-    const config = parseBackup(JSON.stringify(keyboardStore.config))!
-    config.keymap[0]![0]![1] = 'Transparent'
+    const file = exportedBackup()
+    file.device.info.serial_number = 'another unit'
+    file.device.info.rmk_version.patch++
+    file.device.layout.variants[0]!.keys.reverse()
+    file.config.keymap[0]![0]![1] = 'Transparent'
     client.calls.length = 0
-
-    const result = await keyboardStore.importConfig(config)
-    expect(result.isOk()).toBe(true)
+    await restoreFile(file)
+    expect(client.calls.slice(0, 3)).toEqual(['get_device_info', 'get_layout', 'set_behavior'])
     for (const call of ['set_behavior', 'set_default_layer:0', 'write_all_keymap', 'write_all_combos', 'write_all_morses', 'set_fork:0', 'set_encoder:0']) {
       expect(client.calls).toContain(call)
     }
@@ -776,9 +884,10 @@ describe('native macros', () => {
     client.caps = { ...CAPS, max_macros: 2, macro_space_size: 5 }
     client.macros = [[], [{ Char: 65 }, { Char: 65 }, { Char: 65 }]]
     await connected(client)
-    const config = JSON.parse(JSON.stringify(keyboardStore.config)) as KeyboardConfig
+    const file = exportedBackup()
+    const { config } = file
     config.macros = [[{ Char: 66 }, { Char: 66 }, { Char: 66 }], []]
-    expect((await keyboardStore.importConfig(config)).isOk()).toBe(true)
+    await restoreFile(file)
     expect(client.calls.filter(c => c.startsWith('write_macro'))).toEqual(['write_macro 1', 'write_macro 0'])
     expect(keyboardStore.config?.macros).toEqual(config.macros)
   })

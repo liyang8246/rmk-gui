@@ -1,4 +1,5 @@
 import type { Result } from 'neverthrow'
+import type { KeyboardBackup } from '../../lib/backup'
 import type {
   BehaviorConfig,
   Combo,
@@ -17,8 +18,9 @@ import type {
 } from '../../rynk'
 import type { KeyboardError } from './errors'
 import type { ConnectionState, KeyboardConfig, KeyboardDevice, KeyboardStatus } from './types'
-import { err, errAsync, okAsync, ResultAsync } from 'neverthrow'
+import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow'
 import { match, P } from 'ts-pattern'
+import { backupTargetError } from '../../lib/backup'
 import { validateMacro } from '../../lib/macro-editor'
 import { toast } from '../../lib/toast.svelte'
 import { connectClient } from '../../rynk'
@@ -41,7 +43,7 @@ function notConnected<T>(): ResultAsync<T, KeyboardError> {
 }
 
 function enqueue<T>(
-  fn: () => ResultAsync<T, KeyboardError>,
+  fn: () => PromiseLike<Result<T, KeyboardError>>,
 ): ResultAsync<T, KeyboardError> {
   const result: Promise<Result<T, KeyboardError>> = session.chain
     .then(() => fn())
@@ -571,16 +573,17 @@ class KeyboardStoreClass {
     })
   }
 
-  /// Restore a backup: write every table the config carries, then re-read the
-  /// device's view in the same chain slot so the store never shows the draft.
-  importConfig(config: KeyboardConfig): ResultAsync<void, KeyboardError> {
-    const caps = this.#device?.capabilities
-    if (!this.#config || !caps) return invalid('not connected')
-    const shape = validateConfigShape(config, caps, this.#config)
-    if (shape) return invalid(shape)
-    const current = this.#config
+  importConfig({ device: source, config }: KeyboardBackup): ResultAsync<void, KeyboardError> {
+    return enqueue<void>(async () => {
+      const c = session.client
+      const caps = this.#device?.capabilities
+      const current = this.#config
+      if (!c || !caps || !current) return notConnected<void>()
+      const info = await c.get_device_info()
+      const layout = await c.get_layout()
+      const error = backupTargetError(source, { info, layout }) ?? validateConfigShape(config, caps, current)
+      if (error) return invalid(error)
 
-    return runCommand(async (c) => {
       await c.set_behavior(config.behavior)
       await c.set_default_layer(config.defaultLayer)
       await c.write_all_keymap(config.keymap.flat().flat())
@@ -600,6 +603,7 @@ class KeyboardStoreClass {
         for (const { index, ops } of growth.sort((a, b) => a.by - b.by)) await c.write_macro(index, ops)
       }
       this.#config = await fetchConfig(c, caps)
+      return ok(undefined)
     })
   }
 
