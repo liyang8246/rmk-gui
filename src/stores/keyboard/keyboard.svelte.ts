@@ -17,11 +17,12 @@ import type {
 } from '../../rynk'
 import type { KeyboardError } from './errors'
 import type { ConnectionState, KeyboardConfig, KeyboardDevice, KeyboardStatus } from './types'
-import { err, errAsync, ResultAsync } from 'neverthrow'
+import { err, errAsync, okAsync, ResultAsync } from 'neverthrow'
 import { match, P } from 'ts-pattern'
 import { validateMacro } from '../../lib/macro-editor'
 import { toast } from '../../lib/toast.svelte'
 import { connectClient } from '../../rynk'
+import { createDemoKeyboard } from './demo'
 import { explainKeyboardError, toKeyboardError } from './errors'
 
 const session = {
@@ -75,16 +76,6 @@ interface Mutation<T> {
   push: () => T
   call: (c: RynkClient) => Promise<void>
   undo: (snapshot: T) => void
-}
-
-function runMutation<T>(m: Mutation<T>): ResultAsync<void, KeyboardError> {
-  return enqueue(() => {
-    const client = session.client
-    if (!client) return notConnected<void>()
-    const snapshot = m.push()
-    return ResultAsync.fromThrowable(() => m.call(client), toKeyboardError)()
-      .orTee(() => m.undo(snapshot))
-  })
 }
 
 async function fetchKeymap(client: RynkClient, caps: DeviceCapabilities): Promise<KeyAction[][][]> {
@@ -238,6 +229,7 @@ class KeyboardStoreClass {
   #status = $state<KeyboardStatus | null>(null)
 
   get connection() { return this.#connection }
+  get isDemo() { return this.#connection?.phase === 'demo' }
   get device() { return this.#device }
   get config() { return this.#config }
   get status() { return this.#status }
@@ -344,6 +336,14 @@ class KeyboardStoreClass {
     return ResultAsync.fromThrowable(() => this.doInit(connected), toKeyboardError)()
   }
 
+  startDemo() {
+    if (session.connected || this.isDemo) return
+    const { device, config } = createDemoKeyboard()
+    this.#connection = { phase: 'demo', label: device.info.product_name }
+    this.#device = device
+    this.#config = config
+  }
+
   /// Hard reset: drops the session and leaves no connection state behind.
   async resetStore(): Promise<void> {
     await this.teardown(null)
@@ -354,6 +354,20 @@ class KeyboardStoreClass {
     await this.teardown(
       this.#connection ? { phase: 'disconnected', label: this.#connection.label } : null,
     )
+  }
+
+  private runMutation<T>(m: Mutation<T>): ResultAsync<void, KeyboardError> {
+    if (this.isDemo) {
+      m.push()
+      return okAsync(undefined)
+    }
+    return enqueue(() => {
+      const client = session.client
+      if (!client) return notConnected<void>()
+      const snapshot = m.push()
+      return ResultAsync.fromThrowable(() => m.call(client), toKeyboardError)()
+        .orTee(() => m.undo(snapshot))
+    })
   }
 
   setKey(
@@ -369,7 +383,7 @@ class KeyboardStoreClass {
     if (!rowArr) return invalid(`row ${row} out of range`)
     if (col < 0 || col >= rowArr.length) return invalid(`col ${col} out of range`)
 
-    return runMutation({
+    return this.runMutation({
       push: () => {
         const snapshot = this.#config!.keymap[layer]![row]![col]!
         this.#config!.keymap[layer]![row]![col] = action
@@ -398,7 +412,7 @@ class KeyboardStoreClass {
     // Layer-major, row-major — the order read_all_keymap returns.
     const flat = keymap.flat().flat()
 
-    return runMutation({
+    return this.runMutation({
       push: () => {
         const snapshot = this.#config!.keymap
         this.#config!.keymap = keymap
@@ -413,7 +427,7 @@ class KeyboardStoreClass {
     if (!this.#config) return invalid('not connected')
     if (index < 0 || index >= this.#config.combos.length) return invalid(`combo ${index} out of range`)
 
-    return runMutation({
+    return this.runMutation({
       push: () => {
         const snapshot = this.#config!.combos[index]!
         this.#config!.combos[index] = combo
@@ -428,7 +442,7 @@ class KeyboardStoreClass {
     if (!this.#config) return invalid('not connected')
     if (index < 0 || index >= this.#config.morses.length) return invalid(`morse ${index} out of range`)
 
-    return runMutation({
+    return this.runMutation({
       push: () => {
         const snapshot = this.#config!.morses[index]!
         this.#config!.morses[index] = morse
@@ -443,7 +457,7 @@ class KeyboardStoreClass {
     if (!this.#config) return invalid('not connected')
     if (index < 0 || index >= this.#config.forks.length) return invalid(`fork ${index} out of range`)
 
-    return runMutation({
+    return this.runMutation({
       push: () => {
         const snapshot = this.#config!.forks[index]!
         this.#config!.forks[index] = fork
@@ -460,7 +474,7 @@ class KeyboardStoreClass {
     if (!layers) return invalid(`encoder ${encoder} out of range`)
     if (layer < 0 || layer >= layers.length) return invalid(`layer ${layer} out of range`)
 
-    return runMutation({
+    return this.runMutation({
       push: () => {
         const snapshot = this.#config!.encoders[encoder]![layer]!
         this.#config!.encoders[encoder]![layer] = action
@@ -476,7 +490,7 @@ class KeyboardStoreClass {
     if (!this.#config || !caps) return invalid('not connected')
     if (layer < 0 || layer >= caps.num_layers) return invalid(`layer ${layer} out of range`)
 
-    return runMutation({
+    return this.runMutation({
       push: () => {
         const snapshot = this.#config!.defaultLayer
         this.#config!.defaultLayer = layer
@@ -496,7 +510,7 @@ class KeyboardStoreClass {
     if (error) return invalid(error)
     if (macroBytes(this.#config.macros.map((m, i) => (i === index ? ops : m))) > caps.macro_space_size)
       return invalid(MACRO_MEMORY_FULL)
-    return runMutation({
+    return this.runMutation({
       push: () => {
         const snapshot = this.#config!.macros[index]!
         this.#config!.macros[index] = ops
@@ -510,7 +524,7 @@ class KeyboardStoreClass {
   setBehavior(behavior: BehaviorConfig): ResultAsync<void, KeyboardError> {
     if (!this.#config) return invalid('not connected')
 
-    return runMutation({
+    return this.runMutation({
       push: () => {
         const snapshot = this.#config!.behavior
         this.#config!.behavior = behavior

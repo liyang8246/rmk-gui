@@ -15,7 +15,7 @@
 </script>
 
 <div class='absolute inset-0 flex flex-col overflow-hidden bg-background'>
-  {#if connected}
+  {#if connected || keyboardStore.isDemo}
     {#key deviceId}
       <Workspace />
     {/key}

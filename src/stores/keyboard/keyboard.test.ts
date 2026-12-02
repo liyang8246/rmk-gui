@@ -2,6 +2,7 @@ import type { BatteryStatus, ConnectedDevice, ConnectionStatus, DeviceCapabiliti
 import type { KeyboardConfig } from './types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseBackup } from '../../lib/backup'
+import { emptyFork, emptyMorse } from './slots'
 
 const connectClient = vi.hoisted(() => vi.fn())
 vi.mock('../../rynk', () => ({ connectClient }))
@@ -39,48 +40,6 @@ const BLE_CAPS: DeviceCapabilities = { ...CAPS, ble_enabled: true, num_ble_profi
 
 /// Every optional table present, for the morse/fork/encoder mutations.
 const FULL_CAPS: DeviceCapabilities = { ...CAPS, max_morses: 2, max_forks: 1, num_encoders: 1 }
-
-function emptyMorse(): Morse {
-  return {
-    profile: {
-      unilateral_tap: undefined,
-      enable_flow_tap: undefined,
-      mode: undefined,
-      hold_timeout_ms: undefined,
-      gap_timeout_ms: undefined,
-      quick_tap_timeout_ms: undefined,
-    },
-    actions: [],
-  }
-}
-
-function emptyFork(): Fork {
-  const mods = () => ({
-    left_ctrl: false,
-    left_shift: false,
-    left_alt: false,
-    left_gui: false,
-    right_ctrl: false,
-    right_shift: false,
-    right_alt: false,
-    right_gui: false,
-  })
-  const state = () => ({
-    modifiers: mods(),
-    leds: { num_lock: false, caps_lock: false, scroll_lock: false, compose: false, kana: false },
-    mouse: { button1: false, button2: false, button3: false, button4: false, button5: false, button6: false, button7: false, button8: false },
-  })
-  return {
-    trigger: 'No',
-    negative_output: 'No',
-    positive_output: 'No',
-    match_any: state(),
-    match_none: state(),
-    kept_modifiers: mods(),
-    bindable: false,
-    layers: 0xFFFFFFFF,
-  }
-}
 
 function rejection(name: string, message: string): Error {
   const e = new Error(message)
@@ -317,6 +276,63 @@ async function connected(client = new FakeClient()): Promise<FakeClient> {
 beforeEach(async () => {
   await keyboardStore.resetStore()
   connectClient.mockReset()
+})
+
+describe('demo keyboard', () => {
+  it('maps the Sweep’s 34 switches to distinct matrix cells on both layers', () => {
+    keyboardStore.startDemo()
+    const { capabilities, layout } = keyboardStore.device!
+    const switches = layout.variants[0]!.keys
+    expect(capabilities).toMatchObject({ is_split: true, num_rows: 8, num_cols: 5 })
+    expect(switches).toHaveLength(34)
+    expect(new Set(switches.map(k => k.row * capabilities.num_cols + k.col)).size).toBe(34)
+    expect(switches.filter(k => k.r !== 0).map(k => [k.row, k.col, k.r])).toEqual([
+      [3, 0, 15],
+      [3, 1, 30],
+      [7, 0, -30],
+      [7, 1, -15],
+    ])
+    for (const layer of keyboardStore.config!.keymap) {
+      for (const { row, col } of switches) {
+        expect(layer[row]?.[col]).toBeDefined()
+        expect(layer[row]![col]).not.toBe('No')
+      }
+      expect(layer[3]!.slice(2)).toEqual(['No', 'No', 'No'])
+      expect(layer[7]!.slice(2)).toEqual(['No', 'No', 'No'])
+    }
+  })
+
+  it('keeps edits on their own layer and starts fresh on re-entry', async () => {
+    keyboardStore.startDemo()
+    const original = keyboardStore.config!.keymap[0]![0]![0]
+    const otherLayer = keyboardStore.config!.keymap[1]![0]![0]
+    expect(original).not.toEqual(otherLayer)
+
+    expect((await keyboardStore.setKey(0, 0, 0, 'No')).isOk()).toBe(true)
+    expect((await keyboardStore.setDefaultLayer(1)).isOk()).toBe(true)
+    expect(keyboardStore.config!.keymap[0]![0]![0]).toBe('No')
+    expect(keyboardStore.config!.keymap[1]![0]![0]).toEqual(otherLayer)
+    expect(connectClient).not.toHaveBeenCalled()
+
+    await keyboardStore.disconnect()
+    expect(keyboardStore.config).toBeNull()
+    keyboardStore.startDemo()
+    expect(keyboardStore.config!.keymap[0]![0]![0]).toEqual(original)
+    expect(keyboardStore.config!.defaultLayer).toBe(0)
+  })
+
+  it('opens a device with its own keymap after the demo', async () => {
+    keyboardStore.startDemo()
+    await keyboardStore.setKey(0, 0, 0, 'Transparent')
+    await keyboardStore.disconnect()
+    const device = await connected()
+    keyboardStore.startDemo()
+    expect(keyboardStore.isDemo).toBe(false)
+    expect(keyboardStore.config!.keymap).toEqual([[['No', 'No']]])
+    expect(device.calls.some(call => call.startsWith('set_key:'))).toBe(false)
+    await keyboardStore.setKey(0, 0, 1, 'Transparent')
+    expect(device.keymap).toEqual(['No', 'Transparent'])
+  })
 })
 
 describe('connect', () => {

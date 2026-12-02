@@ -5,6 +5,7 @@
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, deviceStore, keyboardStore } from '../stores'
   import LogoCard from './LogoCard.svelte'
+  import Button from './ui/Button.svelte'
   import UnlockOverlay from './UnlockOverlay.svelte'
 
   /// How this app reached the keyboard. Deliberately not the keyboard's own
@@ -52,6 +53,7 @@
   '>
     {#each SCREENS as screen (screen.id)}
       {@const on = screens.current === screen.id}
+      {@const needsKeyboard = keyboardStore.isDemo && (screen.id === 'tester' || screen.id === 'device')}
       <button
         class={[
           `
@@ -63,11 +65,13 @@
             ? 'bg-brand-tint-strong font-bold text-brand-darker'
             : `
               font-semibold text-muted-foreground
-              hover:bg-base-200 hover:text-foreground
+              hover:enabled:bg-base-200 hover:enabled:text-foreground
+              disabled:cursor-not-allowed disabled:opacity-45
             `,
         ]}
         type='button'
-        title={screen.label}
+        disabled={needsKeyboard}
+        title={needsKeyboard ? 'Requires a connected keyboard' : screen.label}
         onclick={() => screens.go(screen.id)}
       >
         <Icon icon={screen.icon} width={16} height={16} />
@@ -134,32 +138,39 @@
         {link.label}
       </span>
     {/if}
-    <span
-      class={[
-        'inline-flex items-center gap-1.5 text-xs font-semibold',
-        connected ? 'text-ok' : 'text-muted-foreground',
-      ]}
-    >
+    {#if keyboardStore.isDemo}
+      <Button size='sm' onclick={() => {
+        screens.go('keymap')
+        void keyboardStore.disconnect()
+      }}>Exit demo</Button>
+    {:else}
       <span
-        class={['size-[7px] rounded-full', connected
-          ? 'bg-ok-bright'
-          : `bg-muted-foreground`]}
-      ></span>
-      {connected ? 'Connected' : 'Disconnected'}
-    </span>
-    <button
-      class={`
-        inline-flex size-8 cursor-pointer items-center justify-center rounded-lg
-        text-muted-foreground transition-colors
-        hover:bg-base-200 hover:text-foreground
-      `}
-      type='button'
-      title='Disconnect'
-      aria-label='Disconnect'
-      onclick={() => deviceStore.disconnect()}
-    >
-      <Icon icon='lucide:plug' width={16} height={16} />
-    </button>
+        class={[
+          'inline-flex items-center gap-1.5 text-xs font-semibold',
+          connected ? 'text-ok' : 'text-muted-foreground',
+        ]}
+      >
+        <span
+          class={['size-[7px] rounded-full', connected
+            ? 'bg-ok-bright'
+            : `bg-muted-foreground`]}
+        ></span>
+        {connected ? 'Connected' : 'Disconnected'}
+      </span>
+      <button
+        class={`
+          inline-flex size-8 cursor-pointer items-center justify-center
+          rounded-lg text-muted-foreground transition-colors
+          hover:bg-base-200 hover:text-foreground
+        `}
+        type='button'
+        title='Disconnect'
+        aria-label='Disconnect'
+        onclick={() => deviceStore.disconnect()}
+      >
+        <Icon icon='lucide:plug' width={16} height={16} />
+      </button>
+    {/if}
   </div>
 </div>
 

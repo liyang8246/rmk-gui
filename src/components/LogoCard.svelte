@@ -11,7 +11,7 @@
 
   const device = $derived(keyboardStore.device)
   const name = $derived(keyboardStore.connection?.label ?? 'Keyboard')
-  const form = $derived(formFactor(device))
+  const form = $derived(keyboardStore.isDemo ? 'Edits reset on exit' : formFactor(device))
   const cells = $derived(batteryCells(keyboardStore.status))
 
   function switchTo(candidate: TransportInfo, alreadyOn: boolean) {
@@ -31,22 +31,26 @@
       class={`
         flex h-10 cursor-pointer items-center gap-2.5 rounded-[10px] px-1
         transition-colors
-        hover:bg-base-200
+        hover:enabled:bg-base-200
+        disabled:cursor-default
       `}
-      title='Switch keyboard'
+      disabled={keyboardStore.isDemo}
+      title={keyboardStore.isDemo ? undefined : 'Switch keyboard'}
     >
       <img class='h-[22px] w-auto shrink-0' src={logo} alt='RMK' />
       <span class='text-left leading-[1.12]'>
         <span class='block text-[13px] font-bold text-foreground'>{name}</span>
         <span class='block text-[10.5px] text-muted-foreground'>{form}</span>
       </span>
-      <Icon
-        class='text-muted-foreground transition-transform'
-        style={open ? 'transform: rotate(180deg)' : ''}
-        icon='lucide:chevron-down'
-        width={14}
-        height={14}
-      />
+      {#if !keyboardStore.isDemo}
+        <Icon
+          class='text-muted-foreground transition-transform'
+          style={open ? 'transform: rotate(180deg)' : ''}
+          icon='lucide:chevron-down'
+          width={14}
+          height={14}
+        />
+      {/if}
     </DropdownMenu.Trigger>
 
     <DropdownMenu.Portal>
