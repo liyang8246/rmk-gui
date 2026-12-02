@@ -15,6 +15,8 @@ interface MockKeyboard {
   leds: [boolean, boolean, boolean]
 }
 
+const isDev = import.meta.dev
+
 const menuGroups: MenuItem[][] = [
   [
     { id: 'keymap', label: 'Keymap', icon: 'lucide:keyboard' },
@@ -26,6 +28,12 @@ const menuGroups: MenuItem[][] = [
   [
     { id: 'advanced', label: 'Advanced Setting', icon: 'lucide:sliders-horizontal' },
     { id: 'about', label: 'About', icon: 'lucide:info' },
+    ...(isDev
+      ? [
+          { id: 'design', label: 'Design', icon: 'lucide:palette' },
+          { id: 'debug', label: 'Debug', icon: 'lucide:bug' },
+        ]
+      : []),
   ],
 ]
 
