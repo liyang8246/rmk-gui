@@ -90,6 +90,11 @@ jobs:
   deploy:
     needs: [ci, qemu]
     runs-on: ubuntu-24.04
+    environment:
+      name: ${{ github.event_name == 'push' && 'Production' || 'Preview' }}
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_ENV: ${{ github.event_name == 'push' && 'production' || 'preview' }}
     permissions:
       contents: read
       pull-requests: write
@@ -120,26 +125,16 @@ jobs:
       - name: Install Vercel CLI
         run: npm install --global vercel@latest
 
-      - name: Set deploy target
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            echo "VERCEL_ENV=production" >> "$GITHUB_ENV"
-            echo "PROD_FLAG=--prod" >> "$GITHUB_ENV"
-          else
-            echo "VERCEL_ENV=preview" >> "$GITHUB_ENV"
-            echo "PROD_FLAG=" >> "$GITHUB_ENV"
-          fi
-
       - name: Pull Vercel Environment Information
         run: vercel pull --yes --environment="$VERCEL_ENV" --token="${{ secrets.VERCEL_TOKEN }}"
 
       - name: Build Project Artifacts
-        run: vercel build $PROD_FLAG --token="${{ secrets.VERCEL_TOKEN }}"
+        run: vercel build --environment="$VERCEL_ENV" --token="${{ secrets.VERCEL_TOKEN }}"
 
       - name: Deploy Project Artifacts to Vercel
         id: deploy
         run: |
-          url=$(vercel deploy --prebuilt $PROD_FLAG --token="${{ secrets.VERCEL_TOKEN }}" 2>&1 | grep -oE 'https://[a-zA-Z0-9.-]+\.vercel\.app' | tail -1)
+          url=$(vercel deploy --prebuilt --environment="$VERCEL_ENV" --token="${{ secrets.VERCEL_TOKEN }}")
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Comment on PR
