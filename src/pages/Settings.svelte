@@ -11,13 +11,13 @@
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Segmented from '../components/ui/Segmented.svelte'
   import Unsupported from '../components/ui/Unsupported.svelte'
-  import { backupTargetError, describeBackupDevice, parseBackup } from '../lib/backup'
+  import { parseBackup } from '../lib/backup'
   import { theme } from '../lib/theme.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
   let fileInput: HTMLInputElement | undefined
-  let pending = $state.raw<{ fileName: string, backup: KeyboardBackup } | null>(null)
+  let pending = $state.raw<{ fileName: string, backup: KeyboardBackup, notes: string[] } | null>(null)
 
   function exportConfig() {
     const device = keyboardStore.device
@@ -41,13 +41,12 @@
   async function readBackup(file: File) {
     try {
       const backup = parseBackup(await file.text())
-      const target = keyboardStore.device
-      const error = target ? backupTargetError(backup.device, target) : 'Connect a keyboard to restore this backup.'
-      if (error) {
-        toast.error('Cannot restore backup', error)
+      const preview = keyboardStore.previewImport(backup)
+      if (preview.isErr()) {
+        toast.error('Cannot restore backup', preview.error)
         return
       }
-      pending = { fileName: file.name, backup }
+      pending = { fileName: file.name, backup, notes: preview.value }
     }
     catch (e) {
       toast.error('Could not read the backup', e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Invalid keyboard backup file.')
@@ -60,7 +59,7 @@
     if (!backup) return
     toast.info('Restoring backup…')
     void keyboardStore.importConfig(backup).match(
-      () => toast.success('Backup restored'),
+      notes => notes.length ? toast.info('Backup restored with adjustments', notes.join(' ')) : toast.success('Backup restored'),
       e => toast.error('Restore failed', describeKeyboardError(e)),
     )
   }
@@ -171,11 +170,18 @@
     onclose={() => (pending = null)}
   >
     <dl class='mb-3 grid gap-1'>
-      <dt class='font-semibold text-foreground'>Backup source</dt>
-      <dd class='wrap-anywhere'>{pending.fileName}<br />{describeBackupDevice(pending.backup.device)}</dd>
+      <dt class='font-semibold text-foreground'>Backup file</dt>
+      <dd class='wrap-anywhere'>{pending.fileName}</dd>
       <dt class='mt-1 font-semibold text-foreground'>Connected keyboard</dt>
-      <dd>{describeBackupDevice(keyboardStore.device)}</dd>
+      <dd>{keyboardStore.connection?.label}</dd>
     </dl>
-    Restoring will replace the connected keyboard’s configuration with the backup.
+    The layouts match. Restoring will replace the keymap and apply the backup’s settings to supported slots.
+    {#if pending.notes.length}
+      <ul class='mt-2 max-h-[30vh] list-disc space-y-1 overflow-y-auto pl-5'>
+        {#each pending.notes as note (note)}
+          <li>{note}</li>
+        {/each}
+      </ul>
+    {/if}
   </ConfirmOverlay>
 {/if}

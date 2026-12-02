@@ -47,7 +47,7 @@ export function variantBounds(variant: Variant): Rect {
 /// A firmware built without `[layout].map` answers `GetLayout` with no variants.
 /// The matrix is still addressable, so fall back to its bare geometry — as a
 /// real `Variant`, so nothing downstream has to know which one it got.
-function matrixVariant(caps: DeviceCapabilities): Variant {
+export function matrixVariant(caps: Pick<DeviceCapabilities, 'num_rows' | 'num_cols' | 'num_encoders'>): Variant {
   const keys: Key[] = []
   for (let row = 0; row < caps.num_rows; row++) {
     for (let col = 0; col < caps.num_cols; col++) {

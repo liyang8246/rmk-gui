@@ -20,8 +20,8 @@ import type { KeyboardError } from './errors'
 import type { ConnectionState, KeyboardConfig, KeyboardDevice, KeyboardStatus } from './types'
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow'
 import { match, P } from 'ts-pattern'
-import { backupTargetError } from '../../lib/backup'
 import { validateMacro } from '../../lib/macro-editor'
+import { prepareRestore } from '../../lib/restore'
 import { toast } from '../../lib/toast.svelte'
 import { connectClient } from '../../rynk'
 import { createDemoKeyboard } from './demo'
@@ -182,46 +182,6 @@ async function fetchStatus(client: RynkClient, caps: DeviceCapabilities): Promis
 
 function invalid(cause: string): ResultAsync<void, KeyboardError> {
   return errAsync<void, KeyboardError>({ type: 'invalid', cause })
-}
-
-/// A backup from another keyboard must not be half-written into this one, so
-/// every table is checked against the live capabilities before the first write.
-function validateConfigShape(config: KeyboardConfig, caps: DeviceCapabilities, current: KeyboardConfig): string | null {
-  if (config.keymap.length !== caps.num_layers)
-    return `keymap: ${config.keymap.length} layers, expected ${caps.num_layers}`
-  for (const [l, rows] of config.keymap.entries()) {
-    if (rows.length !== caps.num_rows)
-      return `keymap layer ${l}: ${rows.length} rows, expected ${caps.num_rows}`
-    for (const [r, row] of rows.entries()) {
-      if (row.length !== caps.num_cols)
-        return `keymap layer ${l} row ${r}: ${row.length} cols, expected ${caps.num_cols}`
-    }
-  }
-  // Combo/morse/fork tables are sized by the live table, not by the caps
-  // maxima: those report build-time capacity, and the firmware rejects a
-  // write past the actual length.
-  if (config.combos.length !== current.combos.length)
-    return `combos: ${config.combos.length} slots, expected ${current.combos.length}`
-  if (config.morses.length !== current.morses.length)
-    return `morses: ${config.morses.length} slots, expected ${current.morses.length}`
-  if (config.forks.length !== current.forks.length)
-    return `forks: ${config.forks.length} slots, expected ${current.forks.length}`
-  if (config.encoders.length !== caps.num_encoders)
-    return `encoders: ${config.encoders.length}, expected ${caps.num_encoders}`
-  if (config.encoders.some(layers => layers.length !== caps.num_layers))
-    return `encoders: every encoder needs ${caps.num_layers} layers`
-  if (config.macros.length !== caps.max_macros)
-    return `macros: ${config.macros.length} slots, expected ${caps.max_macros}`
-  for (const ops of config.macros) {
-    const error = validateMacro(ops)
-    if (error) return error
-  }
-  if (macroBytes(config.macros) > caps.macro_space_size) return MACRO_MEMORY_FULL
-  if (!caps.macros_writable && JSON.stringify(config.macros) !== JSON.stringify(current.macros))
-    return 'Macros are read-only on this keyboard'
-  if (config.defaultLayer < 0 || config.defaultLayer >= caps.num_layers)
-    return `default layer ${config.defaultLayer} out of range`
-  return null
 }
 
 class KeyboardStoreClass {
@@ -573,16 +533,23 @@ class KeyboardStoreClass {
     })
   }
 
-  importConfig({ device: source, config }: KeyboardBackup): ResultAsync<void, KeyboardError> {
-    return enqueue<void>(async () => {
+  previewImport(backup: KeyboardBackup): Result<string[], string> {
+    const c = session.client
+    const device = this.#device
+    if (!c || !device || !this.#config) return err('Connect a keyboard to restore this backup.')
+    return prepareRestore(backup, device.layout, device.capabilities, this.#config, ops => c.macro_size(ops)).map(plan => plan.notes)
+  }
+
+  importConfig(backup: KeyboardBackup): ResultAsync<string[], KeyboardError> {
+    return enqueue<string[]>(async () => {
       const c = session.client
       const caps = this.#device?.capabilities
       const current = this.#config
-      if (!c || !caps || !current) return notConnected<void>()
-      const info = await c.get_device_info()
+      if (!c || !caps || !current) return notConnected<string[]>()
       const layout = await c.get_layout()
-      const error = backupTargetError(source, { info, layout }) ?? validateConfigShape(config, caps, current)
-      if (error) return invalid(error)
+      const plan = prepareRestore(backup, layout, caps, current, ops => c.macro_size(ops))
+      if (plan.isErr()) return err({ type: 'invalid', cause: plan.error })
+      const config = plan.value
 
       await c.set_behavior(config.behavior)
       await c.set_default_layer(config.defaultLayer)
@@ -593,17 +560,9 @@ class KeyboardStoreClass {
       for (const [e, layers] of config.encoders.entries()) {
         for (const [l, action] of layers.entries()) await c.set_encoder(e, l, action)
       }
-      if (caps.macros_writable) {
-        // The slots share one memory: shrink before growing, so no write overflows it midway.
-        const growth = config.macros.map((ops, index) => ({
-          index,
-          ops,
-          by: c.macro_size(ops) - c.macro_size(current.macros[index] ?? []),
-        }))
-        for (const { index, ops } of growth.sort((a, b) => a.by - b.by)) await c.write_macro(index, ops)
-      }
+      for (const { index, ops } of config.macroWrites) await c.write_macro(index, ops)
       this.#config = await fetchConfig(c, caps)
-      return ok(undefined)
+      return ok(config.notes)
     })
   }
 
