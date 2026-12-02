@@ -279,6 +279,29 @@ beforeEach(async () => {
 })
 
 describe('demo keyboard', () => {
+  it('maps the Sweep’s 34 switches to distinct matrix cells on both layers', () => {
+    keyboardStore.startDemo()
+    const { capabilities, layout } = keyboardStore.device!
+    const switches = layout.variants[0]!.keys
+    expect(capabilities).toMatchObject({ is_split: true, num_rows: 8, num_cols: 5 })
+    expect(switches).toHaveLength(34)
+    expect(new Set(switches.map(k => k.row * capabilities.num_cols + k.col)).size).toBe(34)
+    expect(switches.filter(k => k.r !== 0).map(k => [k.row, k.col, k.r])).toEqual([
+      [3, 0, 15],
+      [3, 1, 30],
+      [7, 0, -30],
+      [7, 1, -15],
+    ])
+    for (const layer of keyboardStore.config!.keymap) {
+      for (const { row, col } of switches) {
+        expect(layer[row]?.[col]).toBeDefined()
+        expect(layer[row]![col]).not.toBe('No')
+      }
+      expect(layer[3]!.slice(2)).toEqual(['No', 'No', 'No'])
+      expect(layer[7]!.slice(2)).toEqual(['No', 'No', 'No'])
+    }
+  })
+
   it('keeps edits on their own layer and starts fresh on re-entry', async () => {
     keyboardStore.startDemo()
     const original = keyboardStore.config!.keymap[0]![0]![0]

@@ -1,4 +1,4 @@
-import type { HidKeyCode, KeyAction } from '../../rynk'
+import type { HidKeyCode, Key, KeyAction } from '../../rynk'
 import type { KeyboardConfig, KeyboardDevice } from './types'
 import { emptyFork, emptyMorse } from './slots'
 
@@ -10,23 +10,58 @@ function keys(...codes: HidKeyCode[]): KeyAction[] {
   return codes.map(key)
 }
 
+const CHOC_WIDTH = 18
+const CHOC_HEIGHT = 17
+
+// Switch centres in millimetres from the Sweep v2.2 PCB, mirrored across the gap between the halves.
+function sweepRow(row: number, centres: [x: number, y: number, rotation?: number][]): Key[] {
+  const left = centres.map(([x, y, r = 0], col): Key => ({
+    row,
+    col,
+    rect: { x: x / CHOC_WIDTH, y: y / CHOC_WIDTH, w: 1, h: CHOC_HEIGHT / CHOC_WIDTH },
+    r,
+    rect2: undefined,
+    pivot: undefined,
+  }))
+  const right = [...left].reverse().map((key, col) => ({
+    ...key,
+    row: row + 4,
+    col,
+    rect: { ...key.rect, x: 11 - key.rect.x },
+    r: -key.r,
+  }))
+  return [...left, ...right]
+}
+
+function thumbs(first: KeyAction, second: KeyAction): KeyAction[] {
+  return [first, second, 'No', 'No', 'No']
+}
+
 export function createDemoKeyboard(): { device: KeyboardDevice, config: KeyboardConfig } {
-  const base = [
-    keys('Tab', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', 'Backspace'),
-    keys('Escape', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Semicolon', 'Enter'),
-    keys('LShift', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'Comma', 'Dot', 'Slash', 'RShift'),
-    [
-      ...keys('LCtrl', 'LGui', 'LAlt'),
-      { Single: { TriggerMacro: 0 } },
-      ...keys('Home', 'Space'),
-      { Single: { LayerOn: 1 } },
-      ...keys('RAlt', 'Left', 'Down', 'Up', 'Right'),
-    ],
+  const stagger = [19, 7, 0, 5.5, 8]
+  const switches = [
+    ...[0, 1, 2].flatMap(row => sweepRow(row, stagger.map((y, col) => [col * CHOC_WIDTH, y + row * CHOC_HEIGHT]))),
+    ...sweepRow(3, [[63.97, 59.7, 15], [82.53, 67.7, 30]]),
   ]
-  const fn = [
-    keys('F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12'),
-    keys('Grave', 'Kc1', 'Kc2', 'Kc3', 'Kc4', 'Kc5', 'Kc6', 'Kc7', 'Kc8', 'Kc9', 'Kc0', 'Delete'),
-    ...base.slice(2).map(row => row.map((): KeyAction => 'Transparent')),
+  const base: KeyAction[][] = [
+    keys('Q', 'W', 'E', 'R', 'T'),
+    keys('A', 'S', 'D', 'F', 'G'),
+    keys('Z', 'X', 'C', 'V', 'B'),
+    thumbs(key('Backspace'), key('Space')),
+    keys('Y', 'U', 'I', 'O', 'P'),
+    keys('H', 'J', 'K', 'L', 'Semicolon'),
+    keys('N', 'M', 'Comma', 'Dot', 'Slash'),
+    thumbs({ Single: { LayerOn: 1 } }, key('Enter')),
+  ]
+  const fn: KeyAction[][] = [
+    keys('F1', 'F2', 'F3', 'F4', 'F5'),
+    keys('Kc1', 'Kc2', 'Kc3', 'Kc4', 'Kc5'),
+    keys('LCtrl', 'LGui', 'LAlt', 'LShift', 'Tab'),
+    thumbs(key('Delete'), key('Escape')),
+    keys('F6', 'F7', 'F8', 'F9', 'F10'),
+    keys('Kc6', 'Kc7', 'Kc8', 'Kc9', 'Kc0'),
+    [...keys('Left', 'Down', 'Up', 'Right'), { Single: { TriggerMacro: 0 } }],
+    thumbs('Transparent', 'Transparent'),
   ]
   const config: KeyboardConfig = {
     keymap: [base, fn],
@@ -50,15 +85,15 @@ export function createDemoKeyboard(): { device: KeyboardDevice, config: Keyboard
   }
   const device: KeyboardDevice = {
     info: {
-      product_name: 'Sample keyboard',
+      product_name: 'Ferris Sweep (demo)',
       manufacturer: 'RMK',
-      serial_number: 'demo-ortho48',
+      serial_number: 'demo-ferris-sweep',
       vendor_id: 0,
       product_id: 0,
       rmk_version: { major: 0, minor: 9, patch: 0 },
     },
     version: { major: 0, minor: 3 },
-    layout: { default_variant: 0, variants: [] },
+    layout: { default_variant: 0, variants: [{ name: 'Ferris Sweep', keys: switches, encoders: [] }] },
     capabilities: {
       num_layers: config.keymap.length,
       num_rows: base.length,
@@ -74,8 +109,8 @@ export function createDemoKeyboard(): { device: KeyboardDevice, config: Keyboard
       max_forks: config.forks.length,
       storage_enabled: false,
       lighting_enabled: false,
-      is_split: false,
-      num_split_peripherals: 0,
+      is_split: true,
+      num_split_peripherals: 1,
       ble_enabled: false,
       num_ble_profiles: 0,
       max_connections: 0,
