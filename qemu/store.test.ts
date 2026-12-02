@@ -232,9 +232,12 @@ it('sends only GetLayout when the physical mapping differs on the same matrix', 
   try {
     const result = await keyboardStore.importConfig(alien)
     expect(result._unsafeUnwrapErr()).toMatchObject({ type: 'invalid', cause: expect.stringMatching(/layout/i) })
-    const commands = writes.mock.calls.map(([packet]) => {
-      const header = cobsDecode((packet as Uint8Array).subarray(0, -1))
-      return header[0]! | (header[1]! << 8)
+    const commands = writes.mock.calls.flatMap(([packet]) => {
+      const frame = packet as Uint8Array
+      // The driver sends a lone COBS delimiter when its transmit loop starts.
+      if (frame.length === 1 && frame[0] === 0) return []
+      const header = cobsDecode(frame.subarray(0, -1))
+      return [header[0]! | (header[1]! << 8)]
     })
     expect(new Set(commands)).toEqual(new Set([0x0009]))
   }
