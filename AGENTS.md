@@ -37,6 +37,8 @@ Read-only dependency source repositories are available under `.agents/clonedeps/
 | Dependency | Version | Path |
 | --- | --- | --- |
 | `btleplug` | `0.12.0` | `.agents/clonedeps/repos/btleplug__ee38` |
+| `nuxt` | `4.7.1` | `.agents/clonedeps/repos/nuxt__da38` |
 | `rmk` | `main@e3480de` | `.agents/clonedeps/repos/rmk__e348` |
+| `vue` | `3.5.46` | `.agents/clonedeps/repos/vue__7de9` |
 
 <!-- clonedeps tail -->

@@ -11,5 +11,19 @@
     "resolvedVersion": "0.12.0",
     "repoUrl": "https://github.com/deviceplug/btleplug.git",
     "ref": "ee381ac34fd8600cc0faae1b8e71470db84135cf"
+  },
+  {
+    "name": "nuxt",
+    "resolvedVersion": "4.7.1",
+    "repoUrl": "https://github.com/nuxt/nuxt.git",
+    "ref": "da381c44540ad418531867068abdc872d22f0b78",
+    "packagePath": "packages/nuxt"
+  },
+  {
+    "name": "vue",
+    "resolvedVersion": "3.5.46",
+    "repoUrl": "https://github.com/vuejs/core.git",
+    "ref": "7de9e41b61b2d890fd4be408068da75cbeb05709",
+    "packagePath": "packages/vue"
   }
 ]
