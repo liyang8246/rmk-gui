@@ -5,8 +5,8 @@ import { describeKeyboardError } from '~/stores/keyboard/errors'
 
 const open = defineModel<boolean>('open', { default: false })
 
-const DANGER_BUTTON = 'rounded-md px-3 py-1.5 text-sm font-medium text-error ring-1 ring-error/30 hover:bg-error/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error'
-const SECONDARY_BUTTON = 'rounded-md px-3 py-1.5 text-sm font-medium text-content-muted ring-1 ring-border hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content'
+const DANGER_BUTTON = 'rounded-md px-3 py-1.5 text-sm font-medium text-error ring-1 ring-border hover:bg-error-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error'
+const SECONDARY_BUTTON = 'rounded-md px-3 py-1.5 text-sm font-medium text-content-muted ring-1 ring-border hover:bg-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
 
 const keyboard = useKeyboardStore()
 const toast = useToast()
@@ -151,15 +151,15 @@ function resetStorage(mode: 'Full' | 'LayoutOnly') {
         <li
           v-for="feature in features"
           :key="feature"
-          class="rounded-full bg-base-200 px-2.5 py-1 text-xs text-content-muted"
+          class="rounded-full bg-soft px-2.5 py-1 text-xs text-content-muted"
         >
           {{ feature }}
         </li>
       </ul>
     </section>
 
-    <section class="mt-6 rounded-lg ring-1 ring-error/30">
-      <div class="border-b border-error/20 px-4 py-3">
+    <section class="mt-6 rounded-lg ring-1 ring-border">
+      <div class="rounded-t-lg border-b border-border bg-error-soft px-4 py-3">
         <h3 class="text-sm font-medium text-error">
           Danger zone
         </h3>

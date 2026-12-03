@@ -1,19 +1,32 @@
 @import "tailwindcss";
 
-/* Color values adapted from daisyui themes light.css / dracula.css */
+/* Color values adapted from daisyui themes light.css / dracula.css; brand hue 300. */
+/* Four alpha steps total: 75 text, 18 line, 10 fill, 45/65 scrim. */
+/* Alpha lives only in tokens: class lists must never carry a /NN modifier. */
 @theme {
   --color-base-100: light-dark(oklch(100% 0 0), oklch(28.822% 0.022 277.508));
   --color-base-200: light-dark(oklch(98% 0 0), oklch(26.805% 0.02 277.508));
   --color-base-300: light-dark(oklch(95% 0 0), oklch(24.787% 0.019 277.508));
+
   --color-content: light-dark(oklch(21% 0.006 285.885), oklch(97.747% 0.007 106.545));
   --color-content-muted: color-mix(in oklab, var(--color-content) 75%, transparent);
-  --color-content-highlighted: light-dark(oklch(0% 0 0), oklch(100% 0 0));
+
+  --color-brand: light-dark(oklch(52% 0.19 300), oklch(78% 0.14 300));
+
+  --color-success: light-dark(oklch(52% 0.16 163.223), oklch(87.099% 0.219 148.024));
+  --color-warning: light-dark(oklch(56% 0.15 84.429), oklch(95.533% 0.134 112.757));
+  --color-error: light-dark(oklch(58% 0.194 13.428), oklch(68.22% 0.206 24.43));
+  --color-success-soft: color-mix(in oklab, var(--color-success) 10%, transparent);
+  --color-error-soft: color-mix(in oklab, var(--color-error) 10%, transparent);
+
   --color-border: color-mix(in oklab, var(--color-content) 18%, transparent);
-  --color-accent: light-dark(oklch(14% 0.005 285.823), oklch(39.445% 0.032 275.524));
-  --color-accent-fg: oklch(100% 0 0);
-  --color-success: light-dark(oklch(76% 0.177 163.223), oklch(87.099% 0.219 148.024));
-  --color-warning: light-dark(oklch(82% 0.189 84.429), oklch(95.533% 0.134 112.757));
-  --color-error: light-dark(oklch(71% 0.194 13.428), oklch(68.22% 0.206 24.43));
+  --color-soft: color-mix(in oklab, var(--color-content) 10%, transparent);
+  --color-overlay: light-dark(oklch(0% 0 0 / 45%), oklch(0% 0 0 / 65%));
+
+  /* OS window chrome decoration, not themable */
+  --color-window-close: #ff5f57;
+  --color-window-min: #febc2e;
+  --color-window-max: #28c840;
 }
 
 :root {
@@ -28,4 +41,3 @@
 :root.dark {
   color-scheme: dark;
 }
-

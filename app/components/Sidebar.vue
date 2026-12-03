@@ -90,8 +90,14 @@ function cycleTheme() {
 
 function menuClass(id: string) {
   return route.path === `/${id}`
-    ? 'bg-content/10 text-content-highlighted'
-    : 'text-content-muted hover:bg-content/5 hover:text-content-highlighted'
+    ? 'bg-soft text-content'
+    : 'text-content-muted hover:text-content'
+}
+
+function iconClass(id: string) {
+  return route.path === `/${id}`
+    ? 'text-brand'
+    : 'text-content-muted group-hover:text-brand'
 }
 
 const wpmSamples = [28, 34, 30, 48, 62, 55, 71, 64, 78, 74, 85, 68]
@@ -105,16 +111,12 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
 </script>
 
 <template>
-  <aside
-    class="
-      flex w-64 shrink-0 flex-col rounded-xl bg-base-200/80 p-3 ring-1 ring-border backdrop-blur-xl
-    "
-  >
+  <aside class="flex w-64 shrink-0 flex-col rounded-xl bg-base-200 p-3 ring-1 ring-border">
     <div class="mb-5 flex items-center justify-between px-1.5 pt-0.5">
       <div v-if="isMac" class="flex items-center gap-2" aria-hidden="true">
-        <span class="size-3 rounded-full bg-[#ff5f57] inset-ring-1 inset-ring-border" />
-        <span class="size-3 rounded-full bg-[#febc2e] inset-ring-1 inset-ring-border" />
-        <span class="size-3 rounded-full bg-[#28c840] inset-ring-1 inset-ring-border" />
+        <span class="size-3 rounded-full bg-window-close inset-ring-1 inset-ring-border" />
+        <span class="size-3 rounded-full bg-window-min inset-ring-1 inset-ring-border" />
+        <span class="size-3 rounded-full bg-window-max inset-ring-1 inset-ring-border" />
       </div>
       <span class="text-xs font-semibold tracking-tight text-content-muted">Rynk GUI</span>
     </div>
@@ -127,10 +129,12 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
           :key="item.id"
           :to="`/${item.id}`"
           :class="menuClass(item.id)"
-          class="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-base transition-colors"
+          class="
+            group flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-base transition-colors
+          "
         >
           <span class="flex size-6 shrink-0 items-center justify-center">
-            <Icon :name="item.icon" class="size-4" />
+            <Icon :name="item.icon" :class="iconClass(item.id)" class="size-4" />
           </span>
           <span class="truncate">{{ item.label }}</span>
         </NuxtLink>
@@ -148,7 +152,7 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
       >
         <defs>
           <linearGradient id="wpm-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="currentColor" stop-opacity="0.14" />
+            <stop offset="0%" stop-color="currentColor" stop-opacity="0.12" />
             <stop offset="100%" stop-color="currentColor" stop-opacity="0.0" />
           </linearGradient>
         </defs>
@@ -165,13 +169,13 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
       </svg>
     </div>
 
-    <div class="mt-2 rounded-xl bg-base-100/85 p-3 shadow-2xs ring-1 ring-border">
+    <div class="mt-2 rounded-xl bg-base-100 p-3 shadow-2xs ring-1 ring-border">
       <button
         type="button"
         :aria-expanded="kbOpen"
         class="
           flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left
-          hover:bg-base-200/80
+          hover:bg-soft
         "
         @click="kbOpen = !kbOpen"
       >
@@ -182,9 +186,9 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
             <polygon fill="currentColor" points="901.07 1107.36 1134.05 1245.1 1134.05 1173.22 901.07 1035.47 901.07 1107.36" />
             <polygon fill="currentColor" points="901.07 941.18 1134.05 1078.92 1134.05 1007.04 901.07 869.29 901.07 941.18" />
             <polygon fill="currentColor" points="901.07 703.11 901.07 774.99 1134.05 912.74 1134.05 840.85 901.07 703.11" />
-            <polygon fill="#999" points="1367.03 703.11 1367.03 774.99 1134.05 912.74 1134.05 840.85 1367.03 703.11" />
-            <polygon fill="#999" points="1305.15 861.13 1305.15 1072.06 1305.15 1143.94 1367.03 1107.36 1367.03 1035.47 1367.03 824.55 1305.15 861.13" />
-            <polygon fill="#999" points="1264.67 1095.99 1134.05 1173.22 1134.05 1245.1 1264.67 1167.87 1264.67 1095.99" />
+            <polygon fill="currentColor" fill-opacity="0.4" points="1367.03 703.11 1367.03 774.99 1134.05 912.74 1134.05 840.85 1367.03 703.11" />
+            <polygon fill="currentColor" fill-opacity="0.4" points="1305.15 861.13 1305.15 1072.06 1305.15 1143.94 1367.03 1107.36 1367.03 1035.47 1367.03 824.55 1305.15 861.13" />
+            <polygon fill="currentColor" fill-opacity="0.4" points="1264.67 1095.99 1134.05 1173.22 1134.05 1245.1 1264.67 1167.87 1264.67 1095.99" />
           </svg>
           <span class="truncate text-sm font-semibold text-content">{{ currentKb.name }}</span>
         </span>
@@ -204,10 +208,10 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
               v-for="kb in keyboards"
               :key="kb.id"
               type="button"
-              :class="kb.id === currentKb.id ? 'text-content-highlighted' : 'text-content'"
+              :class="kb.id === currentKb.id ? 'text-brand' : 'text-content'"
               class="
                 flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs
-                hover:bg-base-200
+                hover:bg-soft
               "
               @click="currentKb = kb; kbOpen = false"
             >
@@ -221,7 +225,7 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
               class="
                 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium
                 text-content-muted
-                hover:bg-base-200 hover:text-content-highlighted
+                hover:bg-soft hover:text-content
               "
             >
               <Icon name="lucide:plus" class="size-3.5" />
@@ -234,18 +238,18 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
       <div class="mt-2 flex items-center justify-between">
         <div class="flex items-center gap-1">
           <span
-            class="rounded-md bg-base-200 px-1.5 py-0.5 text-xs font-medium text-content-muted"
+            class="rounded-md bg-soft px-1.5 py-0.5 text-xs font-medium text-content-muted"
           >
             {{ currentKb.connection }}
           </span>
           <span
             v-if="currentKb.bleSlot"
-            class="rounded-md bg-base-200 px-1.5 py-0.5 text-xs font-medium text-content-muted"
+            class="rounded-md bg-soft px-1.5 py-0.5 text-xs font-medium text-content-muted"
           >
             Slot {{ currentKb.bleSlot }}
           </span>
           <span
-            class="rounded-md bg-base-200 px-1.5 py-0.5 text-xs font-medium text-content-muted"
+            class="rounded-md bg-soft px-1.5 py-0.5 text-xs font-medium text-content-muted"
           >
             {{ currentKb.state }}
           </span>
@@ -256,7 +260,7 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
             v-for="(on, idx) in currentKb.leds"
             :key="idx"
             :title="ledNames[idx]"
-            :class="on ? 'bg-accent' : 'bg-base-300'"
+            :class="on ? 'bg-brand' : 'bg-border'"
             class="size-1.5 rounded-full transition-colors"
           />
         </div>
@@ -282,9 +286,9 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
               {{ bat.level }}%
             </span>
           </div>
-          <div class="h-1 w-full overflow-hidden rounded-full bg-base-300">
+          <div class="h-1 w-full overflow-hidden rounded-full bg-border">
             <div
-              class="h-full rounded-full bg-accent transition-all"
+              class="h-full rounded-full bg-brand transition-all"
               :style="{ width: `${bat.level}%` }"
             />
           </div>
@@ -297,11 +301,12 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
         to="/settings"
         :class="menuClass('settings')"
         class="
-          flex flex-1 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-base transition-colors
+          group flex flex-1 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-base
+          transition-colors
         "
       >
         <span class="flex size-6 shrink-0 items-center justify-center">
-          <Icon name="lucide:settings" class="size-4" />
+          <Icon name="lucide:settings" :class="iconClass('settings')" class="size-4" />
         </span>
         <span class="truncate">App Settings</span>
       </NuxtLink>
@@ -311,7 +316,7 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
         :aria-label="`Theme: ${colorMode.preference}, click to switch`"
         class="
           flex size-8 shrink-0 items-center justify-center rounded-lg text-content-muted
-          hover:bg-base-300/60 hover:text-content-highlighted
+          hover:bg-soft hover:text-content
         "
         @click="cycleTheme"
       >

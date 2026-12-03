@@ -12,7 +12,7 @@ const open = defineModel<boolean>('open', { default: false })
 <template>
   <DialogRoot :open="open" @update:open="open = $event">
     <DialogPortal to="#modal-provider">
-      <DialogOverlay data-slot="overlay" class="fixed inset-0 bg-accent/40" />
+      <DialogOverlay data-slot="overlay" class="fixed inset-0 bg-overlay" />
       <DialogContent
         data-slot="content"
         class="
@@ -35,8 +35,8 @@ const open = defineModel<boolean>('open', { default: false })
             aria-label="Close"
             class="
               -m-1 shrink-0 rounded-sm p-1 text-content-muted
-              hover:text-content-muted
-              focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content
+              hover:text-content
+              focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand
             "
           >
             <svg

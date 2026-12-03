@@ -11,11 +11,11 @@ const NEUTRAL = {
 
 const VARIANTS: Record<ToastVariant, typeof NEUTRAL> = {
   error: {
-    accent: 'bg-error/10 text-error',
+    accent: 'bg-error-soft text-error',
     icon: 'm9.75 9.75 4.5 4.5m0-4.5-4.5 4.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   },
   success: {
-    accent: 'bg-success/10 text-success',
+    accent: 'bg-success-soft text-success',
     icon: 'M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   },
 }
@@ -68,8 +68,8 @@ function variantStyle(variant?: ToastVariant) {
         aria-label="Dismiss"
         class="
           -m-1 shrink-0 rounded-sm p-1 text-content-muted
-          hover:text-content-muted
-          focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content
+          hover:text-content
+          focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand
         "
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="size-4" aria-hidden="true">
