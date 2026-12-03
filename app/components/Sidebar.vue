@@ -74,6 +74,7 @@ const keyboards: MockKeyboard[] = [
 const ledNames = ['Num Lock', 'Caps Lock', 'Scroll Lock']
 const route = useRoute()
 const currentKb = ref<MockKeyboard>(keyboards[0]!)
+const kbOpen = ref(false)
 
 const colorMode = useColorMode()
 const themeIcons: Record<string, string> = {
@@ -165,51 +166,58 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
     </div>
 
     <div class="mt-2 rounded-xl bg-base-100/85 p-3 shadow-2xs ring-1 ring-border">
-      <DropdownMenuRoot>
-        <DropdownMenuTrigger
-          class="
-            flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left
-            hover:bg-base-200/80
-          "
-        >
-          <span class="flex min-w-0 items-center gap-2">
-            <svg
-              viewBox="890 695 488 558" aria-hidden="true" class="size-4 shrink-0 text-content"
-            >
-              <polygon fill="currentColor" points="901.07 1107.36 1134.05 1245.1 1134.05 1173.22 901.07 1035.47 901.07 1107.36" />
-              <polygon fill="currentColor" points="901.07 941.18 1134.05 1078.92 1134.05 1007.04 901.07 869.29 901.07 941.18" />
-              <polygon fill="currentColor" points="901.07 703.11 901.07 774.99 1134.05 912.74 1134.05 840.85 901.07 703.11" />
-              <polygon fill="#999" points="1367.03 703.11 1367.03 774.99 1134.05 912.74 1134.05 840.85 1367.03 703.11" />
-              <polygon fill="#999" points="1305.15 861.13 1305.15 1072.06 1305.15 1143.94 1367.03 1107.36 1367.03 1035.47 1367.03 824.55 1305.15 861.13" />
-              <polygon fill="#999" points="1264.67 1095.99 1134.05 1173.22 1134.05 1245.1 1264.67 1167.87 1264.67 1095.99" />
-            </svg>
-            <span class="truncate text-sm font-semibold text-content">{{ currentKb.name }}</span>
-          </span>
-          <Icon name="lucide:chevrons-up-down" class="size-4 shrink-0 text-content-muted" />
-        </DropdownMenuTrigger>
-
-        <DropdownMenuPortal>
-          <DropdownMenuContent
-            align="start"
-            side="top"
-            class="min-w-52 rounded-xl bg-base-100 p-1.5 shadow-lg ring-1 ring-border"
+      <button
+        type="button"
+        :aria-expanded="kbOpen"
+        class="
+          flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left
+          hover:bg-base-200/80
+        "
+        @click="kbOpen = !kbOpen"
+      >
+        <span class="flex min-w-0 items-center gap-2">
+          <svg
+            viewBox="890 695 488 558" aria-hidden="true" class="size-4 shrink-0 text-content"
           >
-            <DropdownMenuItem
+            <polygon fill="currentColor" points="901.07 1107.36 1134.05 1245.1 1134.05 1173.22 901.07 1035.47 901.07 1107.36" />
+            <polygon fill="currentColor" points="901.07 941.18 1134.05 1078.92 1134.05 1007.04 901.07 869.29 901.07 941.18" />
+            <polygon fill="currentColor" points="901.07 703.11 901.07 774.99 1134.05 912.74 1134.05 840.85 901.07 703.11" />
+            <polygon fill="#999" points="1367.03 703.11 1367.03 774.99 1134.05 912.74 1134.05 840.85 1367.03 703.11" />
+            <polygon fill="#999" points="1305.15 861.13 1305.15 1072.06 1305.15 1143.94 1367.03 1107.36 1367.03 1035.47 1367.03 824.55 1305.15 861.13" />
+            <polygon fill="#999" points="1264.67 1095.99 1134.05 1173.22 1134.05 1245.1 1264.67 1167.87 1264.67 1095.99" />
+          </svg>
+          <span class="truncate text-sm font-semibold text-content">{{ currentKb.name }}</span>
+        </span>
+        <Icon
+          :name="kbOpen ? 'lucide:chevron-up' : 'lucide:chevron-down'"
+          class="size-4 shrink-0 text-content-muted"
+        />
+      </button>
+
+      <div
+        class="grid transition-all duration-200 ease-out"
+        :style="{ gridTemplateRows: kbOpen ? '1fr' : '0fr' }"
+      >
+        <div :inert="!kbOpen" class="min-h-0 overflow-hidden">
+          <div v-auto-animate class="mt-1.5 flex flex-col gap-0.5 border-t border-border pt-1.5">
+            <button
               v-for="kb in keyboards"
               :key="kb.id"
+              type="button"
+              :class="kb.id === currentKb.id ? 'text-content-highlighted' : 'text-content'"
               class="
                 flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs
                 hover:bg-base-200
               "
-              @select="currentKb = kb"
+              @click="currentKb = kb; kbOpen = false"
             >
-              <span class="truncate font-medium text-content">{{ kb.name }}</span>
+              <span class="truncate font-medium">{{ kb.name }}</span>
               <span class="ml-2 shrink-0 text-content-muted">
                 {{ kb.connection }}{{ kb.bleSlot ? ` ${kb.bleSlot}` : '' }}
               </span>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator class="my-1 border-t border-border" />
-            <DropdownMenuItem
+            </button>
+            <button
+              type="button"
               class="
                 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium
                 text-content-muted
@@ -218,10 +226,10 @@ const wpmArea = computed(() => `0,36 ${wpmPoints.value} 232,36`)
             >
               <Icon name="lucide:plus" class="size-3.5" />
               Add Keyboard…
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenuPortal>
-      </DropdownMenuRoot>
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div class="mt-2 flex items-center justify-between">
         <div class="flex items-center gap-1">
