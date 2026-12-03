@@ -1,5 +1,9 @@
-import type { StenoKey } from '../rynk'
+import type { Result } from 'neverthrow'
+import type { DeviceCapabilities, LayoutInfo, Rect, StenoKey } from '../rynk'
 import type { KeyboardConfig } from '../stores/keyboard/types'
+import { err, ok } from 'neverthrow'
+import { isMatching, P } from 'ts-pattern'
+import { matrixVariant } from './layout'
 
 // Rynk 0.2 backups stored the Plover HID chart index wherever a Steno action appeared.
 const LEGACY_STENO_KEYS: readonly StenoKey[] = [
@@ -79,7 +83,22 @@ function isConfigShaped(v: unknown): v is KeyboardConfig {
     && typeof c.behavior === 'object' && c.behavior !== null
 }
 
-export function parseBackup(text: string): KeyboardConfig | null {
+const byte = P.number.int().between(0, 255)
+const coordinate = P.number.finite()
+const rect = { x: coordinate, y: coordinate, w: coordinate, h: coordinate }
+const layoutPattern = {
+  variants: P.array({
+    keys: P.array({ row: byte, col: byte, rect, r: coordinate, rect2: P.union(rect, P.nullish).optional() }),
+    encoders: P.array({ id: byte, x: coordinate, y: coordinate }),
+  }),
+}
+
+export interface KeyboardBackup {
+  layout?: P.infer<typeof layoutPattern>
+  config: KeyboardConfig
+}
+
+export function parseBackup(text: string): KeyboardBackup {
   const parsed: unknown = JSON.parse(text, (key, value: unknown) => {
     if (key === 'Steno' && typeof value === 'number') {
       const steno = LEGACY_STENO_KEYS[value]
@@ -89,7 +108,134 @@ export function parseBackup(text: string): KeyboardConfig | null {
     return value
   })
   const config = parsed && typeof parsed === 'object' && 'config' in parsed ? parsed.config : parsed
-  if (!isConfigShaped(config)) return null
+  if (!isConfigShaped(config)) throw new Error('The file is missing the configuration tables.')
+  const layout = isMatching({ device: { layout: P._ } }, parsed) ? parsed.device.layout ?? undefined : undefined
+  if (layout !== undefined && !isMatching(layoutPattern, layout)) throw new Error('The backup contains an incomplete layout mapping.')
   for (const fork of config.forks) fork.layers ??= 0xFFFFFFFF
-  return config
+  return { layout, config }
+}
+
+// Comparing offsets at 0.00001 key units removes rounding noise from translated firmware f32 coordinates.
+function offset(value: number, origin: number) {
+  return Math.round((value - origin) * 100_000)
+}
+
+function rectangle({ x, y, w, h }: Rect, originX: number, originY: number) {
+  return [offset(x, originX), offset(y, originY), w, h]
+}
+
+type Placement = [shape: string, address: number]
+
+interface LayoutMapping {
+  keys: (number | undefined)[]
+  encoders: (number | undefined)[]
+  remapped: boolean
+}
+
+function placements(variants: P.infer<typeof layoutPattern>['variants'], cols: number, cells: number): Placement[][] {
+  return variants.map(({ keys, encoders }) => {
+    const centers = [...keys.map(k => k.rect), ...encoders]
+    const originX = Math.min(...centers.map(p => p.x))
+    const originY = Math.min(...centers.map(p => p.y))
+    return [
+      ...keys.map(({ row, col, rect, r, rect2 }): Placement => [
+        JSON.stringify([rectangle(rect, originX, originY), r, rect2 && rectangle(rect2, originX, originY)]),
+        row * cols + col,
+      ]),
+      ...encoders.map(({ id, x, y }): Placement => [JSON.stringify([offset(x, originX), offset(y, originY)]), cells + id]),
+    ]
+  })
+}
+
+function addressesByLocation(variants: Placement[][], shapes: Map<string, number>) {
+  const locations = new Map<number, Set<string>>()
+  for (const inputs of variants) {
+    const shape = JSON.stringify(inputs.map(([position]) => position).sort())
+    const variant = shapes.get(shape) ?? shapes.size
+    shapes.set(shape, variant)
+    for (const [position, address] of inputs) {
+      const sites = locations.get(address) ?? new Set<string>()
+      sites.add(`${variant}:${position}`)
+      locations.set(address, sites)
+    }
+  }
+  const groups = new Map<string, number[]>()
+  for (const [address, sites] of locations) {
+    const signature = JSON.stringify([...sites].sort())
+    const group = groups.get(signature) ?? []
+    group.push(address)
+    groups.set(signature, group)
+  }
+  return groups
+}
+
+function wiring(variants: Placement[][], translate: (address: number) => number | undefined) {
+  const arrangements = variants.map(inputs => JSON.stringify(inputs.map(([shape, id]) => [shape, translate(id)]).sort()))
+  return JSON.stringify([...new Set(arrangements)].sort())
+}
+
+export function matchBackupLayout({ layout, config }: KeyboardBackup, target: LayoutInfo, caps: DeviceCapabilities): Result<LayoutMapping, string> {
+  const rows = config.keymap[0]?.length
+  const cols = config.keymap[0]?.[0]?.length
+  if (!rows || !cols || config.keymap.slice(0, caps.num_layers).some(layer => !Array.isArray(layer) || layer.length !== rows
+    || layer.some(row => !Array.isArray(row) || row.length !== cols))) {
+    return err('The backup has an incomplete key matrix.')
+  }
+  const source = layout?.variants ?? []
+  const matrixOnly = !source.length || !target.variants.length
+  if (matrixOnly && (rows !== caps.num_rows || cols !== caps.num_cols || config.encoders.length !== caps.num_encoders))
+    return err('The matrix layouts differ in row, column, or encoder count.')
+
+  const sourceCells = rows * cols
+  const targetCells = caps.num_rows * caps.num_cols
+  function sameAddress(to: number) {
+    if (to >= targetCells) {
+      const id = to - targetCells
+      return id < config.encoders.length ? sourceCells + id : undefined
+    }
+    const row = Math.floor(to / caps.num_cols)
+    const col = to % caps.num_cols
+    return row < rows && col < cols ? row * cols + col : undefined
+  }
+  const pairs = new Map<number, number>()
+  if (source.length || target.variants.length) {
+    if (source.some(v => v.keys.some(k => k.row >= rows || k.col >= cols) || v.encoders.some(e => e.id >= config.encoders.length)))
+      return err('The backup is missing a key or encoder referenced by its layout.')
+    if (target.variants.some(v => v.keys.some(k => k.row >= caps.num_rows || k.col >= caps.num_cols) || v.encoders.some(e => e.id >= caps.num_encoders)))
+      return err('The keyboard layout refers to a key or encoder outside its configuration.')
+    const from = placements(source.length ? source : [matrixVariant(caps)], cols, sourceCells)
+    const to = placements(target.variants.length ? target.variants : [matrixVariant(caps)], caps.num_cols, targetCells)
+    const mismatch = 'The backup and keyboard have different key or encoder layouts.'
+    if (!to.some(inputs => inputs.length)) return err('The keyboard layout has no mapped keys or encoders.')
+    const saved = wiring(from, id => id)
+    if (wiring(to, sameAddress) !== saved) {
+      if (matrixOnly) return err('Both keyboards need a matching physical layout to remap key or encoder addresses.')
+      const shapes = new Map<string, number>()
+      const sources = addressesByLocation(from, shapes)
+      const targets = addressesByLocation(to, shapes)
+      if (sources.size !== targets.size) return err(mismatch)
+      for (const [location, targetsHere] of targets) {
+        const candidates = sources.get(location)
+        if (!candidates || candidates.length !== targetsHere.length) return err(mismatch)
+        for (const address of targetsHere) {
+          const original = candidates.length === 1 ? candidates[0] : sameAddress(address)
+          if (original === undefined || !candidates.includes(original)) return err('The layout has ambiguous physical positions and cannot be remapped.')
+          pairs.set(address, original)
+        }
+      }
+      // Variants can share an outline while assigning different switches to the same positions.
+      if (wiring(to, id => pairs.get(id)) !== saved) return err(mismatch)
+    }
+  }
+
+  const keysMoved = [...pairs].some(([to, from]) => to < targetCells && sameAddress(to) !== from)
+  const encodersMoved = [...pairs].some(([to, from]) => to >= targetCells && sameAddress(to) !== from)
+  // With different wiring, an unlisted input has no physical position to match.
+  const keys = Array.from({ length: targetCells }, (_, i) => pairs.get(i) ?? (keysMoved ? undefined : sameAddress(i)))
+  const encoders = Array.from({ length: caps.num_encoders }, (_, i) => {
+    const from = pairs.get(targetCells + i)
+    if (from !== undefined) return from - sourceCells
+    return !encodersMoved && i < config.encoders.length ? i : undefined
+  })
+  return ok({ keys, encoders, remapped: keysMoved || encodersMoved })
 }

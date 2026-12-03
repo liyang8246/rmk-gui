@@ -1,11 +1,11 @@
 import type { ChildProcess } from 'node:child_process'
 import type net from 'node:net'
-import type { KeyboardConfig } from '../src/stores'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { parseBackup } from '../src/lib/backup'
 import { activeOutput } from '../src/lib/device'
 import { fromSteps } from '../src/lib/macro-editor'
-import { keycodeTables } from '../src/rynk/core'
+import { cobsDecode, keycodeTables } from '../src/rynk/core'
 import { keyboardStore } from '../src/stores'
 import { dial, socketLink, spawnQemu } from './harness'
 
@@ -183,28 +183,67 @@ it('keeps the lock gate open on the insecure fixture', async () => {
   expect(poll._unsafeUnwrap().locked).toBe(false)
 })
 
-it('imports a modified backup and lands the device view', async () => {
-  const original = snapshot(keyboardStore.config!)
-  const edited = snapshot(original)
-  edited.keymap[0]![0]![1] = { Single: { Key: { Hid: 'X' } } }
-  edited.defaultLayer = 1
+it('reads back shorter and longer backups on the two-layer firmware', async () => {
+  const device = { layout: keyboardStore.device!.layout }
+  const original = parseBackup(JSON.stringify({ device, config: keyboardStore.config }))
+  const x = { Single: { Key: { Hid: 'X' } } } as const
+  try {
+    expect((await keyboardStore.setKey(1, 0, 0, x)).isOk()).toBe(true)
+    expect((await keyboardStore.setEncoder(0, 1, { clockwise: x, counter_clockwise: x })).isOk()).toBe(true)
+    const shorter = snapshot(original)
+    shorter.config.keymap.pop()
+    const keys = shorter.layout!.variants[0]!.keys
+    const first = keys.find(k => k.row === 0 && k.col === 0)!
+    const second = keys.find(k => k.row === 0 && k.col === 1)!
+    first.col = 1
+    second.col = 0
+    shorter.config.keymap[0]![0]![0] = x
+    const y = { Single: { Key: { Hid: 'Y' } } } as const
+    shorter.config.keymap[0]![0]![1] = y
+    for (const turns of shorter.config.encoders) turns.pop()
+    expect((await keyboardStore.importConfig(shorter)).isOk()).toBe(true)
+    expect(keyboardStore.config!.keymap[0]![0]!.slice(0, 2)).toEqual([y, x])
+    expect(keyboardStore.config!.keymap[1]!.flat().every(key => key === 'Transparent')).toBe(true)
+    expect(keyboardStore.config!.encoders.map(turns => turns[1])).toEqual([
+      { clockwise: 'No', counter_clockwise: 'No' }, { clockwise: 'No', counter_clockwise: 'No' },
+    ])
 
-  expect((await keyboardStore.importConfig(edited)).isOk()).toBe(true)
-  // importConfig re-reads the device after writing, so this is the firmware's
-  // own view of what landed — not the draft we handed in.
-  expect(keyboardStore.config!.keymap[0]![0]![1]).toEqual({ Single: { Key: { Hid: 'X' } } })
-  expect(keyboardStore.config!.defaultLayer).toBe(1)
-
-  expect((await keyboardStore.importConfig(original)).isOk()).toBe(true)
-  expect(keyboardStore.config!.keymap[0]![0]![1]).toEqual({ Single: { Key: { Hid: 'W' } } })
-  expect(keyboardStore.config!.defaultLayer).toBe(0)
+    const longer = snapshot(original)
+    longer.config.keymap.push(snapshot(longer.config.keymap[0]!))
+    longer.config.keymap[0]![0]![1] = { TapHold: [x.Single, { LayerOn: 2 }, 255] }
+    longer.config.defaultLayer = 2
+    for (const turns of longer.config.encoders) turns.push({ clockwise: x, counter_clockwise: x })
+    longer.config.encoders[0]![1] = { clockwise: x, counter_clockwise: { Single: { LayerToggle: 2 } } }
+    expect((await keyboardStore.importConfig(longer)).isOk()).toBe(true)
+    expect(keyboardStore.config!.keymap).toHaveLength(2)
+    expect(keyboardStore.config!.keymap[0]![0]![1]).toEqual({ TapHold: [x.Single, 'No', 255] })
+    expect(keyboardStore.config!.defaultLayer).toBe(0)
+    expect(keyboardStore.config!.encoders[0]).toEqual([original.config.encoders[0]![0], { clockwise: x, counter_clockwise: 'No' }])
+  }
+  finally {
+    expect((await keyboardStore.importConfig(original)).isOk()).toBe(true)
+  }
 })
 
-it('refuses a backup with foreign geometry before writing', async () => {
-  const alien = snapshot(keyboardStore.config!)
-  alien.keymap = [[['No']]]
-  const result = await keyboardStore.importConfig(alien)
-  expect(result._unsafeUnwrapErr().type).toBe('invalid')
+it('sends only GetLayout when the physical mapping differs on the same matrix', async () => {
+  const alien = parseBackup(JSON.stringify({ device: keyboardStore.device, config: keyboardStore.config }))
+  alien.layout!.variants[0]!.keys[0]!.rect.x++
+  const writes = vi.spyOn(sock, 'write')
+  try {
+    const result = await keyboardStore.importConfig(alien)
+    expect(result._unsafeUnwrapErr()).toMatchObject({ type: 'invalid', cause: expect.stringMatching(/layout/i) })
+    const commands = writes.mock.calls.flatMap(([packet]) => {
+      const frame = packet as Uint8Array
+      // The driver sends a lone COBS delimiter when its transmit loop starts.
+      if (frame.length === 1 && frame[0] === 0) return []
+      const header = cobsDecode(frame.subarray(0, -1))
+      return [header[0]! | (header[1]! << 8)]
+    })
+    expect(new Set(commands)).toEqual(new Set([0x0009]))
+  }
+  finally {
+    writes.mockRestore()
+  }
 })
 
 it('disconnects cleanly', async () => {

@@ -42,7 +42,7 @@ class ToastStore {
   success(title: string) { this.#push('success', title) }
   warning(title: string) { this.#push('warning', title) }
   error(title: string, detail?: string) { this.#push('error', title, detail) }
-  info(title: string) { this.#push('info', title) }
+  info(title: string, detail?: string) { this.#push('info', title, detail) }
 
   dismiss(id: number) {
     clearTimeout(this.#timers.get(id))
