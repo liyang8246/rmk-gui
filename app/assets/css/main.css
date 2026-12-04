@@ -4,6 +4,9 @@
 /* Four alpha steps total: 75 text, 18 line, 10 fill, 45/65 scrim. */
 /* Alpha lives only in tokens: class lists must never carry a /NN modifier. */
 @theme {
+  /* HarmonyOS Sans SC comes from @nuxt/fonts local provider (public/fonts) */
+  --font-sans: 'HarmonyOS Sans SC', system-ui, -apple-system, 'Segoe UI', 'Noto Sans SC', sans-serif;
+
   --color-base-100: light-dark(oklch(100% 0 0), oklch(28.822% 0.022 277.508));
   --color-base-200: light-dark(oklch(98% 0 0), oklch(26.805% 0.02 277.508));
   --color-base-300: light-dark(oklch(95% 0 0), oklch(24.787% 0.019 277.508));
