@@ -11,16 +11,16 @@
   const { profile, onchange }: Props = $props()
 
   const TRI = [
-    { value: 'default', label: 'default' },
+    { value: 'default', label: 'Default' },
     { value: 'on', label: 'on' },
     { value: 'off', label: 'off' },
   ]
 
   const MODES = [
-    { value: 'default', label: 'default' },
+    { value: 'default', label: 'Default' },
     { value: 'PermissiveHold', label: 'Permissive hold' },
     { value: 'HoldOnOtherPress', label: 'Hold on other press' },
-    { value: 'Normal', label: 'On timeout' },
+    { value: 'Normal', label: 'Normal' },
   ]
 
   const TIMEOUTS = [
@@ -42,7 +42,7 @@
   }
 </script>
 
-<FieldRow label='Decision mode' hint='How a press picks tap or hold.'>
+<FieldRow label='Decision mode'>
   <Select
     items={MODES}
     value={profile.mode ?? 'default'}
@@ -51,12 +51,9 @@
   />
 </FieldRow>
 {#each TIMEOUTS as t (t.field)}
-  <FieldRow label={t.label} hint={t.hint}>
+  <FieldRow label={t.label}>
     <input
-      class={`
-        h-8 w-24 rounded-md border border-input bg-background px-2.5 font-mono
-        text-[12.5px] text-foreground outline-none
-      `}
+      class='desktop-number'
       type='number'
       min='0'
       max='8191'
@@ -68,7 +65,7 @@
     <span class='text-xs text-muted-foreground'>ms</span>
   </FieldRow>
 {/each}
-<FieldRow label='Unilateral tap' hint='A same-hand key after this one forces a tap.'>
+<FieldRow label='Unilateral tap'>
   <Select
     items={TRI}
     value={triValue(profile.unilateral_tap)}
@@ -76,7 +73,7 @@
     onchange={v => onchange({ unilateral_tap: triSet(v) })}
   />
 </FieldRow>
-<FieldRow label='Flow tap' hint='Fast typing resolves this key as a tap.'>
+<FieldRow label='Flow tap'>
   <Select
     items={TRI}
     value={triValue(profile.enable_flow_tap)}

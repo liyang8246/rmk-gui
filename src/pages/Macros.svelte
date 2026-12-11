@@ -6,13 +6,13 @@
   import { flip } from 'svelte/animate'
   import { prefersReducedMotion } from 'svelte/motion'
   import KeycodeSelect from '../components/KeycodeSelect.svelte'
-  import AddChip from '../components/ui/AddChip.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import Overlay from '../components/ui/Overlay.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
+  import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
   import { actionLabel } from '../lib/keycode'
@@ -29,15 +29,6 @@
     { kind: 'pause', label: 'Wait for release' },
   ] as const satisfies readonly { kind: StepKind, label: string }[]
 
-  const TONES: Record<StepKind, string> = {
-    tap: 'bg-brand-tint-strong text-brand-darker',
-    press: 'bg-brand-tint-strong text-brand-darker',
-    release: 'bg-brand-tint-strong text-brand-darker',
-    text: 'bg-info/14 text-info',
-    delay: 'bg-muted text-muted-foreground',
-    pause: 'bg-muted text-muted-foreground',
-  }
-
   let picking = $state<{ slot: number, at: number } | null>(null)
   let draft = $state<number | null>(null)
   let dragging = $state<{ slot: number, from: number } | null>(null)
@@ -53,7 +44,6 @@
   const visible = $derived(slots.map((steps, slot) => ({ steps, slot }))
     .filter(e => e.steps.length > 0 || e.slot === draft))
   const firstFree = $derived(slots.findIndex(s => s.length === 0))
-  const percent = $derived(space ? Math.min(100, Math.round(100 * used / space)) : 0)
   const newTitle = $derived(locked ? 'Macros are read-only on this keyboard' : firstFree < 0 ? 'Every slot is in use' : undefined)
 
   function update(slot: number, steps: MacroStep[]) {
@@ -162,23 +152,12 @@
   }
 </script>
 
-<ScreenScroll
-  title='Macros'
-  desc='A sequence of keystrokes, text, and delays.'
->
+<ScreenScroll title='Macros'>
   {#snippet actions()}
     {#if space > 0}
-      <div class='flex flex-col justify-center gap-1'>
-        <span class='text-right text-xs font-bold text-muted-foreground'>
-          {used} / {space} {demo ? 'slots' : 'bytes'}
-        </span>
-        <div class='h-[5px] w-32 overflow-hidden rounded-full bg-base-200'>
-          <div
-            class={['h-full', percent > 90 ? 'bg-destructive' : 'bg-brand-dark']}
-            style:width='{percent}%'
-          ></div>
-        </div>
-      </div>
+      <span class='self-center text-xs text-muted-foreground tabular-nums'>
+        {used} / {space} {demo ? 'slots' : 'bytes'}
+      </span>
       <Button
         variant='brand'
         disabled={locked || firstFree < 0}
@@ -204,15 +183,17 @@
         {@const keys = stepKeys(steps)}
         <SlotCard
           label='Macro {entry.slot}'
-          hint='{macros[entry.slot]?.length ?? 0} operations · assign with Macro {entry.slot}'
           fresh={entry.slot === draft && steps.length === 0}
           deleteTitle='Delete macro'
           deleteDisabled={locked}
           ondelete={() => remove(entry.slot)}
         >
           {#if steps.length > 0}
+            <div class='macro-step-head rule-head'>
+              <span>Step</span><span>Action</span><span>Value</span>
+            </div>
             <div
-              class='flex flex-col gap-1.5'
+              class='flex flex-col'
               role='list'
               ondragover={(e) => {
                 if (dragging?.slot === entry.slot) e.preventDefault()
@@ -225,10 +206,7 @@
               {#each steps as step, i (keys[i])}
                 <div
                   class={[
-                    `
-                      relative flex items-center gap-2.5 rounded-md bg-base-200
-                      py-1.5 pr-3 pl-1
-                    `,
+                    `relative flex rule-row items-center gap-2.5 pr-1`,
                     dragging?.slot === entry.slot && dragging.from === i && `
                       opacity-45
                     `,
@@ -259,7 +237,6 @@
                     '
                     type='button'
                     data-handle
-                    title='Drag to reorder, or use the arrow keys'
                     aria-label='Move step {i + 1}'
                     disabled={locked || steps.length < 2}
                     draggable={!locked && steps.length > 1}
@@ -270,15 +247,9 @@
                     <Icon icon='lucide:grip-vertical' width={14} height={14} />
                   </button>
                   <span class='w-4.5 text-right text-xs text-muted-foreground'>{i + 1}</span>
-                  <span
-                    class={[
-                      `
-                        inline-flex h-6.5 flex-none items-center rounded-full
-                        px-2.5 text-[11.5px] font-bold
-                      `,
-                      TONES[step.kind],
-                    ]}
-                  >{STEP_KINDS.find(k => k.kind === step.kind)?.label}</span>
+                  <span class='macro-step-kind text-xs'>
+                    {STEP_KINDS.find(k => k.kind === step.kind)?.label}
+                  </span>
 
                   {#if step.kind === 'text'}
                     <input
@@ -331,19 +302,21 @@
             </div>
           {:else}
             <p class='text-xs text-muted-foreground'>
-              No steps yet — add one below.
+              No steps yet.
             </p>
           {/if}
 
-          <div class='flex flex-wrap items-center gap-1.5'>
-            {#each STEP_KINDS as kind (kind.kind)}
-              <AddChip
-                label={kind.label}
-                title={`Add ${kind.label}`}
-                disabled={locked || (!demo && used >= space) || (kind.kind === 'pause' && steps.some(s => s.kind === 'pause'))}
-                onclick={() => addStep(entry.slot, kind.kind)}
+          <div class='flex items-center'>
+            {#if !locked && (demo || used < space)}
+              <Select
+                label='Add step to Macro {entry.slot}'
+                placeholder='Add step'
+                value=''
+                items={STEP_KINDS.filter(k => k.kind !== 'pause' || !steps.some(s => s.kind === 'pause'))
+                  .map(k => ({ value: k.kind, label: k.label }))}
+                onchange={v => addStep(entry.slot, v as StepKind)}
               />
-            {/each}
+            {/if}
           </div>
         </SlotCard>
       {/each}
@@ -352,11 +325,6 @@
         <EmptyCard>No macros yet.</EmptyCard>
       {/if}
     </div>
-
-    <p class='mt-3.5 text-xs text-muted-foreground'>
-      Text accepts ASCII, including capitals and symbols. All macros share the keyboard's macro memory; a character takes two bytes of it.
-      Unpaired key and modifier presses are released when the macro ends.
-    </p>
   {/if}
 </ScreenScroll>
 

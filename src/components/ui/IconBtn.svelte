@@ -16,7 +16,7 @@
   const {
     icon,
     title,
-    size = 38,
+    size = 28,
     disabled = false,
     active = false,
     class: klass = '',
@@ -25,25 +25,12 @@
 </script>
 
 <BitsButton.Root
-  class={[
-    `
-      inline-flex flex-none cursor-pointer items-center justify-center
-      rounded-md border transition-colors
-      disabled:cursor-default disabled:opacity-45
-    `,
-    active
-      ? 'border-brand bg-brand-tint-strong text-brand-darker'
-      : `
-        border-border bg-card text-foreground
-        hover:enabled:bg-base-200
-      `,
-    klass,
-  ]}
+  class={['desktop-hover desktop-action p-0', active && 'text-brand-darker', klass]}
   style='width: {size}px; height: {size}px'
   aria-label={title}
-  {title}
+  data-active={active || undefined}
   {disabled}
   {onclick}
 >
-  <Icon {icon} width={Math.round(size * 0.45)} height={Math.round(size * 0.45)} />
+  <Icon {icon} width={Math.round(size * 0.53)} height={Math.round(size * 0.53)} />
 </BitsButton.Root>

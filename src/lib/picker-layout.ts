@@ -27,7 +27,7 @@ const letters = (s: string) => [...s].map(c => k(c as HidKeyCode))
 export const MAIN_ROWS: Cell[][] = [
   [
     k('Escape'),
-    gap(0.5),
+    gap(1),
     k('F1'),
     k('F2'),
     k('F3'),
@@ -94,8 +94,10 @@ export const MAIN_ROWS: Cell[][] = [
 ]
 
 export const NAV_CLUSTER: Cell[][] = [
+  [k('PrintScreen'), k('ScrollLock'), k('Pause')],
   [k('Insert'), k('Home'), k('PageUp')],
   [k('Delete'), k('End'), k('PageDown')],
+  [gap(3)],
   [gap(1), k('Up'), gap(1)],
   [k('Left'), k('Down'), k('Right')],
 ]
@@ -142,6 +144,9 @@ export const FUNCTION_FLAT: HidKeyCode[] = [
   'F12',
 ]
 export const NAV_FLAT: HidKeyCode[] = [
+  'PrintScreen',
+  'ScrollLock',
+  'Pause',
   'Insert',
   'Home',
   'PageUp',
@@ -156,7 +161,7 @@ export const NAV_FLAT: HidKeyCode[] = [
 export const NUMPAD_FLAT: HidKeyCode[] = NUMPAD.map(key => key.code)
 
 /// One key unit, and the gap between two of them.
-export const PICKER_UNIT = 42
+export const PICKER_UNIT = 36
 export const PICKER_GAP = 4
 
 /// Pixels a run of `units` occupies, gaps between them included.

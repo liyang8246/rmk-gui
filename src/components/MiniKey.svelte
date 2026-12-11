@@ -1,8 +1,11 @@
 <script lang='ts'>
   import type { LabelSize, Tint } from '../lib/legend'
   import type { KeyAction } from '../rynk'
+  import Icon from '@iconify/svelte'
   import { drag } from '../lib/drag.svelte'
-  import { labelSize } from '../lib/legend'
+  import { keyContour } from '../lib/key-contour'
+  import { aimKey } from '../lib/key-reflection'
+  import { capLegend, labelSize } from '../lib/legend'
   import { span } from '../lib/picker-layout'
 
   interface Props {
@@ -33,6 +36,8 @@
     onpick,
   }: Props = $props()
 
+  const icon = $derived(action ? capLegend(action).icon : undefined)
+
   const hit = $derived.by(() => {
     if (!highlight) return null
     const at = label.toLowerCase().indexOf(highlight)
@@ -41,20 +46,6 @@
     return { head: label.slice(0, at), mid: label.slice(at, end), tail: label.slice(end) }
   })
 
-  /// The picker is a control surface, not a board: only layer/macro and
-  /// transport keys are tinted, so the colour still means something. Modifiers
-  /// stay plain — they are ordinary keys to bind.
-  const TINTS: Record<Tint, string> = {
-    base: 'border-kc-border bg-kc-top text-kc-fg',
-    mod: 'border-kc-border bg-kc-top text-kc-fg',
-    trns: 'border-kc-border bg-kc-top text-muted-foreground',
-    layer: 'border-kc-amber-border bg-kc-amber-top text-kc-amber-fg',
-    macro: 'border-kc-amber-border bg-kc-amber-top text-kc-amber-fg',
-    wireless: 'border-kc-blue-border bg-kc-blue-top text-kc-blue-fg',
-  }
-
-  /// Three steps, shared by every key in the picker so equal-length legends
-  /// always render at the same size.
   const SIZES: Record<LabelSize, string> = {
     lg: 'text-[13px]',
     md: 'text-[11px]',
@@ -63,30 +54,33 @@
 </script>
 
 <button
-  class={[
-    `
-      inline-flex shrink-0 cursor-pointer flex-col items-center justify-center
-      gap-px overflow-hidden rounded-[7px] border px-0.5 font-semibold
-      transition-colors
-      hover:border-brand
-    `,
-    TINTS[tint],
-  ]}
+  class={[`
+    key-surface inline-flex shrink-0 flex-col items-center justify-center gap-px
+    px-0.5 font-medium
+  `, tint === 'trns' && 'text-muted-foreground']}
   style:width='{span(w)}px'
   style:height='{span(h)}px'
   type='button'
-  title={title ?? label}
+  aria-label={title ?? label}
+  onpointermove={aimKey}
+  data-candidate
+  data-contour='candidate'
+  style:--key-shape={keyContour(span(w), span(h))}
   draggable={action !== undefined}
   onclick={onpick}
   ondragstart={() => { if (action !== undefined) drag.start(action) }}
   ondragend={() => drag.end()}
 >
-  <span class={['text-center leading-[1.1] text-balance', SIZES[labelSize(label)]]}>
-    {#if hit}{hit.head}<span class='
-      text-brand-darker
-      dark:text-brand-fill
-    '>{hit.mid}</span>{hit.tail}{:else}{label}{/if}
-  </span>
+  {#if icon}
+    <Icon {icon} width={15} height={15} class='pointer-events-none' />
+  {:else}
+    <span class={['text-center leading-[1.1] text-balance', SIZES[labelSize(label)]]}>
+      {#if hit}{hit.head}<span class='
+        text-brand-darker
+        dark:text-brand-fill
+      '>{hit.mid}</span>{hit.tail}{:else}{label}{/if}
+    </span>
+  {/if}
   {#if sub}
     <span class='text-[7px] leading-none opacity-55'>{sub}</span>
   {/if}

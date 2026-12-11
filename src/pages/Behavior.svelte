@@ -1,177 +1,96 @@
 <script lang='ts'>
   import type { MorseProfile } from '../rynk'
   import type { NumericBehaviorField } from '../stores'
-  import Icon from '@iconify/svelte'
+  import { RadioGroup } from 'bits-ui'
   import MorseProfileFields from '../components/MorseProfileFields.svelte'
-  import Card from '../components/ui/Card.svelte'
+  import FieldRow from '../components/ui/FieldRow.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
-  import Slider from '../components/ui/Slider.svelte'
+  import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
-  interface Setting {
-    field: NumericBehaviorField
-    title: string
-    desc: string
-    min: number
-    max: number
-    step: number
-  }
-
-  /// Global timings, in the order they take effect:
-  /// how a tap is emitted, then how long the keyboard waits for a second input.
-  const SETTINGS: Setting[] = [
-    {
-      field: 'tap_interval_ms',
-      title: 'Tap interval',
-      desc: 'How long a synthesised tap stays held.',
-      min: 0,
-      max: 200,
-      step: 5,
-    },
-    {
-      field: 'tap_capslock_interval_ms',
-      title: 'Caps Lock tap interval',
-      desc: 'Caps Lock needs a longer press than other keys on some hosts.',
-      min: 0,
-      max: 500,
-      step: 10,
-    },
-    {
-      field: 'combo_timeout_ms',
-      title: 'Combo term',
-      desc: 'Keys pressed within this window count as a combo.',
-      min: 10,
-      max: 120,
-      step: 5,
-    },
-    {
-      field: 'oneshot_timeout_ms',
-      title: 'One-shot timeout',
-      desc: 'How long a pending one-shot waits for the next key.',
-      min: 0,
-      max: 5000,
-      step: 100,
-    },
-    {
-      field: 'morse_prior_idle_time_ms',
-      title: 'Flow tap window',
-      desc: 'A flow-tap key pressed this soon after another key resolves as a tap.',
-      min: 0,
-      max: 500,
-      step: 10,
-    },
-  ]
-
-  /// Settings a configurator would normally offer that this protocol has no
-  /// global home for. Listed rather than drawn as dead sliders.
-  const ELSEWHERE = [
-    {
-      title: 'One-shot retap to hold',
-      where: 'Not implemented by the firmware.',
-    },
-    {
-      title: 'Mouse cursor speed',
-      where: 'Fixed at compile time.',
-    },
-  ]
-
-  let showElsewhere = $state(false)
+  const SETTINGS = [
+    { field: 'tap_interval_ms', label: 'Tap interval' },
+    { field: 'tap_capslock_interval_ms', label: 'Caps Lock tap interval' },
+    { field: 'combo_timeout_ms', label: 'Combo term' },
+    { field: 'oneshot_timeout_ms', label: 'One-shot timeout' },
+    { field: 'morse_prior_idle_time_ms', label: 'Flow tap window' },
+  ] satisfies { field: NumericBehaviorField, label: string }[]
 
   const behavior = $derived(keyboardStore.config?.behavior)
+  const morses = $derived(keyboardStore.config?.morses ?? [])
+  const slot = $derived(screens.morseProfileSlot)
+  const entries = $derived(morses.map((morse, index) => ({ morse, index }))
+    .filter(entry => entry.morse.actions.length > 0 || entry.index === slot))
+  const selected = $derived(slot === null ? undefined : morses[slot])
+  const profile = $derived(selected?.profile ?? behavior?.morse_default_profile)
 
-  function update(field: NumericBehaviorField, value: number) {
+  function update(field: NumericBehaviorField, input: HTMLInputElement) {
     if (!behavior) return
+    if (!input.validity.valid || input.value === '') {
+      input.value = String(behavior[field])
+      return
+    }
     void keyboardStore
-      .setBehavior({ ...behavior, [field]: value })
+      .setBehavior({ ...behavior, [field]: input.valueAsNumber })
       .mapErr(e => toast.error(describeKeyboardError(e)))
   }
 
   function updateProfile(patch: Partial<MorseProfile>) {
-    if (!behavior) return
-    void keyboardStore
-      .setBehavior({ ...behavior, morse_default_profile: { ...behavior.morse_default_profile, ...patch } })
-      .mapErr(e => toast.error(describeKeyboardError(e)))
+    if (slot !== null && selected) {
+      void keyboardStore.setMorse(slot, { ...selected, profile: { ...selected.profile, ...patch } })
+        .mapErr(e => toast.error(describeKeyboardError(e)))
+    }
+    else if (behavior) {
+      void keyboardStore.setBehavior({ ...behavior, morse_default_profile: { ...behavior.morse_default_profile, ...patch } })
+        .mapErr(e => toast.error(describeKeyboardError(e)))
+    }
   }
 </script>
 
-<ScreenScroll
-  title='Behavior'
-  desc='Timing that applies to the whole keyboard.'
->
-  <Card flush>
-    {#each SETTINGS as setting, i (setting.field)}
-      <div
-        class={[
-          'flex items-center gap-[14px] px-4 py-[18px]',
-          i < SETTINGS.length - 1 && 'border-b border-border',
-        ]}
-      >
-        <div class='max-w-105'>
-          <div class='text-[13.5px] font-semibold text-foreground'>{setting.title}</div>
-          <div class='text-xs text-muted-foreground'>{setting.desc}</div>
-        </div>
-        <div class='ml-auto flex items-center gap-3'>
-          <Slider
-            label={setting.title}
-            value={behavior?.[setting.field] ?? 0}
-            min={setting.min}
-            max={setting.max}
-            step={setting.step}
-            disabled={!behavior}
-            onchange={v => update(setting.field, v)}
-          />
+<ScreenScroll title='Behavior'>
+  {#if profile}
+    <section class='mb-6'>
+      <h2 class='mb-3 text-sm font-medium'>Morse Profiles</h2>
+      <div class='profile-layout'>
+        <RadioGroup.Root
+          class='flex flex-col gap-1 p-0.5'
+          orientation='vertical'
+          aria-label='Morse Profiles'
+          bind:value={() => selected ? String(slot) : 'default', value => (screens.morseProfileSlot = value === 'default' ? null : Number(value))}
+        >
+          <RadioGroup.Item class='desktop-hover desktop-tab' value='default'>Default</RadioGroup.Item>
+          {#each entries as entry (entry.index)}
+            <RadioGroup.Item class='desktop-hover desktop-tab' value={String(entry.index)}>
+              Morse {entry.index}
+            </RadioGroup.Item>
+          {/each}
+        </RadioGroup.Root>
+        <div class='min-w-0 border-l border-border pl-4'>
+          <h3 class='mb-2 text-[13px] font-medium'>{selected ? `Morse ${slot}` : 'Default'}</h3>
+          <MorseProfileFields {profile} onchange={updateProfile} />
         </div>
       </div>
-    {/each}
-  </Card>
-
-  {#if behavior}
-    <h2 class='mt-6 mb-1 text-[13.5px] font-semibold text-foreground'>Tap-hold and morse defaults</h2>
-    <p class='mb-2.5 text-xs text-muted-foreground'>
-      Applies to every tap-hold and morse key; a key's own profile overrides it.
-    </p>
-    <Card class='flex flex-col gap-3'>
-      <MorseProfileFields profile={behavior.morse_default_profile} onchange={updateProfile} />
-    </Card>
+    </section>
   {/if}
 
-  <div class='mt-4'>
-    <button
-      class={`
-        flex w-full cursor-pointer items-center gap-2 rounded-lg border
-        border-border px-4 py-3 text-left text-[12.5px] font-semibold
-        text-muted-foreground transition-colors
-        hover:bg-base-200
-      `}
-      type='button'
-      aria-expanded={showElsewhere}
-      onclick={() => (showElsewhere = !showElsewhere)}
-    >
-      <Icon
-        class='transition-transform'
-        style={showElsewhere ? 'transform: rotate(90deg)' : ''}
-        icon='lucide:chevron-right'
-        width={15}
-        height={15}
-      />
-      {ELSEWHERE.length} settings this firmware doesn't expose here
-    </button>
-
-    {#if showElsewhere}
-      <Card class='mt-2' flush>
-        {#each ELSEWHERE as item, i (item.title)}
-          <div
-            class={[
-              'px-4 py-3',
-              i < ELSEWHERE.length - 1 && 'border-b border-border',
-            ]}
-          >
-            <div class='text-[13px] font-semibold text-foreground'>{item.title}</div>
-            <div class='text-xs text-muted-foreground'>{item.where}</div>
-          </div>
-        {/each}
-      </Card>
-    {/if}
-  </div>
+  <section>
+    <h2 class='mb-2 text-sm font-medium'>Keyboard timing</h2>
+    {#each SETTINGS as setting (setting.field)}
+      <FieldRow label={setting.label}>
+        <input
+          class='desktop-number'
+          type='number'
+          min={0}
+          max={65535}
+          step={1}
+          aria-label={setting.label}
+          value={behavior?.[setting.field] ?? ''}
+          disabled={!behavior}
+          onchange={event => update(setting.field, event.currentTarget)}
+        />
+        <span class='text-xs text-muted-foreground'>ms</span>
+      </FieldRow>
+    {/each}
+  </section>
 </ScreenScroll>

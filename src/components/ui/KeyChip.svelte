@@ -1,5 +1,6 @@
 <script lang='ts'>
   import Icon from '@iconify/svelte'
+  import { aimKey } from '../../lib/key-reflection'
 
   interface Props {
     /// Legend drawn on the chip; pass '—' for a key not yet picked.
@@ -29,24 +30,13 @@
      the same on every advanced page. -->
 <span class='group relative inline-flex'>
   <button
-    class={[
-      `
-        inline-flex h-[38px] min-w-10 cursor-pointer items-center justify-center
-        rounded-[7px] px-2 text-sm font-bold transition-colors
-        disabled:cursor-not-allowed disabled:opacity-45
-      `,
-      emphasis
-        ? `
-          border-2 border-brand bg-brand-tint text-brand-darker
-          hover:enabled:bg-brand-tint-strong
-        `
-        : `
-          border border-base-300 bg-base-100 text-foreground
-          hover:enabled:border-brand
-        `,
-    ]}
+    class={[`
+      key-surface inline-flex h-10 items-center justify-center px-2 text-[13px]
+      font-medium
+    `, emphasis ? 'min-w-[88px]' : 'min-w-[46px]']}
     type='button'
-    {title}
+    aria-label={title ?? label}
+    onpointermove={aimKey}
     {disabled}
     {onclick}
   >
@@ -63,7 +53,6 @@
       `}
       type='button'
       aria-label={removeTitle}
-      title={removeTitle}
       onclick={onremove}
     >
       <Icon icon='lucide:x' width={10} height={10} />

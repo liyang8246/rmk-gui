@@ -9,6 +9,7 @@ import { explainKeyboardError, keyboardStore, toKeyboardError } from './keyboard
 /// not silently re-adopt the keyboard the user just left. Any deliberate
 /// connect clears it.
 const STAY_DISCONNECTED_KEY = 'rmk-stay-disconnected'
+const AUTO_CONNECT_KEY = 'rmk-auto-connect'
 
 /// Opening can park forever, not just fail — a wedged device, a BLE link that
 /// never completes. Generous enough for a slow radio, but bounded, so the
@@ -40,8 +41,16 @@ class DeviceStoreClass {
   #connectedId = $state<string | null>(null)
   #connectedKind = $state<TransportInfo['kind'] | null>(null)
   #booted = false
+  #autoConnect = $state(true)
 
   get devices() { return this.#devices }
+  get autoConnect() { return this.#autoConnect }
+
+  setAutoConnect(enabled: boolean) {
+    this.#autoConnect = enabled
+    localStorage.setItem(AUTO_CONNECT_KEY, String(enabled))
+  }
+
   get scanning() { return this.#scanning }
   get connecting() { return this.#connecting }
 
@@ -77,10 +86,11 @@ class DeviceStoreClass {
   async boot(): Promise<void> {
     if (this.#booted) return
     this.#booted = true
+    this.#autoConnect = localStorage.getItem(AUTO_CONNECT_KEY) !== 'false'
     // Native only: a reloaded frontend leaves the Rust side holding the port.
     if (isTauri()) await closeAllSessions().catch(() => {})
     await this.scan()
-    if (localStorage.getItem(STAY_DISCONNECTED_KEY) !== null) return
+    if (!this.#autoConnect || localStorage.getItem(STAY_DISCONNECTED_KEY) !== null) return
     const only = this.#devices.length === 1 ? this.#devices[0] : undefined
     if (only && !keyboardStore.connection) await this.connect(only)
   }

@@ -22,28 +22,25 @@
   <Dialog.Portal>
     <Dialog.Overlay
       class={`
-        fixed inset-0 z-90 animate-fade bg-[rgb(15_12_8/0.42)]
-        backdrop-blur-[3px]
+        fixed inset-0 z-90 animate-fade bg-[rgb(33_47_59/0.19)]
+        backdrop-blur-[2px]
       `}
     />
     <Dialog.Content
       class={[
         `
           fixed top-1/2 left-1/2 z-90 flex -translate-1/2 flex-col
-          overflow-hidden rounded-lg border border-border bg-background
-          shadow-lg
+          overflow-hidden desktop-pane
         `,
         slim
           ? 'max-h-[86%] w-[min(440px,92%)]'
-          : 'h-[min(560px,86%)] w-[min(900px,92%)]',
+          : 'h-[min(410px,86%)] w-[min(1084px,calc(100%-48px))]',
       ]}
     >
-      <div class='
-        flex items-center gap-3 border-b border-border px-[18px] py-3.5
-      '>
+      <div class='flex min-h-[53px] items-center gap-3 px-4 py-2'>
         <div>
           <Dialog.Title class='
-            text-base font-extrabold tracking-tight text-foreground
+            text-base font-semibold tracking-tight text-foreground
           '>
             {title}
           </Dialog.Title>
@@ -61,7 +58,7 @@
           onclick={onclose}
         />
       </div>
-      <div class='flex min-h-0 flex-1 px-4 pt-3.5 pb-4'>
+      <div class='flex min-h-0 flex-1 px-3 pb-3'>
         {@render children()}
       </div>
     </Dialog.Content>

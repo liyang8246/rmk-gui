@@ -27,7 +27,7 @@
   /// The design's key unit; the board is then scaled to whatever space it gets.
   const UNIT = 60
   /// Never draw a board bigger than the design does, however much room there is.
-  const MAX_SCALE = 0.9
+  const MAX_SCALE = 1.24
 
   let boxWidth = $state(0)
   let boxHeight = $state(0)

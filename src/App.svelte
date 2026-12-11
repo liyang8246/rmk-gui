@@ -14,7 +14,7 @@
   void deviceStore.boot()
 </script>
 
-<div class='absolute inset-0 flex flex-col overflow-hidden bg-background'>
+<div class='absolute inset-0 flex flex-col overflow-hidden desktop-backplate'>
   {#if connected || keyboardStore.isDemo}
     {#key deviceId}
       <Workspace />

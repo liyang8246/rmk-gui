@@ -1,6 +1,8 @@
 <script lang='ts'>
-  import type { Tint } from '../lib/legend'
   import type { DeviceCapabilities, KeyAction, Rect } from '../rynk'
+  import Icon from '@iconify/svelte'
+  import { keyContour } from '../lib/key-contour'
+  import { aimKey } from '../lib/key-reflection'
   import { keyActionText } from '../lib/keycode'
   import { capFontSize, capLegend } from '../lib/legend'
 
@@ -46,15 +48,6 @@
     ondragstate,
   }: Props = $props()
 
-  const TINTS: Record<Tint, string> = {
-    base: 'bg-kc-top border-kc-border text-kc-fg',
-    mod: 'bg-kc-mod-top border-kc-border text-kc-fg-soft',
-    layer: 'bg-kc-amber-top border-kc-amber-border text-kc-amber-fg',
-    macro: 'bg-kc-amber-top border-kc-amber-border text-kc-amber-fg',
-    wireless: 'bg-kc-blue-top border-kc-blue-border text-kc-blue-fg',
-    trns: 'bg-kc-trns-top border-kc-border text-muted-foreground',
-  }
-
   const legend = $derived(capLegend(action, caps))
   const transparent = $derived(action === 'Transparent' || action === 'No')
   // The design's flat cap: gap scales with the unit, corners at a fifth of it.
@@ -71,31 +64,28 @@
   style:z-index={selected ? 3 : rotation ? 2 : 1}
 >
   {#each faces as face, i (i)}
+    {@const width = Math.max(1, face.w * unit - pad * 2)}
+    {@const height = Math.max(1, face.h * unit - pad * 2)}
     <div
       class='absolute box-border'
       style:left='{(face.x - rect.x - face.w / 2) * unit + pad}px'
       style:top='{(face.y - rect.y - face.h / 2) * unit + pad}px'
-      style:width='{face.w * unit - pad * 2}px'
-      style:height='{face.h * unit - pad * 2}px'
+      style:width='{width}px'
+      style:height='{height}px'
     >
       <button
-        class={[
-          `
-            flex size-full cursor-pointer flex-col items-center justify-center
-            gap-px overflow-hidden border text-center leading-[1.05]
-            transition-[box-shadow,background-color,border-color] duration-100
-          `,
-          dragOver
-            ? 'border-kc-amber-border bg-kc-amber-top'
-            : pressed
-            ? 'border-brand bg-brand-tint-strong text-brand-darker'
-            : TINTS[legend.tint],
-          selected && 'border-2 border-brand shadow-[0_0_0_3px_var(--kc-ring)]',
-          transparent && !selected && !pressed && 'opacity-55',
-        ]}
-        style:border-radius='{radius}px'
+        class={[`
+          key-surface flex size-full flex-col items-center justify-center
+          gap-0.5 leading-none
+        `, transparent && !selected && `text-muted-foreground`]}
+        style:--key-radius='{radius}px'
+        style:--key-shape={keyContour(width, height)}
+        data-contour='physical'
         type='button'
-        title={keyActionText(action)}
+        aria-label={keyActionText(action)}
+        data-drop={dragOver || undefined}
+        data-live={pressed || undefined}
+        onpointermove={aimKey}
         tabindex={i === 0 ? 0 : -1}
         aria-pressed={selected}
         {onclick}
@@ -113,14 +103,25 @@
         }}
       >
         {#if i === 0}
-          <span
-            class='px-px leading-[1.1] font-medium text-balance'
-            style:font-size='{capFontSize(legend.main, unit)}px'
-            style:letter-spacing={legend.main.length > 3 ? '-0.01em' : '0.01em'}
-          >{legend.main}</span>
+          {#if legend.icon}
+            <Icon icon={legend.icon} width={19} height={19} class='
+              pointer-events-none
+            ' />
+          {:else}
+            <span
+              class='
+                pointer-events-none max-w-[94%] truncate px-px text-center
+                leading-[1.12] font-medium
+              '
+              style:font-size='{capFontSize(legend.main, unit)}px'
+              style:letter-spacing={legend.main.length > 3 ? '-0.01em' : '0.01em'}
+            >{legend.main}</span>
+          {/if}
           {#if legend.tag}
             <span
-              class='font-semibold opacity-55'
+              class='
+                pointer-events-none max-w-[92%] truncate text-muted-foreground
+              '
               style:font-size='{Math.max(7, unit * 0.15)}px'
             >{legend.tag}</span>
           {/if}

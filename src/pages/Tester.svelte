@@ -31,11 +31,7 @@
     return pressedCells(state, caps.num_rows, caps.num_cols)
   })
 
-  $effect(() => {
-    for (const cell of pressed) seen.add(cell)
-  })
-
-  $effect(() => {
+  function pollWhileUnlocked() {
     if (locked) return
     let cancelled = false
     let timer: ReturnType<typeof setTimeout>
@@ -52,21 +48,23 @@
       cancelled = true
       clearTimeout(timer)
     }
-  })
+  }
 </script>
 
-<div class='flex min-h-0 min-w-0 flex-1 flex-col gap-[14px] p-[14px] pb-4'>
+<div
+  {@attach pollWhileUnlocked}
+  {@attach () => { for (const cell of pressed) seen.add(cell) }} class='
+    mx-auto flex min-h-0 w-[calc(100%-48px)] max-w-[1056px] flex-1 flex-col
+    gap-3 pt-8 pb-5
+  '>
   <div class='flex flex-none items-center justify-between'>
     <div>
-      <h1 class='text-lg font-extrabold tracking-tight text-foreground'>
+      <h1 class='text-xl font-semibold tracking-tight text-foreground'>
         Matrix tester
       </h1>
-      <p class='text-xs text-muted-foreground'>
-        Press keys on the keyboard — every one pressed stays marked.
-      </p>
     </div>
     <div class='flex items-center gap-4 text-xs text-muted-foreground'>
-      <span title='Keys pressed since this page opened'>
+      <span>
         Tested <b class='text-foreground'>{seen.size}</b>
         / {variant?.keys.length ?? 0}
       </span>
@@ -79,9 +77,7 @@
   {#if locked}
     <Card class='flex flex-1 flex-col items-center justify-center gap-3'>
       <Icon class='text-muted-foreground' icon='lucide:lock' width={28} height={28} />
-      <p class='max-w-105 text-center text-[13px] text-muted-foreground'>
-        Reading the key matrix needs a physical-presence check first.
-      </p>
+      <p class='text-sm font-medium'>Keyboard locked</p>
       {#if lockable}
         <Button variant='brand' onclick={() => (unlocking = true)}>
           <Icon icon='lucide:lock-open' width={15} height={15} />
@@ -106,10 +102,16 @@
       onassign={() => {}}
     />
     <div class='
-      flex flex-none items-center justify-center gap-5 text-xs
-      text-muted-foreground
+      flex min-h-[38px] flex-none items-center gap-4 border-t border-border
+      text-xs text-muted-foreground
     '>
-      <span>Layer <b class='text-foreground'>{status?.currentLayer ?? 0}</b></span>
+      <span class='inline-flex items-center gap-1.5'><i class='
+        size-2.5 rounded-xs border border-brand
+      '></i>Pressed</span>
+      <span class='inline-flex items-center gap-1.5'><i class='
+        size-1.5 rounded-full bg-brand
+      '></i>Tested</span>
+      <span class='ml-auto'>Layer <b class='text-foreground'>{status?.currentLayer ?? 0}</b></span>
       <span>WPM <b class='text-foreground'>{status?.wpm ?? 0}</b></span>
       {#each [['Caps', status?.ledIndicator.caps_lock], ['Num', status?.ledIndicator.num_lock], ['Scroll', status?.ledIndicator.scroll_lock]] as [label, on] (label)}
         <span class='inline-flex items-center gap-1.5'>

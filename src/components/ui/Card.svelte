@@ -13,8 +13,8 @@
 
 <div
   class={[
-    'rounded-lg border border-border bg-card shadow-xs',
-    flush ? '' : 'p-[18px]',
+    'min-w-0',
+    flush ? '' : 'py-2',
     klass,
   ]}
 >

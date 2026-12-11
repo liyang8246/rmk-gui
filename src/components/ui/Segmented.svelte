@@ -26,7 +26,7 @@
      the pressed segment is whatever `value` confirms, not the last click. -->
 <RadioGroup.Root
   class={[
-    'flex gap-[3px] rounded-md bg-muted p-[3px]',
+    'flex items-center gap-1',
     disabled && 'opacity-45',
     fill && 'w-full',
   ]}
@@ -35,23 +35,10 @@
   {disabled}
 >
   {#each items as item (item.value)}
-    {@const on = item.value === value}
     <RadioGroup.Item
-      class={[
-        `
-          inline-flex cursor-pointer items-center justify-center gap-1.5
-          rounded-sm px-3 font-sans text-[12.5px] font-bold whitespace-nowrap
-          transition-colors
-          disabled:cursor-not-allowed
-        `,
-        fill && 'flex-1',
-        on
-          ? `
-            bg-card text-brand-darker shadow-xs
-            dark:text-brand-fill
-          `
-          : `text-muted-foreground`,
-      ]}
+      class={[`
+        desktop-hover desktop-tab justify-center gap-1.5 whitespace-nowrap
+      `, fill && `flex-1`]}
       style='height: {height}px'
       value={item.value}
     >

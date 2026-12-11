@@ -12,10 +12,10 @@
 </script>
 
 <div class='min-w-0 flex-1 overflow-y-auto'>
-  <div class='mx-auto max-w-[880px] px-8 pt-7 pb-12'>
-    <div class='mb-[22px] flex items-end gap-4'>
+  <div class='mx-auto w-[calc(100%-48px)] max-w-[796px] pt-8 pb-10'>
+    <div class='mb-5 flex min-h-[30px] items-center gap-4'>
       <div>
-        <h1 class='text-2xl font-extrabold tracking-tight text-foreground'>
+        <h1 class='text-xl font-semibold tracking-tight text-foreground'>
           {title}
         </h1>
         {#if desc}

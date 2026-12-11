@@ -5,13 +5,11 @@
   import AddChip from '../components/ui/AddChip.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
-  import FieldRow from '../components/ui/FieldRow.svelte'
+  import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import Overlay from '../components/ui/Overlay.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Select from '../components/ui/Select.svelte'
-  import SlotCard from '../components/ui/SlotCard.svelte'
-  import Unsupported from '../components/ui/Unsupported.svelte'
   import { capLegend } from '../lib/legend'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
@@ -47,6 +45,12 @@
     return picking.kind === 'trigger'
       ? `Combo ${picking.slot} · key ${picking.at + 1}`
       : `Combo ${picking.slot}`
+  })
+
+  const selectedBinding = $derived.by(() => {
+    if (!picking) return undefined
+    const combo = combos[picking.slot]
+    return picking.kind === 'output' ? combo?.output : picking.kind === 'trigger' ? combo?.actions[picking.at] : undefined
   })
 
   function save(slot: number, combo: Combo) {
@@ -99,21 +103,11 @@
   }
 </script>
 
-<ScreenScroll
-  title='Combos'
-  desc='Press several keys at once to emit a different keycode.'
->
+<ScreenScroll title='Combos'>
   {#snippet actions()}
     {#if combos.length > 0}
-      <span class='self-center text-xs text-muted-foreground'>
-        {usedCount} / {combos.length} used
-      </span>
-      <Button
-        variant='brand'
-        disabled={firstFree < 0}
-        title={firstFree < 0 ? 'Every slot is in use' : undefined}
-        onclick={add}
-      >
+      <span class='self-center text-xs text-muted-foreground tabular-nums'>{usedCount} / {combos.length}</span>
+      <Button variant='brand' disabled={firstFree < 0} onclick={add}>
         <Icon icon='lucide:plus' width={15} height={15} />
         New combo
       </Button>
@@ -122,75 +116,58 @@
 
   {#if combos.length === 0}
     <EmptyCard>This firmware was built without combos.</EmptyCard>
+  {:else if visible.length === 0}
+    <EmptyCard>No combos yet.</EmptyCard>
   {:else}
-    <div class='flex flex-col gap-3'>
-      {#each visible as entry (entry.slot)}
-        {@const combo = entry.combo}
-        <SlotCard
-          label='Combo {entry.slot}'
-          fresh={entry.slot === draft && combo.actions.length === 0}
-          deleteTitle='Delete combo'
-          advancedTitle='Combo options'
-          ondelete={() => remove(entry.slot)}
-        >
-          <div class='flex flex-wrap items-center gap-2'>
-            {#each combo.actions as action, at (at)}
-              <KeyChip
-                label={capLegend(action, caps).main}
-                title='Change trigger key {at + 1}'
-                onclick={() => (picking = { slot: entry.slot, kind: 'trigger', at })}
-                onremove={() => dropKey(entry.slot, at)}
-                removeTitle='Remove trigger key {at + 1}'
-              />
-            {/each}
-            <AddChip
-              title={combo.actions.length >= maxKeys
-                ? `Limit: ${maxKeys} keys per combo`
-                : 'Add a trigger key'}
-              disabled={combo.actions.length >= maxKeys}
-              onclick={() => (picking = { slot: entry.slot, kind: 'add' })}
-            />
-            <Icon class='mx-1 text-brand' icon='lucide:chevron-right' width={18} height={18} />
-            <KeyChip
-              emphasis
-              label={combo.output === 'No' ? '—' : capLegend(combo.output, caps).main}
-              title='Change the output key'
-              onclick={() => (picking = { slot: entry.slot, kind: 'output' })}
-            />
-          </div>
-
-          {#if combo.actions.length < 2}
-            <Unsupported>Select at least two trigger keys.</Unsupported>
-          {/if}
-
-          {#snippet advanced()}
-            <FieldRow label='Active layer' hint='Trigger only while this layer is active.'>
-              <Select
-                items={[
-                  { value: 'any', label: 'any' },
-                  ...Array.from({ length: caps?.num_layers ?? 0 }, (_, l) => ({
-                    value: String(l),
-                    label: String(l),
-                  })),
-                ]}
-                value={combo.layer === undefined ? 'any' : String(combo.layer)}
-                label='Combo layer'
-                onchange={v => setLayer(entry.slot, v)}
-              />
-            </FieldRow>
-          {/snippet}
-        </SlotCard>
-      {/each}
-
-      {#if visible.length === 0}
-        <EmptyCard>No combos yet.</EmptyCard>
-      {/if}
+    <div class='combo-rule-row rule-head'>
+      <span></span><span>Trigger</span><span></span><span>Output</span><span>Layer</span><span></span>
     </div>
+    {#each visible as { combo, slot } (slot)}
+      <div class='combo-rule-row rule-row'>
+        <span class='text-xs text-muted-foreground'>#{slot}</span>
+        <div class='flex flex-wrap items-center gap-1.5'>
+          {#each combo.actions as action, at (at)}
+            {#if at}<span class='text-xs text-muted-foreground' aria-hidden='true'>+</span>{/if}
+            <KeyChip
+              label={capLegend(action, caps).main}
+              title='Change trigger key {at + 1}'
+              onclick={() => (picking = { slot, kind: 'trigger', at })}
+              onremove={() => dropKey(slot, at)}
+              removeTitle='Remove trigger key {at + 1}'
+            />
+          {/each}
+          <AddChip
+            title='Add a trigger key'
+            disabled={combo.actions.length >= maxKeys}
+            onclick={() => (picking = { slot, kind: 'add' })}
+          />
+        </div>
+        <Icon icon='lucide:arrow-right' class='text-muted-foreground' width={15} height={15} />
+        <div>
+          <KeyChip
+            emphasis
+            label={combo.output === 'No' ? '—' : capLegend(combo.output, caps).main}
+            title='Change the output key'
+            onclick={() => (picking = { slot, kind: 'output' })}
+          />
+        </div>
+        <Select
+          items={[
+            { value: 'any', label: 'All layers' },
+            ...Array.from({ length: caps?.num_layers ?? 0 }, (_, l) => ({ value: String(l), label: `Layer ${l}` })),
+          ]}
+          value={combo.layer === undefined ? 'any' : String(combo.layer)}
+          label='Combo layer'
+          onchange={v => setLayer(slot, v)}
+        />
+        <IconBtn icon='lucide:trash-2' title='Delete combo {slot}' onclick={() => remove(slot)} />
+      </div>
+    {/each}
   {/if}
 </ScreenScroll>
 
 {#if picking}
   <Overlay title={pickTitle} subtitle={pickSubtitle} onclose={() => (picking = null)}>
-    <KeycodeSelect {caps} onpick={apply} />
+    <KeycodeSelect {caps} binding={selectedBinding} onpick={apply} />
   </Overlay>
 {/if}
