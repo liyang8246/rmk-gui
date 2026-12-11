@@ -5,6 +5,7 @@
   import MorseProfileFields from '../components/MorseProfileFields.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
+  import { referencedProfileIds } from '../lib/morse-profiles'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
@@ -19,7 +20,11 @@
 
   const behavior = $derived(keyboardStore.config?.behavior)
   const morses = $derived(keyboardStore.config?.morses ?? [])
-  const slot = $derived(screens.morseProfileSlot)
+  const profileIds = $derived(referencedProfileIds(keyboardStore.config))
+  const slot = $derived(screens.profileView.startsWith('morse:') ? Number(screens.profileView.slice(6)) : null)
+  const id = $derived(screens.profileView.startsWith('profile:') ? Number(screens.profileView.slice(8)) : null)
+  const compiled = $derived(id !== null && profileIds.includes(id))
+  const view = $derived(compiled || slot !== null ? screens.profileView : 'default')
   const entries = $derived(morses.map((morse, index) => ({ morse, index }))
     .filter(entry => entry.morse.actions.length > 0 || entry.index === slot))
   const selected = $derived(slot === null ? undefined : morses[slot])
@@ -57,18 +62,28 @@
           class='flex flex-col gap-1 p-0.5'
           orientation='vertical'
           aria-label='Morse Profiles'
-          bind:value={() => selected ? String(slot) : 'default', value => (screens.morseProfileSlot = value === 'default' ? null : Number(value))}
+          bind:value={() => view, value => (screens.profileView = value as typeof view)}
         >
           <RadioGroup.Item class='desktop-hover desktop-tab' value='default'>Default</RadioGroup.Item>
+          {#each profileIds as profileId (profileId)}
+            <RadioGroup.Item class='desktop-hover desktop-tab' value={`profile:${profileId}`}>
+              Profile {profileId}
+            </RadioGroup.Item>
+          {/each}
           {#each entries as entry (entry.index)}
-            <RadioGroup.Item class='desktop-hover desktop-tab' value={String(entry.index)}>
+            <RadioGroup.Item class='desktop-hover desktop-tab' value={`morse:${entry.index}`}>
               Morse {entry.index}
             </RadioGroup.Item>
           {/each}
         </RadioGroup.Root>
         <div class='min-w-0 border-l border-border pl-4'>
-          <h3 class='mb-2 text-[13px] font-medium'>{selected ? `Morse ${slot}` : 'Default'}</h3>
-          <MorseProfileFields {profile} onchange={updateProfile} />
+          {#if compiled}
+            <h3 class='mb-2 text-[13px] font-medium'>Profile {id}</h3>
+            <p class='text-xs text-muted-foreground'>Parameters are configured in firmware.</p>
+          {:else}
+            <h3 class='mb-2 text-[13px] font-medium'>{selected ? `Morse ${slot}` : 'Default'}</h3>
+            <MorseProfileFields {profile} onchange={updateProfile} />
+          {/if}
         </div>
       </div>
     </section>

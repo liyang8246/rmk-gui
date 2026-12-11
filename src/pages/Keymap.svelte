@@ -58,10 +58,10 @@
     if (next) selected = { row: next.row, col: next.col }
   }
 
-  function assign(action: KeyAction) {
+  function assign(action: KeyAction, step = true) {
     if (!selected) return
     write(selected.row, selected.col, action)
-    if (autoAdvance) advance()
+    if (autoAdvance && step) advance()
   }
 
   function dropOn(row: number, col: number) {

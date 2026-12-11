@@ -79,5 +79,3 @@ export function slotKeys(catalog: CatalogGroup[], hold: boolean): CatalogGroup[]
     { name: 'Other layer actions', entries: layer.filter(e => !e.id.startsWith('MO ')) },
   ].filter(g => g.entries.length > 0)
 }
-
-export const DEFAULT_PROFILE = 0xFF

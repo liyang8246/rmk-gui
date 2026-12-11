@@ -14,13 +14,15 @@ export const SCREENS = [
   { id: 'settings', icon: 'lucide:settings', label: 'Settings' },
 ] as const satisfies readonly { id: ScreenId, icon: string, label: string }[]
 
+type ProfileView = 'default' | `profile:${number}` | `morse:${number}`
+
 class ScreenState {
   current = $state<ScreenId>('keymap')
 
-  morseProfileSlot = $state<number | null>(null)
+  profileView = $state<ProfileView>('default')
 
-  openProfile(slot: number | null) {
-    this.morseProfileSlot = slot
+  openProfile(view: ProfileView) {
+    this.profileView = view
     this.go('behavior')
   }
 

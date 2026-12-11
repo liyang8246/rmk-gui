@@ -5,6 +5,7 @@
   import { aimKey } from '../lib/key-reflection'
   import { keyActionText } from '../lib/keycode'
   import { capFontSize, capLegend } from '../lib/legend'
+  import { tapHoldProfileId } from '../lib/morse-profiles'
 
   interface Props {
     action: KeyAction
@@ -48,6 +49,7 @@
     ondragstate,
   }: Props = $props()
 
+  const profileId = $derived(tapHoldProfileId(action))
   const legend = $derived(capLegend(action, caps))
   const transparent = $derived(action === 'Transparent' || action === 'No')
   // The design's flat cap: gap scales with the unit, corners at a fifth of it.
@@ -82,7 +84,7 @@
         style:--key-shape={keyContour(width, height)}
         data-contour='physical'
         type='button'
-        aria-label={keyActionText(action)}
+        aria-label={profileId === undefined ? keyActionText(action) : `${keyActionText(action)}, Profile ${profileId}`}
         data-drop={dragOver || undefined}
         data-live={pressed || undefined}
         onpointermove={aimKey}
@@ -124,6 +126,16 @@
               '
               style:font-size='{Math.max(7, unit * 0.15)}px'
             >{legend.tag}</span>
+          {/if}
+          {#if profileId !== undefined}
+            <span
+              class='
+                pointer-events-none max-w-[92%] truncate text-muted-foreground
+                tabular-nums
+              '
+              style:font-size='{Math.max(7, unit * 0.145)}px'
+              aria-hidden='true'
+            >@profile {profileId}</span>
           {/if}
           {#if overridden && !selected}
             <span class='

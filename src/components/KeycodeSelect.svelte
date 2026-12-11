@@ -15,7 +15,7 @@
 
   interface Props {
     caps: DeviceCapabilities | undefined
-    onpick: (action: KeyAction) => void
+    onpick: (action: KeyAction, step?: boolean) => void
     hidOnly?: boolean
     actionOnly?: boolean
     macroOnly?: boolean

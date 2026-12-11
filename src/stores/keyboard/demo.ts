@@ -45,11 +45,11 @@ export function createDemoKeyboard(): { device: KeyboardDevice, config: Keyboard
   ]
   const base: KeyAction[][] = [
     keys('Q', 'W', 'E', 'R', 'T'),
-    keys('A', 'S', 'D', 'F', 'G'),
+    [...keys('A', 'S', 'D'), { TapHold: [{ Key: { Hid: 'F' } }, { Key: { Hid: 'LShift' } }, 0] }, key('G')],
     keys('Z', 'X', 'C', 'V', 'B'),
     thumbs(key('Backspace'), key('Space')),
     keys('Y', 'U', 'I', 'O', 'P'),
-    keys('H', 'J', 'K', 'L', 'Semicolon'),
+    [key('H'), { TapHold: [{ Key: { Hid: 'J' } }, { Key: { Hid: 'RAlt' } }, 0] }, ...keys('K', 'L', 'Semicolon')],
     keys('N', 'M', 'Comma', 'Dot', 'Slash'),
     thumbs({ Single: { LayerOn: 1 } }, key('Enter')),
   ]

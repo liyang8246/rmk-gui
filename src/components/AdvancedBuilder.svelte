@@ -3,8 +3,10 @@
   import type { Action, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
   import { asAction } from '../lib/keycatalog'
   import { actionLabel, MOD_FLAGS, NO_MODIFIERS } from '../lib/keycode'
-  import { basicExtras, DEFAULT_PROFILE, slotKeys } from '../lib/picker-groups'
+  import { DEFAULT_PROFILE, referencedProfileIds } from '../lib/morse-profiles'
+  import { basicExtras, slotKeys } from '../lib/picker-groups'
   import { screens } from '../lib/screens.svelte'
+  import { keyboardStore } from '../stores'
   import KeyboardBasic from './KeyboardBasic.svelte'
   import MiniKey from './MiniKey.svelte'
   import IconBtn from './ui/IconBtn.svelte'
@@ -18,7 +20,7 @@
     groups: CatalogGroup[]
     query: string
     binding?: KeyAction
-    onpick: (action: KeyAction) => void
+    onpick: (action: KeyAction, step?: boolean) => void
     onslot: (role: Slot) => void
   }
 
@@ -26,6 +28,7 @@
 
   let slot = $state<Slot>('tap')
   let draft = $state.raw<{ binding: KeyAction | undefined, tap?: Action, hold?: Action }>()
+  let draftProfile = $state.raw<{ binding: KeyAction | undefined, id: number }>()
   let editedMods = $state<ModifierCombination>()
   const mods = $derived(editedMods ?? (
     binding && typeof binding === 'object' && 'Single' in binding && typeof binding.Single === 'object' && 'KeyWithModifier' in binding.Single
@@ -36,7 +39,22 @@
   const tapHold = $derived(binding && typeof binding === 'object' && 'TapHold' in binding ? binding.TapHold : undefined)
   const tap = $derived(draft && draft.binding === binding ? draft.tap : tapHold?.[0])
   const hold = $derived(draft && draft.binding === binding ? draft.hold : tapHold?.[1])
-  const profile = $derived(tapHold?.[2] ?? DEFAULT_PROFILE)
+  const profile = $derived(draftProfile && draftProfile.binding === binding ? draftProfile.id : tapHold?.[2] ?? DEFAULT_PROFILE)
+  const profiles = $derived.by(() => {
+    const ids = referencedProfileIds(keyboardStore.config)
+    if (profile !== DEFAULT_PROFILE && !ids.includes(profile)) ids.push(profile)
+    return ids.map(id => ({ value: String(id), label: `Profile ${id}` }))
+  })
+
+  function chooseProfile(next: string) {
+    if (next === 'manage') {
+      screens.openProfile(profile === DEFAULT_PROFILE ? 'default' : `profile:${profile}`)
+      return
+    }
+    const id = Number(next)
+    draftProfile = { binding, id }
+    if (tap !== undefined && hold !== undefined) onpick({ TapHold: [tap, hold, id] }, false)
+  }
   const armed = $derived(Object.values(mods).some(Boolean))
   const validGroups = $derived.by(() => groups.map(group => ({
     name: group.name,
@@ -132,13 +150,10 @@
           value={String(profile)}
           items={[
             { value: String(DEFAULT_PROFILE), label: 'Default' },
-            ...(profile !== DEFAULT_PROFILE ? [{ value: String(profile), label: `Profile ${profile}` }] : []),
+            ...profiles,
             { value: 'manage', label: 'Manage Profiles…' },
           ]}
-          onchange={(next) => {
-            if (next === 'manage') screens.openProfile(null)
-            else if (tap !== undefined && hold !== undefined) onpick({ TapHold: [tap, hold, Number(next)] })
-          }}
+          onchange={chooseProfile}
         />
       </div>
     </div>

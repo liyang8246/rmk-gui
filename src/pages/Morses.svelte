@@ -111,7 +111,7 @@
   function selectProfile(slot: number, value: string) {
     const morse = morses[slot]
     if (!morse) return
-    if (value === 'manage') screens.openProfile(slot)
+    if (value === 'manage') screens.openProfile(`morse:${slot}`)
     else if (value === 'default') save(slot, { ...morse, profile: emptyMorse().profile })
   }
 </script>
