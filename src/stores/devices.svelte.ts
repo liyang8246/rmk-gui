@@ -110,18 +110,19 @@ class DeviceStoreClass {
   }
 
   private async refreshWebDevice(info: TransportInfo): Promise<TransportInfo | undefined> {
-    const wasUnique = this.#devices.filter(device => device.id === info.id).length === 1
-    const hasStableIdentity = info.kind === 'hid'
-      || (info.handle && 'serialNumber' in info.handle && Boolean(info.handle.serialNumber))
+    const { reconnectKey } = info
+    const matching = (device: TransportInfo) => reconnectKey !== undefined && device.reconnectKey === reconnectKey
+    const previous = this.#devices.filter(matching)
+    const wasUnique = previous.length === 1 && previous[0]?.handle === info.handle
     const rebooted = this.#rebootedDevice?.id === info.id ? this.#rebootedDevice : undefined
     const deadline = Date.now() + REENUMERATION_TIMEOUT_MS
     let detached = false
     for (;;) {
       const devices = await this.scan()
       if (!devices) return
-      const sameId = devices.filter(device => device.id === info.id)
+      const replacements = devices.filter(matching)
       const live = devices.find(device => device.handle === info.handle)
-        ?? (hasStableIdentity && wasUnique && sameId.length === 1 ? sameId[0] : undefined)
+        ?? (wasUnique && replacements.length === 1 ? replacements[0] : undefined)
       // macOS can list a Bluetooth HID handle for several seconds after Reboot.
       detached ||= rebooted !== undefined && !devices.some(device => device.handle === rebooted.handle)
       if (live && (!rebooted || detached || live.handle !== rebooted.handle)) {

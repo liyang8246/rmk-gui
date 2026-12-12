@@ -28,9 +28,9 @@ const connection: ConnectedDevice = {
   link: new WebHidLink(new EventTarget() as HIDDevice, 'keyboard'),
 }
 
-function row(kind: 'usb' | 'hid', id: string, serialNumber?: string): TransportInfo {
+function row(kind: 'usb' | 'hid', id: string, serialNumber?: string, reconnectKey = id): TransportInfo {
   const handle = kind === 'usb' ? { serialNumber } as USBDevice : {} as HIDDevice
-  return { id, kind, label: 'keyboard', handle, connect: vi.fn().mockResolvedValue(connection) }
+  return { id, kind, label: 'keyboard', handle, reconnectKey: kind === 'hid' || serialNumber ? reconnectKey : undefined, connect: vi.fn().mockResolvedValue(connection) }
 }
 
 async function listed(rows: TransportInfo[]) {
@@ -59,7 +59,7 @@ describe('re-enumerated devices', () => {
     ['hid', undefined],
   ] as const)('opens the refreshed %s handle', async (kind, serialNumber) => {
     const old = row(kind, 'same', serialNumber)
-    const live = row(kind, 'same', serialNumber)
+    const live = row(kind, 'replacement', serialNumber, 'same')
     const store = await listed([old])
     discover.mockResolvedValueOnce([live])
 
@@ -73,7 +73,7 @@ describe('re-enumerated devices', () => {
   it('waits after Reboot for the old HID handle to be replaced', async () => {
     vi.useFakeTimers()
     const old = row('hid', 'same')
-    const live = row('hid', 'same')
+    const live = row('hid', 'replacement', undefined, 'same')
     const store = await listed([old])
     discover.mockResolvedValueOnce([old])
     await store.connect(store.devices[0]!)
@@ -108,6 +108,60 @@ describe('re-enumerated devices', () => {
     expect(initStore).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledWith('Keyboard unavailable', 'Choose the keyboard again once it is connected.')
   })
+})
+
+it('lists identical WebHID keyboards as distinct stable rows and opens the selected handle', async () => {
+  const browser = await vi.importActual<typeof import('../rynk')>('../rynk')
+  const keyboard = () => ({
+    vendorId: 1,
+    productId: 2,
+    productName: 'Same keyboard',
+    collections: [{ usagePage: 0xFF14, usage: 0x61 }],
+    open: vi.fn().mockResolvedValue(undefined),
+  })
+  const first = Object.assign(new EventTarget(), keyboard())
+  const second = Object.assign(new EventTarget(), keyboard())
+  const getDevices = vi.fn().mockResolvedValue([first, second])
+  vi.stubGlobal('navigator', { hid: { getDevices } })
+  const rows = await browser.discover()
+  expect(rows).toHaveLength(2)
+  expect(rows[0]!.id).not.toBe(rows[1]!.id)
+  expect(rows[0]!.reconnectKey).toBe(rows[1]!.reconnectKey)
+
+  getDevices.mockResolvedValue([second, first])
+  const scanned = await browser.discover()
+  expect(scanned.map(row => row.id)).toEqual([rows[1]!.id, rows[0]!.id])
+
+  const store = await listed(rows)
+  discover.mockResolvedValueOnce(scanned)
+  await store.connect(rows[1]!)
+  expect(second.open).toHaveBeenCalledOnce()
+  expect(first.open).not.toHaveBeenCalled()
+})
+
+it('does not reconnect a removed keyboard to its formerly adjacent identical model', async () => {
+  const first = row('hid', 'first', undefined, 'model')
+  const second = row('hid', 'second', undefined, 'model')
+  const store = await listed([first, second])
+  discover.mockResolvedValueOnce([second])
+
+  await store.connect(first)
+
+  expect(second.connect).not.toHaveBeenCalled()
+  expect(notify).toHaveBeenCalledWith('Keyboard unavailable', 'Choose the keyboard again once it is connected.')
+})
+
+it('does not switch to an identical keyboard that remains after a background scan', async () => {
+  const removed = row('hid', 'removed', undefined, 'model')
+  const remaining = row('hid', 'remaining', undefined, 'model')
+  const store = await listed([removed, remaining])
+  discover.mockResolvedValue([remaining])
+  await store.scan()
+
+  await store.connect(removed)
+
+  expect(remaining.connect).not.toHaveBeenCalled()
+  expect(notify).toHaveBeenCalledWith('Keyboard unavailable', 'Choose the keyboard again once it is connected.')
 })
 
 it('treats an empty WebHID picker as cancellation', async () => {

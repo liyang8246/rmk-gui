@@ -13,15 +13,27 @@ export interface ConnectedDevice {
 
 export interface TransportInfo {
   kind: 'usb' | 'ble' | 'tcp' | 'hid'
-  /// Stable across scans (USB device id / BLE id / socket address); identifies
-  /// the live session so a rescan can leave it alone.
+  /// Distinguishes rows and their live sessions.
   id: string
+  /// Web descriptor used to find a replacement handle only when unique.
+  reconnectKey?: string
   label: string
   connect: () => Promise<ConnectedDevice>
   /// Web only: the `USBDevice`/`HIDDevice` this entry stands for. Neither API
   /// gives a device an id, so the object itself is the identity — it lets a
   /// freshly granted handle be matched back to its row in the list.
   handle?: USBDevice | HIDDevice
+}
+
+const browserIds = new WeakMap<USBDevice | HIDDevice, string>()
+let nextBrowserId = 0
+
+function browserId(device: USBDevice | HIDDevice): string {
+  const known = browserIds.get(device)
+  if (known !== undefined) return known
+  const id = `web:${++nextBrowserId}`
+  browserIds.set(device, id)
+  return id
 }
 
 /// Devices reachable without a user gesture. Native builds enumerate the
@@ -32,16 +44,20 @@ export async function discover(): Promise<TransportInfo[]> {
   if (!isTauri()) {
     const [usbs, hids] = await Promise.all([grantedUsbDevices(), grantedHidDevices()])
     return [
-      ...usbs.map((device, i) => ({
+      ...usbs.map(device => ({
         kind: 'usb' as const,
-        id: `usb:${device.vendorId}:${device.productId}:${device.serialNumber ?? i}`,
+        id: browserId(device),
+        reconnectKey: device.serialNumber
+          ? ['usb', device.vendorId, device.productId, device.serialNumber].join(':')
+          : undefined,
         label: usbLabel(device),
         connect: () => openUsb(device),
         handle: device,
       })),
       ...hids.map(device => ({
         kind: 'hid' as const,
-        id: `hid:${device.vendorId}:${device.productId}:${device.productName}`,
+        id: browserId(device),
+        reconnectKey: ['hid', device.vendorId, device.productId, device.productName].join(':'),
         label: hidLabel(device),
         connect: () => openHid(device),
         handle: device,
