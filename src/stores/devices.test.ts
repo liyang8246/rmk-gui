@@ -3,8 +3,9 @@ import { okAsync } from 'neverthrow'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestHidDevice, WebHidLink } from '../rynk/web'
 
-const { discover, resetStore, initStore, reboot, notify } = vi.hoisted(() => ({
+const { discover, requestHid, resetStore, initStore, reboot, notify } = vi.hoisted(() => ({
   discover: vi.fn<() => Promise<TransportInfo[]>>(),
+  requestHid: vi.fn<() => Promise<HIDDevice>>(),
   resetStore: vi.fn(),
   initStore: vi.fn(),
   reboot: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false }))
 vi.mock('../lib/toast.svelte', () => ({ toast: { error: notify } }))
 vi.mock('../rynk', () => ({
   discover,
+  requestHidDevice: requestHid,
   async withDeadline<T>(promise: Promise<T>) { return promise },
 }))
 vi.mock('./keyboard', () => ({
@@ -112,4 +114,26 @@ it('treats an empty WebHID picker as cancellation', async () => {
   vi.stubGlobal('navigator', { hid: { requestDevice: async () => [] } })
 
   await expect(requestHidDevice()).rejects.toMatchObject({ name: 'NotFoundError' })
+})
+
+it('keeps the startup disconnect preference when the browser picker is canceled', async () => {
+  requestHid.mockRejectedValueOnce(new DOMException('No keyboard chosen', 'NotFoundError'))
+  const store = await listed([])
+
+  await store.pick('hid')
+
+  expect(localStorage.removeItem).not.toHaveBeenCalled()
+  expect(notify).not.toHaveBeenCalled()
+})
+
+it('clears the startup disconnect preference after a keyboard is chosen', async () => {
+  const chosen = row('hid', 'chosen')
+  const store = await listed([])
+  requestHid.mockResolvedValueOnce(chosen.handle as HIDDevice)
+  discover.mockResolvedValueOnce([chosen])
+
+  await store.pick('hid')
+
+  expect(localStorage.removeItem).toHaveBeenCalledWith('rmk-stay-disconnected')
+  expect(chosen.connect).toHaveBeenCalledOnce()
 })

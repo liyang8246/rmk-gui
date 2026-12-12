@@ -191,12 +191,12 @@ class DeviceStoreClass {
   /// would demand a second pairing and cannot see an established one.
   async pick(kind: 'usb' | 'hid'): Promise<void> {
     if (this.#connecting) return
-    localStorage.removeItem(STAY_DISCONNECTED_KEY)
     this.#connecting = `web-${kind}`
     try {
       // The picker only grants access; the grant then joins the same list every
       // other device comes from, so one device never has two identities.
       const handle = kind === 'hid' ? await requestHidDevice() : await requestUsbDevice()
+      localStorage.removeItem(STAY_DISCONNECTED_KEY)
       if (keyboardStore.connection) await keyboardStore.resetStore()
       await this.scan()
       const listed = this.#devices.find(d => d.handle === handle)
