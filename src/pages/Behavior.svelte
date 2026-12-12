@@ -5,7 +5,6 @@
   import MorseProfileFields from '../components/MorseProfileFields.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
-  import { referencedProfileIds } from '../lib/morse-profiles'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
@@ -20,7 +19,7 @@
 
   const behavior = $derived(keyboardStore.config?.behavior)
   const morses = $derived(keyboardStore.config?.morses ?? [])
-  const profileIds = $derived(referencedProfileIds(keyboardStore.config))
+  const profileIds = $derived(keyboardStore.tapHoldProfileIds)
   const slot = $derived(screens.profileView.startsWith('morse:') ? Number(screens.profileView.slice(6)) : null)
   const id = $derived(screens.profileView.startsWith('profile:') ? Number(screens.profileView.slice(8)) : null)
   const compiled = $derived(id !== null && profileIds.includes(id))

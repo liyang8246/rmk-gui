@@ -1,7 +1,46 @@
 import type { KeyAction } from '../rynk'
-import type { KeyboardConfig } from '../stores'
+import type { KeyboardConfig, KeyboardDevice } from '../stores'
 
 export const DEFAULT_PROFILE = 0xFF
+
+function profileStorageKey(device: KeyboardDevice): string | undefined {
+  const { vendor_id, product_id, serial_number, rmk_version } = device.info
+  if (!serial_number.trim()) return
+  return `rmk-tap-hold-profiles:${JSON.stringify([
+    vendor_id,
+    product_id,
+    serial_number,
+    rmk_version.major,
+    rmk_version.minor,
+    rmk_version.patch,
+    device.version.major,
+    device.version.minor,
+  ])}`
+}
+
+export function loadTapHoldProfileIds(device: KeyboardDevice): number[] {
+  const key = profileStorageKey(device)
+  if (!key || typeof window === 'undefined') return []
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    if (!Array.isArray(stored)) return []
+    return stored.filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < DEFAULT_PROFILE)
+  }
+  catch {
+    return []
+  }
+}
+
+export function saveTapHoldProfileIds(device: KeyboardDevice, ids: number[]): void {
+  const key = profileStorageKey(device)
+  if (!key || typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, JSON.stringify(ids))
+  }
+  catch {
+    // The connected keyboard can still use the in-memory list.
+  }
+}
 
 export function tapHoldProfileId(action: KeyAction | undefined): number | undefined {
   if (action && typeof action === 'object' && 'TapHold' in action) {

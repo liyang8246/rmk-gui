@@ -9,16 +9,18 @@
     /// Compact dialog for confirmations; the default fits the keycode picker.
     slim?: boolean
     onclose: () => void
-    children: Snippet
+    children: Snippet<[close: () => void]>
   }
 
   const { title, subtitle, slim = false, onclose, children }: Props = $props()
+  let open = $state(true)
+
+  function close() {
+    open = false
+  }
 </script>
 
-<!-- The parent mounts this only while open, so the dialog is always open and
-     every way out — Escape, the backdrop, the close button — funnels through
-     `onclose`. Focus trapping and scroll lock come with Dialog. -->
-<Dialog.Root open onOpenChange={(open) => { if (!open) onclose() }}>
+<Dialog.Root bind:open onOpenChangeComplete={(value) => { if (!value) onclose() }}>
   <Dialog.Portal>
     <Dialog.Overlay
       class={`
@@ -55,11 +57,11 @@
           icon='lucide:x'
           title='Close'
           size={34}
-          onclick={onclose}
+          onclick={close}
         />
       </div>
       <div class='flex min-h-0 flex-1 px-3 pb-3'>
-        {@render children()}
+        {@render children(close)}
       </div>
     </Dialog.Content>
   </Dialog.Portal>

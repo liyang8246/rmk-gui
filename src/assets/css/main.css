@@ -547,10 +547,15 @@
 @utility picker-header {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 4px 12px;
   padding: 5px 8px;
   min-height: 40px;
+
+  & > [role='radiogroup'] {
+    min-inline-size: min(100%, 160px);
+  }
 }
 
 @utility picker-search {

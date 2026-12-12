@@ -54,7 +54,7 @@
     usb: 'Plug the keyboard in over USB.',
     ble: native
       ? 'Turn the keyboard on and bring it in range.'
-      : 'Pair it with this computer first — the browser only reaches bonded keyboards.',
+      : 'Pair the keyboard in your system’s Bluetooth settings, then select it here.',
   }
   const available = $derived(deviceStore.browserTransports)
   const canPick = $derived(!native && available.includes(PICKS[method]))

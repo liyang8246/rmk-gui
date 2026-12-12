@@ -3,7 +3,7 @@
   import type { Action, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
   import { asAction } from '../lib/keycatalog'
   import { actionLabel, MOD_FLAGS, NO_MODIFIERS } from '../lib/keycode'
-  import { DEFAULT_PROFILE, referencedProfileIds } from '../lib/morse-profiles'
+  import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { basicExtras, slotKeys } from '../lib/picker-groups'
   import { screens } from '../lib/screens.svelte'
   import { keyboardStore } from '../stores'
@@ -41,7 +41,7 @@
   const hold = $derived(draft && draft.binding === binding ? draft.hold : tapHold?.[1])
   const profile = $derived(draftProfile && draftProfile.binding === binding ? draftProfile.id : tapHold?.[2] ?? DEFAULT_PROFILE)
   const profiles = $derived.by(() => {
-    const ids = referencedProfileIds(keyboardStore.config)
+    const ids = [...keyboardStore.tapHoldProfileIds]
     if (profile !== DEFAULT_PROFILE && !ids.includes(profile)) ids.push(profile)
     return ids.map(id => ({ value: String(id), label: `Profile ${id}` }))
   })

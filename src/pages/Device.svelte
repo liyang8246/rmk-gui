@@ -11,7 +11,7 @@
   import { activeOutput, batteryCells, firmwareVersion, formFactor, outputLabel } from '../lib/device'
   import { renderVariants } from '../lib/layout'
   import { toast } from '../lib/toast.svelte'
-  import { describeKeyboardError, keyboardStore } from '../stores'
+  import { describeKeyboardError, deviceStore, keyboardStore } from '../stores'
 
   const device = $derived(keyboardStore.device)
   const status = $derived(keyboardStore.status)
@@ -25,10 +25,13 @@
   const profiles = $derived(caps?.ble_enabled ? status?.connectionStatus.ble ?? [] : [])
   const locked = $derived(status?.lockStatus.locked ?? true)
 
-  let confirming = $state<'reset' | null>(null)
+  const bluetoothSession = $derived(deviceStore.connectedKind === 'hid' || deviceStore.connectedKind === 'ble')
+
+  type Confirmation = { kind: 'reset' } | { kind: 'pairing' | 'switch', slot: number }
+  let confirming = $state<Confirmation | null>(null)
 
   function reboot() {
-    void keyboardStore.reboot().match(
+    void deviceStore.reboot().match(
       () => toast.info('Rebooting…'),
       e => toast.error(describeKeyboardError(e)),
     )
@@ -36,8 +39,13 @@
 
   function resetStorage() {
     void keyboardStore.storageReset('Full').match(
-      () => toast.success('Storage reset to the firmware defaults'),
-      e => toast.error(describeKeyboardError(e)),
+      () => toast.info('Reset requested', 'Reconnect to check the default settings.'),
+      (error) => {
+        if (error.type === 'transport')
+          toast.info('Connection ended during reset', 'Reconnect to check the stored settings.')
+        else
+          toast.error(describeKeyboardError(error))
+      },
     )
   }
 
@@ -105,7 +113,7 @@
     <FieldRow label='Restart keyboard'><Button onclick={reboot}>Restart</Button></FieldRow>
     {#if caps?.storage_enabled}
       <FieldRow label='Reset stored settings'>
-        <Button onclick={() => (confirming = 'reset')}>
+        <Button onclick={() => (confirming = { kind: 'reset' })}>
           <Icon icon='lucide:trash-2' width={14} height={14} />
           Reset
         </Button>
@@ -153,17 +161,27 @@
           {profile.state === 'Inactive' ? (profile.bonded ? 'Paired' : 'Unpaired') : profile.state}
         </Pill>
         <div class='ml-auto flex gap-2'>
-          <Button size='sm' disabled={selected} onclick={() => switchProfile(slot)}>
+          <Button
+            size='sm'
+            disabled={selected}
+            onclick={() => {
+              if (bluetoothSession && caps?.max_connections === 1 && !profile.bonded) confirming = { kind: 'switch', slot }
+              else switchProfile(slot)
+            }}
+          >
             {selected ? 'Selected' : 'Switch'}
           </Button>
           {#if profile.state === 'Connected'}
             <Button
               size='sm'
               disabled={locked}
-              title={locked ? 'Unlock the keyboard to disconnect a profile' : 'Disconnect and keep the bond'}
-              onclick={() => disconnectProfile(slot)}
+              title={locked ? 'Unlock the keyboard to disconnect a profile' : undefined}
+              onclick={() => {
+                if (selected) confirming = { kind: 'pairing', slot }
+                else disconnectProfile(slot)
+              }}
             >
-              Disconnect
+              {selected ? 'Re-pair…' : 'Disconnect'}
             </Button>
           {/if}
           <Button
@@ -181,7 +199,7 @@
   </Card>
 </ScreenScroll>
 
-{#if confirming === 'reset'}
+{#if confirming?.kind === 'reset'}
   <ConfirmOverlay
     title='Reset stored settings?'
     confirmLabel='Reset everything'
@@ -189,6 +207,28 @@
     onclose={() => (confirming = null)}
   >
     Wipes the keymap, combos, macros, morse keys, and Bluetooth bonds, and
-    restores the firmware defaults. This cannot be undone.
+    restores the firmware defaults before restarting the keyboard. This cannot be undone.
+  </ConfirmOverlay>
+{:else if confirming?.kind === 'pairing'}
+  {@const { slot } = confirming}
+  <ConfirmOverlay
+    title='Start pairing again?'
+    confirmLabel='Disconnect and pair'
+    onconfirm={() => disconnectProfile(slot)}
+    onclose={() => (confirming = null)}
+  >
+    This disconnects the host and waits for a pairing request. To use the saved
+    pairing again, select this profile on the keyboard.
+  </ConfirmOverlay>
+{:else if confirming?.kind === 'switch'}
+  {@const { slot } = confirming}
+  <ConfirmOverlay
+    title='Switch to an unpaired profile?'
+    confirmLabel='Switch profile'
+    onconfirm={() => switchProfile(slot)}
+    onclose={() => (confirming = null)}
+  >
+    This closes the current Bluetooth connection. To continue, pair the new
+    profile in your system settings or connect the keyboard over USB.
   </ConfirmOverlay>
 {/if}
