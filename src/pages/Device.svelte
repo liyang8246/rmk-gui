@@ -56,9 +56,9 @@
     )
   }
 
-  function disconnectProfile(slot: number) {
+  function rePairProfile(slot: number) {
     void keyboardStore.disconnectBleProfile(slot).match(
-      () => toast.info('Disconnect requested'),
+      () => toast.info('Pairing requested'),
       e => toast.error(describeKeyboardError(e)),
     )
   }
@@ -171,17 +171,14 @@
           >
             {selected ? 'Selected' : 'Switch'}
           </Button>
-          {#if profile.state === 'Connected'}
+          {#if selected && profile.state === 'Connected'}
             <Button
               size='sm'
               disabled={locked}
-              title={locked ? 'Unlock the keyboard to disconnect a profile' : undefined}
-              onclick={() => {
-                if (selected) confirming = { kind: 'pairing', slot }
-                else disconnectProfile(slot)
-              }}
+              title={locked ? 'Unlock the keyboard to re-pair this profile' : undefined}
+              onclick={() => (confirming = { kind: 'pairing', slot })}
             >
-              {selected ? 'Re-pair…' : 'Disconnect'}
+              Re-pair…
             </Button>
           {/if}
           <Button
@@ -212,13 +209,13 @@
 {:else if confirming?.kind === 'pairing'}
   {@const { slot } = confirming}
   <ConfirmOverlay
-    title='Start pairing again?'
-    confirmLabel='Disconnect and pair'
-    onconfirm={() => disconnectProfile(slot)}
+    title='Re-pair this profile?'
+    confirmLabel='Start pairing'
+    onconfirm={() => rePairProfile(slot)}
     onclose={() => (confirming = null)}
   >
-    This disconnects the host and waits for a pairing request. To use the saved
-    pairing again, select this profile on the keyboard.
+    The current host will disconnect. Pair from the new host's Bluetooth settings,
+    or select this profile on the keyboard to return to the saved pairing before pairing again.
   </ConfirmOverlay>
 {:else if confirming?.kind === 'switch'}
   {@const { slot } = confirming}
