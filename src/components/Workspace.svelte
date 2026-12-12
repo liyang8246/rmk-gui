@@ -1,4 +1,5 @@
 <script lang='ts'>
+  import { MediaQuery } from 'svelte/reactivity'
   import { renderVariants } from '../lib/layout'
   import { screens } from '../lib/screens.svelte'
   import Behavior from '../pages/Behavior.svelte'
@@ -15,7 +16,10 @@
   import Sidebar from './Sidebar.svelte'
 
   let layer = $state(0)
-  let collapsed = $state(localStorage.getItem('rmk-sidebar-collapsed') === 'true')
+  const narrowScreen = new MediaQuery('(max-width: 639px)')
+  let desktopCollapsed = $state(localStorage.getItem('rmk-sidebar-collapsed') === 'true')
+  let narrowCollapsed = $state(true)
+  const collapsed = $derived(narrowScreen.current ? narrowCollapsed : desktopCollapsed)
   let showingDevices = $state(false)
   let pickedVariant = $state<number | null>(null)
 
@@ -25,8 +29,12 @@
   const variant = $derived(variants[variantIndex] ?? variants[0])
 
   function toggleSidebar() {
-    collapsed = !collapsed
-    localStorage.setItem('rmk-sidebar-collapsed', String(collapsed))
+    if (narrowScreen.current) {
+      narrowCollapsed = !narrowCollapsed
+      return
+    }
+    desktopCollapsed = !desktopCollapsed
+    localStorage.setItem('rmk-sidebar-collapsed', String(desktopCollapsed))
   }
 
   function switchKeyboard() {

@@ -72,7 +72,10 @@
 </script>
 
 <ScreenScroll title='Device'>
-  <div class='mb-6 grid grid-cols-2 gap-5'>
+  <div class='
+    mb-6 grid gap-5
+    sm:grid-cols-2
+  '>
     <section>
       <div class='mb-4 flex items-center gap-3'>
         {#if variant}
@@ -136,7 +139,7 @@
     {#each profiles.entries() as [slot, profile] (slot)}
       {@const selected = slot === status?.connectionStatus.selected}
       {@const dongle = slot === caps?.dongle_profile}
-      <Row class='border-t border-border'>
+      <Row class='flex-wrap gap-y-2 border-t border-border'>
         <span
           class={[
             `
@@ -160,7 +163,7 @@
         <Pill tone={profile.state === 'Connected' ? 'ok' : 'muted'}>
           {profile.state === 'Inactive' ? (profile.bonded ? 'Paired' : 'Unpaired') : profile.state}
         </Pill>
-        <div class='ml-auto flex gap-2'>
+        <div class='ml-auto flex max-w-full flex-wrap justify-end gap-2'>
           <Button
             size='sm'
             disabled={selected}
