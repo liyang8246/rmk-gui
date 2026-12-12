@@ -164,15 +164,37 @@
       {#each visible as { fork, slot } (slot)}
         <div class='fork-rule-row rule-row'>
           <span class='text-xs text-muted-foreground'>#{slot}</span>
-          <div>{@render keyChip(slot, 'trigger', fork.trigger, false)}</div>
           <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>Trigger</span>
+            {@render keyChip(slot, 'trigger', fork.trigger, false)}
+          </div>
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>When</span>
             <Button size='sm' onclick={() => (conditions = slot)}>
               {MODS.filter(([flag]) => fork.match_any.modifiers[flag]).map(([, label]) => label).join(' + ') || 'Any state'}{fork.match_any.leds.caps_lock ? ' · Caps' : ''}
               <Icon icon='lucide:chevron-down' width={12} height={12} />
             </Button>
           </div>
-          <div>{@render keyChip(slot, 'positive_output', fork.positive_output, true)}</div>
-          <div>{@render keyChip(slot, 'negative_output', fork.negative_output, false)}</div>
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>If matched</span>
+            {@render keyChip(slot, 'positive_output', fork.positive_output, true)}
+          </div>
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>Otherwise</span>
+            {@render keyChip(slot, 'negative_output', fork.negative_output, false)}
+          </div>
           <IconBtn icon='lucide:trash-2' title='Delete fork {slot}' onclick={() => remove(slot)} />
         </div>
       {/each}

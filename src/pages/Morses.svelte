@@ -179,11 +179,15 @@
             <div class='flex flex-col'>
               {#each morse.actions as [pattern, action] (pattern)}
                 <div class='morse-rule-row rule-row'>
-                  <span class='flex items-center gap-2 text-xs'>
+                  <span class='flex flex-wrap items-center gap-2 text-xs'>
                     {@render patternChips(pattern)}{patternName(pattern)}
                   </span>
                   <Icon icon='lucide:arrow-right' class='text-muted-foreground' width={15} height={15} />
                   <div>
+                    <span class='
+                      mb-1 block text-xs text-muted-foreground
+                      sm:hidden
+                    '>Output</span>
                     <KeyChip
                       emphasis
                       label={actionLabel(action)}

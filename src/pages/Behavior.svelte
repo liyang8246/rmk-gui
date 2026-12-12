@@ -75,7 +75,10 @@
             </RadioGroup.Item>
           {/each}
         </RadioGroup.Root>
-        <div class='min-w-0 border-l border-border pl-4'>
+        <div class='
+          min-w-0 border-border
+          sm:border-l sm:pl-4
+        '>
           {#if compiled}
             <h3 class='mb-2 text-[13px] font-medium'>Profile {id}</h3>
             <p class='text-xs text-muted-foreground'>Parameters are configured in firmware.</p>

@@ -73,7 +73,7 @@
 
 <ScreenScroll title='Device'>
   <div class='
-    mb-6 grid gap-5
+    mb-6 grid grid-cols-1 gap-5
     sm:grid-cols-2
   '>
     <section>
@@ -82,7 +82,7 @@
           <LayoutProjection {variant} class='h-10 w-22 flex-none text-brand' />
         {/if}
         <div class='min-w-0'>
-          <h2 class='truncate text-sm font-medium'>{keyboardStore.connection?.label}</h2>
+          <h2 class='text-sm font-medium wrap-anywhere'>{keyboardStore.connection?.label}</h2>
           <p class='text-xs text-muted-foreground'>{formFactor(device)}</p>
         </div>
       </div>

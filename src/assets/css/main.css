@@ -703,6 +703,29 @@
   gap: 8px;
 }
 
+@media (max-width: 639px) {
+  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row, .macro-step-head).rule-head {
+    display: none;
+  }
+
+  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row).rule-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+
+  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row).rule-row > :last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row).rule-row > :not(:first-child, :last-child) {
+    grid-column: 1 / -1;
+  }
+
+  :is(.combo-rule-row, .morse-rule-row).rule-row > svg { display: none; }
+  .macro-step-kind { flex: 1 1 70px; }
+}
+
 @utility settings-row {
   display: flex;
   justify-content: space-between;
@@ -744,8 +767,12 @@
 
 @utility profile-layout {
   display: grid;
-  grid-template-columns: minmax(94px,154px) minmax(0,1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+
+  @media (min-width: 640px) {
+    grid-template-columns: minmax(94px, 154px) minmax(0, 1fr);
+  }
 }
 
 @utility desktop-docked-picker {
@@ -764,6 +791,17 @@
 }
 
 .picker-quick-columns > div { display: grid; align-content: start; gap: 8px; }
+
+@media (max-width: 639px) {
+  .picker-group,
+  .picker-quick-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .picker-group { gap: 4px; }
+  .picker-builder-toolbar { flex-wrap: wrap; gap: 8px; }
+  .tap-hold-slots { width: 100%; }
+}
 
 @property --key-glint {
   syntax: '<number>';

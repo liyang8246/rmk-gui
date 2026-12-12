@@ -20,7 +20,7 @@
   <Card class={fresh
     ? 'flex flex-col gap-1.5 rounded-md ring-1 ring-brand/30'
     : 'flex flex-col gap-1.5'}>
-    <div class='flex items-center gap-2.5'>
+    <div class='flex flex-wrap items-center gap-2.5'>
       <span class='text-sm font-medium text-foreground'>{label}</span>
       <div class='ml-auto flex items-center gap-1'>
         {#if actions}{@render actions()}{/if}

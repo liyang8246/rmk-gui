@@ -89,8 +89,8 @@
        board's — which would wrap it a row early. -->
   <div class='flex justify-center'>
     <div
-      style:transform='scale({scale})'
-      style:transform-origin='top center'
+      class='flex-none'
+      style:zoom={scale}
       style:width='{totalWidth}px'
     >
       <div class='flex items-start' style:gap='{GAP}px'>

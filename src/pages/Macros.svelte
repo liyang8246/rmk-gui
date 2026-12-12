@@ -206,7 +206,10 @@
               {#each steps as step, i (keys[i])}
                 <div
                   class={[
-                    `relative flex rule-row items-center gap-2.5 pr-1`,
+                    `
+                      relative flex rule-row flex-wrap items-center gap-2.5 pr-1
+                      sm:flex-nowrap
+                    `,
                     dragging?.slot === entry.slot && dragging.from === i && `
                       opacity-45
                     `,
@@ -254,8 +257,10 @@
                   {#if step.kind === 'text'}
                     <input
                       class={`
-                        h-8 flex-1 rounded-md border border-input bg-background
-                        px-2.5 text-[12.5px] text-foreground outline-none
+                        h-8 min-w-0 flex-1 basis-full rounded-md border
+                        border-input bg-background px-2.5 text-[12.5px]
+                        text-foreground outline-none
+                        sm:basis-0
                       `}
                       aria-label='Text for step {i + 1}'
                       disabled={locked}

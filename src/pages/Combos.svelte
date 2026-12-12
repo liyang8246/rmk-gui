@@ -125,25 +125,35 @@
     {#each visible as { combo, slot } (slot)}
       <div class='combo-rule-row rule-row'>
         <span class='text-xs text-muted-foreground'>#{slot}</span>
-        <div class='flex flex-wrap items-center gap-1.5'>
-          {#each combo.actions as action, at (at)}
-            {#if at}<span class='text-xs text-muted-foreground' aria-hidden='true'>+</span>{/if}
-            <KeyChip
-              label={capLegend(action, caps).main}
-              title='Change trigger key {at + 1}'
-              onclick={() => (picking = { slot, kind: 'trigger', at })}
-              onremove={() => dropKey(slot, at)}
-              removeTitle='Remove trigger key {at + 1}'
+        <div>
+          <span class='
+            mb-1 block text-xs text-muted-foreground
+            sm:hidden
+          '>Trigger</span>
+          <div class='flex flex-wrap items-center gap-1.5'>
+            {#each combo.actions as action, at (at)}
+              {#if at}<span class='text-xs text-muted-foreground' aria-hidden='true'>+</span>{/if}
+              <KeyChip
+                label={capLegend(action, caps).main}
+                title='Change trigger key {at + 1}'
+                onclick={() => (picking = { slot, kind: 'trigger', at })}
+                onremove={() => dropKey(slot, at)}
+                removeTitle='Remove trigger key {at + 1}'
+              />
+            {/each}
+            <AddChip
+              title='Add a trigger key'
+              disabled={combo.actions.length >= maxKeys}
+              onclick={() => (picking = { slot, kind: 'add' })}
             />
-          {/each}
-          <AddChip
-            title='Add a trigger key'
-            disabled={combo.actions.length >= maxKeys}
-            onclick={() => (picking = { slot, kind: 'add' })}
-          />
+          </div>
         </div>
         <Icon icon='lucide:arrow-right' class='text-muted-foreground' width={15} height={15} />
         <div>
+          <span class='
+            mb-1 block text-xs text-muted-foreground
+            sm:hidden
+          '>Output</span>
           <KeyChip
             emphasis
             label={combo.output === 'No' ? '—' : capLegend(combo.output, caps).main}
@@ -151,15 +161,21 @@
             onclick={() => (picking = { slot, kind: 'output' })}
           />
         </div>
-        <Select
-          items={[
-            { value: 'any', label: 'All layers' },
-            ...Array.from({ length: caps?.num_layers ?? 0 }, (_, l) => ({ value: String(l), label: `Layer ${l}` })),
-          ]}
-          value={combo.layer === undefined ? 'any' : String(combo.layer)}
-          label='Combo layer'
-          onchange={v => setLayer(slot, v)}
-        />
+        <div>
+          <span class='
+            mb-1 block text-xs text-muted-foreground
+            sm:hidden
+          '>Layer</span>
+          <Select
+            items={[
+              { value: 'any', label: 'All layers' },
+              ...Array.from({ length: caps?.num_layers ?? 0 }, (_, l) => ({ value: String(l), label: `Layer ${l}` })),
+            ]}
+            value={combo.layer === undefined ? 'any' : String(combo.layer)}
+            label='Combo layer'
+            onchange={v => setLayer(slot, v)}
+          />
+        </div>
         <IconBtn icon='lucide:trash-2' title='Delete combo {slot}' onclick={() => remove(slot)} />
       </div>
     {/each}

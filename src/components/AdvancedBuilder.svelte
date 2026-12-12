@@ -161,7 +161,7 @@
     <div class='picker-builder-toolbar flex-wrap'>
       <span class='text-xs text-muted-foreground'>With modifiers</span>
       {#each ['left', 'right'] as side (side)}
-        <div class='flex gap-1' role='group' aria-label={`${side} modifiers`}>
+        <div class='flex flex-wrap gap-1' role='group' aria-label={`${side} modifiers`}>
           {#each MOD_FLAGS.filter(([flag]) => flag.startsWith(side)) as [flag] (flag)}
             <ToggleChip pressed={mods[flag]} onclick={() => (editedMods = { ...mods, [flag]: !mods[flag] })}>
               {flag.replace('_ctrl', ' Ctrl').replace('_shift', ' Shift').replace('_alt', ' Alt').replace('_gui', ' GUI').replace(/^./, letter => letter.toUpperCase())}
