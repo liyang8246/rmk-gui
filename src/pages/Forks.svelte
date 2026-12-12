@@ -5,10 +5,10 @@
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
+  import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import Overlay from '../components/ui/Overlay.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
-  import SlotCard from '../components/ui/SlotCard.svelte'
   import ToggleChip from '../components/ui/ToggleChip.svelte'
   import { capLegend } from '../lib/legend'
   import { toast } from '../lib/toast.svelte'
@@ -29,10 +29,12 @@
   type Field = 'trigger' | 'positive_output' | 'negative_output'
 
   let picking = $state<{ slot: number, field: Field } | null>(null)
-  /// Slot drafted by "New override": shown as a card so the override is built
+  /// Slot drafted by "New fork": shown as a card so the override is built
   /// in place. Nothing is written until the first edit; deleting a still-blank
   /// draft touches no storage.
   let draft = $state<number | null>(null)
+
+  let conditions = $state<number | null>(null)
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const forks = $derived(keyboardStore.config?.forks ?? [])
@@ -132,14 +134,11 @@
   </span>
 {/snippet}
 
-<ScreenScroll
-  title='Key overrides'
-  desc='Send one of two actions, decided by which modifiers are held.'
->
+<ScreenScroll title='Fork'>
   {#snippet actions()}
     {#if forks.length > 0}
       <span class='self-center text-xs text-muted-foreground'>
-        {usedCount} / {forks.length} used
+        {usedCount} / {forks.length}
       </span>
       <Button
         variant='brand'
@@ -148,92 +147,106 @@
         onclick={add}
       >
         <Icon icon='lucide:plus' width={15} height={15} />
-        New override
+        New fork
       </Button>
     {/if}
   {/snippet}
 
   {#if forks.length === 0}
-    <EmptyCard>This firmware was built without key overrides.</EmptyCard>
+    <EmptyCard>This firmware was built without forks.</EmptyCard>
   {:else}
-    <div class='flex flex-col gap-3'>
-      {#each visible as entry (entry.slot)}
-        {@const fork = entry.fork}
-        <SlotCard
-          label='Override {entry.slot}'
-          fresh={entry.slot === draft && fork.trigger === 'No'}
-          deleteTitle='Delete override'
-          advancedTitle='Advanced conditions'
-          ondelete={() => remove(entry.slot)}
-        >
-          <div class='flex flex-wrap items-center gap-2.5'>
-            <span class='text-xs text-muted-foreground'>When</span>
-            {@render keyChip(entry.slot, 'trigger', fork.trigger, false)}
-            <span class='text-xs text-muted-foreground'>is pressed with</span>
-            {@render modChips(entry.slot, 'match_any', fork.match_any.modifiers)}
-            <ToggleChip
-              pressed={fork.match_any.leds.caps_lock}
-              title='Also match while Caps Lock is on'
-              onclick={() => toggleCaps(entry.slot, 'match_any')}
-            >
-              <Icon icon='lucide:lightbulb' width={11} height={11} />
-              Caps
-            </ToggleChip>
+    {#if visible.length === 0}
+      <EmptyCard>No forks yet.</EmptyCard>
+    {:else}
+      <div class='fork-rule-row rule-head'>
+        <span></span><span>Trigger</span><span>When</span><span>If matched</span><span>Otherwise</span><span></span>
+      </div>
+      {#each visible as { fork, slot } (slot)}
+        <div class='fork-rule-row rule-row'>
+          <span class='text-xs text-muted-foreground'>#{slot}</span>
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>Trigger</span>
+            {@render keyChip(slot, 'trigger', fork.trigger, false)}
           </div>
-
-          <div class='flex flex-wrap items-center gap-2.5'>
-            <span class='text-xs text-muted-foreground'>matched</span>
-            <Icon class='text-brand' icon='lucide:chevron-right' width={16} height={16} />
-            {@render keyChip(entry.slot, 'positive_output', fork.positive_output, true)}
-            <span class='ml-3 text-xs text-muted-foreground'>otherwise</span>
-            <Icon class='text-muted-foreground' icon='lucide:chevron-right' width={16} height={16} />
-            {@render keyChip(entry.slot, 'negative_output', fork.negative_output, false)}
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>When</span>
+            <Button size='sm' onclick={() => (conditions = slot)}>
+              {MODS.filter(([flag]) => fork.match_any.modifiers[flag]).map(([, label]) => label).join(' + ') || 'Any state'}{fork.match_any.leds.caps_lock ? ' · Caps' : ''}
+              <Icon icon='lucide:chevron-down' width={12} height={12} />
+            </Button>
           </div>
-
-          {#snippet advanced()}
-            <FieldRow label='Trigger layers'>
-              <span class='inline-flex flex-wrap gap-1'>
-                <ToggleChip pressed={fork.layers === ALL_LAYERS} onclick={() => save(entry.slot, { ...fork, layers: ALL_LAYERS })}>
-                  All
-                </ToggleChip>
-                {#each layers as layer (layer)}
-                  <ToggleChip
-                    mono
-                    pressed={fork.layers !== ALL_LAYERS && (fork.layers & (1 << layer)) !== 0}
-                    onclick={() => toggleLayer(entry.slot, fork, layer)}
-                  >
-                    {layer}
-                  </ToggleChip>
-                {/each}
-              </span>
-            </FieldRow>
-            <FieldRow label='Suppress when' hint='Any of these held keeps the override off.'>
-              {@render modChips(entry.slot, 'match_none', fork.match_none.modifiers)}
-            </FieldRow>
-            <FieldRow label='Keep modifiers' hint='Matched modifiers are swallowed unless kept here.'>
-              {@render modChips(entry.slot, 'kept', fork.kept_modifiers)}
-            </FieldRow>
-            <FieldRow label='Chainable' hint="Lets this override's output trigger other overrides.">
-              <ToggleChip
-                pressed={fork.bindable}
-                onclick={() => save(entry.slot, { ...fork, bindable: !fork.bindable })}
-              >
-                {fork.bindable ? 'on' : 'off'}
-              </ToggleChip>
-            </FieldRow>
-          {/snippet}
-        </SlotCard>
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>If matched</span>
+            {@render keyChip(slot, 'positive_output', fork.positive_output, true)}
+          </div>
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>Otherwise</span>
+            {@render keyChip(slot, 'negative_output', fork.negative_output, false)}
+          </div>
+          <IconBtn icon='lucide:trash-2' title='Delete fork {slot}' onclick={() => remove(slot)} />
+        </div>
       {/each}
-
-      {#if visible.length === 0}
-        <EmptyCard>
-          No overrides yet — Shift+Backspace → Delete is the classic one.
-        </EmptyCard>
-      {/if}
-    </div>
-
+    {/if}
   {/if}
+
 </ScreenScroll>
+
+{#if conditions !== null}
+  {@const slot = conditions}
+  {@const fork = forks[slot]}
+  {#if fork}
+    <Overlay title='Fork {slot} conditions' slim onclose={() => (conditions = null)}>
+      <div class='flex min-h-0 flex-col gap-3 overflow-y-auto'>
+        <FieldRow label='Match any'>
+          {@render modChips(slot, 'match_any', fork.match_any.modifiers)}
+          <ToggleChip pressed={fork.match_any.leds.caps_lock} onclick={() => toggleCaps(slot, 'match_any')}>Caps Lock</ToggleChip>
+        </FieldRow>
+        <FieldRow label='Trigger layers'>
+          <span class='inline-flex flex-wrap gap-1'>
+            <ToggleChip pressed={fork.layers === ALL_LAYERS} onclick={() => save(slot, { ...fork, layers: ALL_LAYERS })}>
+              All
+            </ToggleChip>
+            {#each layers as layer (layer)}
+              <ToggleChip
+                mono
+                pressed={fork.layers !== ALL_LAYERS && (fork.layers & (1 << layer)) !== 0}
+                onclick={() => toggleLayer(slot, fork, layer)}
+              >
+                {layer}
+              </ToggleChip>
+            {/each}
+          </span>
+        </FieldRow>
+        <FieldRow label='Suppress when'>
+          {@render modChips(slot, 'match_none', fork.match_none.modifiers)}
+        </FieldRow>
+        <FieldRow label='Keep modifiers'>
+          {@render modChips(slot, 'kept', fork.kept_modifiers)}
+        </FieldRow>
+        <FieldRow label='Chainable'>
+          <ToggleChip
+            pressed={fork.bindable}
+            onclick={() => save(slot, { ...fork, bindable: !fork.bindable })}
+          >
+            {fork.bindable ? 'on' : 'off'}
+          </ToggleChip>
+        </FieldRow>
+      </div>
+    </Overlay>
+  {/if}
+{/if}
 
 {#if picking}
   <Overlay
@@ -241,6 +254,6 @@
     subtitle={pickSubtitle}
     onclose={() => (picking = null)}
   >
-    <KeycodeSelect {caps} onpick={apply} />
+    <KeycodeSelect {caps} binding={forks[picking.slot]?.[picking.field]} onpick={apply} />
   </Overlay>
 {/if}

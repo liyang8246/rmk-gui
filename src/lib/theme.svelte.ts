@@ -1,24 +1,46 @@
 export type Theme = 'light' | 'dark'
 
-const STORAGE_KEY = 'rmk-theme'
+export const ACCENTS = [
+  { label: 'Mist blue', value: '#406f9b' },
+  { label: 'Pearl orange', value: '#bb6f48' },
+] as const
 
-function stored(): Theme {
-  return localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light'
+const THEME_KEY = 'rmk-theme'
+const ACCENT_KEY = 'rmk-accent'
+const HEX_COLOR = /^#[\da-f]{6}$/i
+
+function visibleAccent(hex: string): boolean {
+  if (!HEX_COLOR.test(hex)) return false
+  const rgb = [1, 3, 5].map((start) => {
+    const channel = Number.parseInt(hex.slice(start, start + 2), 16) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return 1.05 / (0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]! + 0.05) >= 3
 }
 
 class ThemeState {
-  #value = $state<Theme>(stored())
+  #value = $state<Theme>(localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light')
+  #accent = $state(localStorage.getItem(ACCENT_KEY) ?? ACCENTS[0].value)
 
   get value() { return this.#value }
+  get accent() { return this.#accent }
 
   set(next: Theme) {
     this.#value = next
-    localStorage.setItem(STORAGE_KEY, next)
+    localStorage.setItem(THEME_KEY, next)
     document.documentElement.classList.toggle('dark', next === 'dark')
+  }
+
+  setAccent(value: string) {
+    if (!visibleAccent(value)) return false
+    this.#accent = value.toLowerCase()
+    localStorage.setItem(ACCENT_KEY, this.#accent)
+    document.documentElement.style.setProperty('--rmk-accent', this.#accent)
+    return true
   }
 }
 
 export const theme = new ThemeState()
 
-// The class has to land before first paint, or a dark session flashes light.
 theme.set(theme.value)
+if (!theme.setAccent(theme.accent)) theme.setAccent(ACCENTS[0].value)

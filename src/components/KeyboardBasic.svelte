@@ -1,9 +1,7 @@
 <script lang='ts'>
-  import type { CatalogEntry } from '../lib/keycatalog'
   import type { Cell } from '../lib/picker-layout'
   import type { HidKeyCode } from '../rynk'
   import { hidLegend } from '../lib/keycode'
-  import { capLegend } from '../lib/legend'
   import {
     FUNCTION_FLAT,
     MAIN_ROWS,
@@ -19,14 +17,10 @@
   import MiniKey from './MiniKey.svelte'
 
   interface Props {
-    /// Basic entries the drawn board has no place for — `No`, `Transparent`,
-    /// `Menu` — offered at one unit beside it so nothing is unreachable.
-    extras: CatalogEntry[]
     onpick: (code: HidKeyCode) => void
-    onpickentry: (entry: CatalogEntry) => void
   }
 
-  const { extras, onpick, onpickentry }: Props = $props()
+  const { onpick }: Props = $props()
 
   const GAP = 18
   const mainWidth = Math.max(...MAIN_ROWS.map(rowWidth)) * U
@@ -61,12 +55,14 @@
 
 {#snippet keyMini(code: HidKeyCode, w = 1, h = 1)}
   {@const legend = hidLegend(code)}
+  {@const side = legend.qualifier === 'left' || legend.qualifier === 'right' ? legend.qualifier[0]?.toUpperCase() : undefined}
   <MiniKey
-    label={legend.long ?? legend.label}
-    sub={legend.qualifier}
+    label={code === 'NumLock' ? 'Num' : /Shift$/.test(code) ? '⇧' : legend.label}
+    sub={side}
     {w}
     {h}
     title={code}
+    action={{ Single: { Key: { Hid: code } } }}
     onpick={() => onpick(code)}
   />
 {/snippet}
@@ -74,7 +70,7 @@
 {#snippet block(cells: Cell[][])}
   <div class='flex flex-col gap-1'>
     {#each cells as row, ri (ri)}
-      <div class='flex gap-1'>
+      <div class='flex h-8 gap-1'>
         {#each row as cell, ci (ci)}
           {#if 'gap' in cell}
             <div style:width='{span(cell.gap)}px'></div>
@@ -93,8 +89,8 @@
        board's — which would wrap it a row early. -->
   <div class='flex justify-center'>
     <div
-      style:transform='scale({scale})'
-      style:transform-origin='top center'
+      class='flex-none'
+      style:zoom={scale}
       style:width='{totalWidth}px'
     >
       <div class='flex items-start' style:gap='{GAP}px'>
@@ -109,6 +105,9 @@
             style:width='{NUMPAD_UNITS.w * U}px'
             style:height='{NUMPAD_UNITS.h * U}px'
           >
+            <span class='
+              absolute -top-6 left-0 text-xs font-medium text-muted-foreground
+            '>Numpad</span>
             {#each NUMPAD as key (key.code)}
               <div class='absolute' style:left='{key.x * U}px' style:top='{key.y * U}px'>
                 {@render keyMini(key.code, key.w, key.h)}
@@ -120,22 +119,10 @@
     </div>
   </div>
 
-  {#if below.length || extras.length}
-    <div class='
-      flex flex-wrap justify-center gap-1 border-t border-border pt-2
-    '>
+  {#if below.length}
+    <div class='flex flex-wrap gap-1.5'>
       {#each below as code (code)}
         {@render keyMini(code)}
-      {/each}
-      {#each extras as entry (entry.id)}
-        <MiniKey
-          label={entry.label}
-          sub={entry.sub}
-          tint={capLegend(entry.action).tint}
-          title={entry.title ?? entry.label}
-          action={entry.action}
-          onpick={() => onpickentry(entry)}
-        />
       {/each}
     </div>
   {/if}

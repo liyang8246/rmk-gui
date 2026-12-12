@@ -1,6 +1,7 @@
 import type { DeviceCapabilities, HidKeyCode } from '../rynk'
 import { describe, expect, it } from 'vitest'
 import { actionCatalog, asAction } from './keycatalog'
+import { basicExtras, pickerGroups, slotKeys } from './picker-groups'
 
 /// A stand-in for the firmware table: one code from each family the groups match.
 const HID = [
@@ -129,5 +130,24 @@ describe('asAction', () => {
     expect(asAction('No')).toBe('No')
     expect(asAction({ Morse: 0 })).toBeNull()
     expect(asAction('Transparent')).toBeNull()
+  })
+})
+
+describe('desktop picker groups', () => {
+  it('keeps the physical F row separate from supplemental function keys', () => {
+    const groups = pickerGroups(actionCatalog(CAPS, ['A', 'F1', 'F12', 'F13', 'F24', 'Language1']))
+    const extras = basicExtras(groups)
+    expect(extras.find(group => group.name === 'Function keys')?.entries.map(e => e.id))
+      .toEqual(['F13', 'F24'])
+    expect(extras.flatMap(group => group.entries.map(e => e.id))).not.toContain('F12')
+  })
+
+  it('keeps ordinary keys in Hold alongside the preferred modifiers and layers', () => {
+    const groups = pickerGroups(actionCatalog(CAPS, ['A', 'F13', 'LShift', 'RAlt']))
+    const hold = slotKeys(groups, true)
+    expect(hold.slice(0, 2).map(group => group.name)).toEqual(['Modifiers', 'Momentary layers'])
+    const ids = hold.flatMap(group => group.entries.map(e => e.id))
+    expect(ids).toEqual(expect.arrayContaining(['A', 'F13', 'LShift', 'RAlt', 'MO 1', 'LOFF 1']))
+    expect(new Set(ids).size).toBe(ids.length)
   })
 })

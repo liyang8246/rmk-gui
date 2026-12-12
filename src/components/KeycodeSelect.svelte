@@ -1,287 +1,222 @@
 <script lang='ts'>
-  import type { Snippet } from 'svelte'
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
-  import type { DeviceCapabilities, KeyAction } from '../rynk'
+  import type { DeviceCapabilities, HidKeyCode, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
   import { catalog } from '../lib/catalog.svelte'
   import { actionCatalog, asAction } from '../lib/keycatalog'
-  import { capLegend } from '../lib/legend'
-  import { BOARD_CODES } from '../lib/picker-layout'
+  import { basicExtras, pickerGroups } from '../lib/picker-groups'
   import { keyboardStore } from '../stores'
   import AdvancedBuilder from './AdvancedBuilder.svelte'
   import KeyboardBasic from './KeyboardBasic.svelte'
   import MiniKey from './MiniKey.svelte'
+  import IconBtn from './ui/IconBtn.svelte'
   import Segmented from './ui/Segmented.svelte'
 
   interface Props {
     caps: DeviceCapabilities | undefined
-    onpick: (action: KeyAction) => void
-    /// Restricts the picker to plain HID keys.
+    onpick: (action: KeyAction, step?: boolean) => void
     hidOnly?: boolean
+    actionOnly?: boolean
     macroOnly?: boolean
-    /// Draws the picker as its own panel. The keymap editor needs it to lift
-    /// the keys off the ruled canvas; inside a dialog it would just box a box.
     panel?: boolean
-    /// Per-key controls the keymap editor hangs off the end of the header.
-    rightSlot?: Snippet
+    binding?: KeyAction
+    target?: string
   }
 
-  const { caps, onpick, hidOnly = false, macroOnly = false, panel = false, rightSlot }: Props = $props()
+  const { caps, onpick, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target }: Props = $props()
 
-  /// Tabs gather catalog groups into sections, so a tab can stay broad while
-  /// search keeps reporting the finer group a hit came from.
   const TABS = [
-    { name: 'Basic', icon: 'lucide:keyboard', sections: ['Basic', 'Other'] },
-    { name: 'Media', icon: 'lucide:volume-2', sections: ['Media', 'Mouse', 'System'] },
-    { name: 'Layer', icon: 'lucide:layers', sections: ['Layer'] },
-    { name: 'Advanced', icon: 'lucide:sparkles', sections: ['Advanced'] },
-    { name: 'Device', icon: 'lucide:cpu', sections: ['Control', 'Wireless', 'Light'] },
+    { name: 'Basic', groups: ['Basic', 'Other'] },
+    { name: 'Media', groups: ['Media'] },
+    { name: 'Mouse', groups: ['Mouse'] },
+    { name: 'System', groups: ['System'] },
+    { name: 'Layer', groups: ['Layer'] },
+    { name: 'Tap & Hold', groups: [] },
+    { name: 'Modifiers', groups: [] },
+    { name: 'Macros', groups: ['Macros'] },
+    { name: 'Morse', groups: ['Morse'] },
+    { name: 'One-shot', groups: ['One-shot'] },
+    { name: 'Device', groups: ['Control', 'Wireless', 'Light'] },
   ] as const
 
-  /// Slightly wider than a board key, because these legends are words rather
-  /// than single glyphs — but one width for all of them.
-  const CHIP_UNITS = 1.25
+  const LAYER_ACTIONS = [
+    { prefix: 'MO', name: 'Hold to switch' },
+    { prefix: 'OSL', name: 'One-shot' },
+    { prefix: 'TG', name: 'Toggle' },
+    { prefix: 'TO', name: 'Switch to' },
+    { prefix: 'LOFF', name: 'Turn off' },
+    { prefix: 'DF', name: 'Set default' },
+    { prefix: 'PDF', name: 'Save default' },
+  ] as const
 
-  let group = $state('Basic')
+  let group = $state<string>('Basic')
   let query = $state('')
-  /// Advanced lists the ready-made keys, or builds one around a plain key.
-  let mode = $state<'keys' | 'MK' | 'LT' | 'MT'>('keys')
+  let role = $state<'tap' | 'hold'>('tap')
+  let bank = $state(0)
+  let body: HTMLDivElement
 
-  const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
-
-  const groups = $derived.by(() => {
-    const all = actionCatalog(caps, catalog.hid, morseSlots)
-    if (macroOnly) {
-      return all
-        .map(g => ({ ...g, entries: g.entries.filter((e) => {
-          const action = asAction(e.action)
-          return action !== null && !(typeof action === 'object' && 'TriggerMacro' in action)
-        }) }))
-        .filter(g => g.entries.length > 0)
-    }
-    if (!hidOnly) return all
-    return all
-      .map(g => ({ ...g, entries: g.entries.filter(e => e.hid !== undefined) }))
-      .filter(g => g.entries.length > 0)
-  })
-  const tabs = $derived(TABS.filter(t => t.sections.some(name => groups.some(g => g.name === name))))
-  /// The macro picker records plain keys, so it gets no builders.
-  const builders = $derived(!hidOnly && !macroOnly)
-  const sections = $derived(
-    (TABS.find(t => t.name === group)?.sections ?? [])
-      .flatMap(name => groups.filter(g => g.name === name)),
-  )
-  const basic = $derived(groups.find(g => g.name === 'Basic')?.entries ?? [])
-
+  const groups = $derived.by(() => pickerGroups(actionCatalog(caps, catalog.hid, keyboardStore.config?.morses.length ?? 0))
+    .map(g => ({ ...g, entries: g.entries.filter((entry) => {
+      if (hidOnly) return entry.hid !== undefined
+      if (!actionOnly && !macroOnly) return true
+      const action = asAction(entry.action)
+      return action !== null && !(macroOnly && typeof action === 'object' && 'TriggerMacro' in action)
+    }) }))
+    .filter(g => g.entries.length))
+  const tabs = $derived(TABS.filter(tab => tab.groups.length
+    ? groups.some(g => (tab.groups as readonly string[]).includes(g.name))
+    : !hidOnly && !actionOnly && !macroOnly))
+  const extra = $derived(basicExtras(groups))
   const needle = $derived(query.trim().toLowerCase())
-  /// A builder has no list to search: the box filters its keys instead, so
-  /// typing must not unpin the tab.
-  const building = $derived(group === 'Advanced' && builders && mode !== 'keys')
-  const searching = $derived(needle !== '' && !building)
-
-  /// Basic's chip grid stands down while the board is drawn, but the entries the
-  /// board has no place for still need somewhere to live.
-  const offBoard = $derived(basic.filter(e => !e.hid || !BOARD_CODES.has(e.hid)))
-
-  /// A search spans every group, so its hits stay grouped: a flat wall of chips
-  /// says nothing about whether a hit is a plain key, a layer op or a macro.
+  const building = $derived(group === 'Modifiers' || group === 'Tap & Hold')
+  const searching = $derived(Boolean(needle) && !building)
+  const current = $derived(TABS.find(t => t.name === group)?.groups ?? [])
   const shown = $derived.by<CatalogGroup[]>(() => {
-    if (!searching) return sections
-    return groups
-      .map(g => ({ name: g.name, entries: g.entries.filter(e => matches(e, needle)) }))
-      .filter(g => g.entries.length > 0)
+    if (!needle && building) return groups
+    return groups.filter(g => needle || (current as readonly string[]).includes(g.name)).map(g => ({
+      name: g.name,
+      entries: needle
+        ? g.entries.filter(e => (`${e.label} ${e.title ?? ''} ${e.id}`).toLowerCase().includes(needle))
+        : g.entries,
+    })).filter(g => g.entries.length)
   })
-  const found = $derived(shown.reduce((n, g) => n + g.entries.length, 0))
-
-  function matches(entry: CatalogEntry, text: string): boolean {
-    return entry.label.toLowerCase().includes(text)
-      || (entry.title ?? '').toLowerCase().includes(text)
-  }
+  const count = $derived(caps?.num_layers ?? 0)
+  const banks = $derived(Array.from({ length: Math.ceil(count / 8) }, (_, i) => {
+    const first = i * 8
+    return { value: i.toString(), label: `${first}–${Math.min(first + 7, count - 1)}` }
+  }))
+  const layers = $derived(groups.find(g => g.name === 'Layer')?.entries ?? [])
 
   function selectGroup(name: string) {
+    if (!name) return
     group = name
     query = ''
+    bank = 0
+    role = 'tap'
+    body?.scrollTo(0, 0)
   }
 
-  function pickHid(code: string) {
-    onpick({ Single: { Key: { Hid: code as never } } })
+  function pickHid(code: HidKeyCode) {
+    onpick({ Single: { Key: { Hid: code } } })
   }
 </script>
 
-{#snippet chips(list: CatalogGroup[], headed: boolean)}
-  <div class='flex flex-col gap-3.5'>
-    {#each list as section (section.name)}
-      <div class='flex flex-col gap-1.5'>
-        {#if headed}
-          <div class='flex items-center gap-1.5 text-muted-foreground'>
-            <span class='text-[10px] font-bold tracking-[0.06em] uppercase'>
-              {section.name}
-            </span>
-            <span class='text-[10px] font-semibold opacity-70'>
-              {section.entries.length}
-            </span>
-            <span class='h-px flex-1 bg-border'></span>
-          </div>
-        {/if}
-        <div class='flex flex-wrap content-start gap-1'>
-          {#each section.entries as entry (entry.id)}
-            <MiniKey
-              label={entry.label}
-              sub={entry.sub}
-              w={CHIP_UNITS}
-              tint={capLegend(entry.action).tint}
-              title={entry.title ?? entry.label}
-              action={entry.action}
-              highlight={searching ? needle : undefined}
-              onpick={() => onpick(entry.action)}
-            />
+{#snippet key(entry: CatalogEntry, label = entry.label)}
+  <MiniKey
+    {label}
+    w={Math.max(1, Math.min(3.2, label.length * 0.2))}
+    action={entry.action}
+    title={entry.title ?? entry.label}
+    onpick={() => onpick(entry.action)}
+  />
+{/snippet}
+
+{#snippet rows(items: CatalogGroup[])}
+  <div class='picker-groups'>
+    {#each items as row (row.name)}
+      <section class='picker-group'>
+        <h3>{row.name}</h3>
+        <div class='picker-key-row'>
+          {#each row.entries as entry (entry.id)}
+            {@render key(entry)}
           {/each}
         </div>
-      </div>
+      </section>
     {/each}
   </div>
 {/snippet}
 
-<div
-  class={[
-    'flex min-h-0 w-full flex-col overflow-hidden',
-    panel && `rounded-[14px] border border-base-300 bg-base-100 shadow-bar`,
-  ]}
->
-  <div
-    class={[
-      'flex flex-none items-center gap-2 border-b border-border',
-      panel ? 'px-3 py-2' : 'pb-2.5',
-    ]}
-  >
-    <!-- While a catalog search runs no group is current, so the bound value
-         walks off every radio rather than pinning a stale tab. -->
+<div class={['flex min-h-0 w-full flex-col overflow-hidden', panel && `
+  desktop-docked-picker
+`]}>
+  <div class='picker-header'>
     <RadioGroup.Root
-      class='noscroll flex min-w-0 flex-1 gap-0.5 overflow-x-auto'
+      class='
+        noscroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-0.5
+      '
       orientation='horizontal'
-      bind:value={() => (searching ? '' : group), selectGroup}
+      aria-label='Key category'
+      bind:value={() => searching ? '' : group, selectGroup}
     >
-      {#each tabs as { name, icon } (name)}
-        {@const on = name === group && !searching}
-        <RadioGroup.Item
-          class={[
-            `
-              inline-flex h-8 flex-none cursor-pointer items-center gap-1.5
-              rounded-lg px-2.5 text-[12.5px] whitespace-nowrap
-              transition-colors
-            `,
-            on
-              ? 'bg-brand-tint-strong font-bold text-brand-darker'
-              : `
-                font-semibold text-muted-foreground
-                hover:bg-base-200 hover:text-foreground
-              `,
-          ]}
-          value={name}
-        >
-          <Icon {icon} width={15} height={15} />
-          {name}
+      {#each tabs as tab (tab.name)}
+        <RadioGroup.Item class='desktop-hover desktop-tab whitespace-nowrap' value={tab.name}>
+          {tab.name}
         </RadioGroup.Item>
       {/each}
     </RadioGroup.Root>
 
-    <div class='relative flex-none basis-48'>
-      <Icon
-        class='absolute top-[9px] left-2.5 text-muted-foreground'
-        icon='lucide:search'
-        width={14}
-        height={14}
-      />
+    <div class='picker-search'>
+      <Icon icon='lucide:search' width={14} height={14} />
       <input
-        class={`
-          h-8 w-full rounded-lg border border-input bg-background pr-7 pl-8
-          text-[12.5px] text-foreground transition-colors outline-none
-          focus:border-brand
-        `}
-        placeholder={building ? 'Find key…' : 'Search keycodes…'}
-        aria-label={building ? 'Search keys' : 'Search keycodes'}
+        type='search'
+        placeholder={group === 'Tap & Hold' ? `Search ${role} actions` : 'Search keys'}
+        aria-label={group === 'Tap & Hold' ? `Search ${role} actions` : 'Search keys'}
         bind:value={query}
+        oninput={() => body?.scrollTo(0, 0)}
       />
-      {#if needle}
-        <button
-          class={`
-            absolute top-1.5 right-1.5 inline-flex size-5 cursor-pointer
-            items-center justify-center rounded-md text-muted-foreground
-            transition-colors
-            hover:bg-base-200 hover:text-foreground
-          `}
-          type='button'
-          aria-label='Clear search'
-          title='Clear search'
-          onclick={() => (query = '')}
-        >
-          <Icon icon='lucide:x' width={12} height={12} />
-        </button>
+      {#if query}
+        <IconBtn icon='lucide:x' title='Clear search' size={22} onclick={() => (query = '')} />
       {/if}
     </div>
-
-    {#if rightSlot}
-      <span class='h-[22px] w-px bg-border'></span>
-      {@render rightSlot()}
-    {/if}
   </div>
 
-  <div
-    class={[
-      'noscroll min-h-0 flex-1 overflow-y-auto',
-      panel ? 'px-3 pt-2.5 pb-3' : 'pt-2.5',
-    ]}
-  >
+  <div class='picker-scroll' {@attach (node) => { body = node }}>
     {#if catalog.hid.length === 0}
-      <p class='p-2 text-[13px] text-muted-foreground'>Loading keycodes…</p>
-    {:else if group === 'Advanced' && builders && !searching}
-      <div class='flex h-full flex-col gap-2.5'>
-        <div class='flex flex-none'>
-          <Segmented
-            items={[
-              { value: 'keys', label: 'Keys' },
-              { value: 'MK', label: 'Mod+Key' },
-              { value: 'LT', label: 'Layer-Tap' },
-              { value: 'MT', label: 'Mod-Tap' },
-            ]}
-            value={mode}
-            height={28}
-            onchange={v => (mode = v)}
-          />
-        </div>
-        {#if mode === 'keys'}
-          {@render chips(shown, shown.length > 1)}
-        {:else}
-          <div class='min-h-0 flex-1'>
-            <AdvancedBuilder
-              kind={mode}
-              keys={basic}
-              layerCount={caps?.num_layers ?? 1}
-              morseCount={morseSlots}
-              query={needle}
-              {onpick}
-            />
+      <p class='picker-column text-xs text-muted-foreground'>Loading keycodes…</p>
+    {:else if building}
+      {#key group + (target ?? '')}
+        <AdvancedBuilder kind={group === 'Modifiers' ? 'modifiers' : 'tap-hold'} groups={shown} query={needle} {binding} {onpick}
+                         onslot={(next) => {
+                           role = next
+                           query = ''
+                           body?.scrollTo(0, 0)
+                         }} />
+      {/key}
+    {:else if group === 'Basic' && !searching}
+      <div class='picker-column'>
+        <KeyboardBasic onpick={pickHid} />
+        {@render rows(extra)}
+      </div>
+    {:else if group === 'Layer' && !searching}
+      <div class='picker-column'>
+        {#if banks.length > 1}
+          <div class='
+            mb-2 flex items-center gap-2 text-xs text-muted-foreground
+          '>
+            Layers
+            <Segmented items={banks} value={String(bank)} height={25} onchange={v => (bank = Number(v))} />
           </div>
         {/if}
-      </div>
-    {:else if group === 'Basic' && !searching}
-      <KeyboardBasic
-        extras={offBoard}
-        onpick={pickHid}
-        onpickentry={entry => onpick(entry.action)}
-      />
-      {#if shown.length > 1}
-        <div class='mt-3.5'>
-          {@render chips(shown.slice(1), true)}
+        <div class='picker-groups'>
+          {#each LAYER_ACTIONS as action (action.prefix)}
+            <section class='picker-group'>
+              <h3>{action.name}</h3>
+              <div class='picker-key-row'>
+                {#each layers.filter(e => e.id.startsWith(`${action.prefix} `) && Math.floor(Number(e.id.slice(action.prefix.length + 1)) / 8) === bank) as entry (entry.id)}
+                  {@render key(entry, action.prefix === 'LOFF' ? entry.id.replace('LOFF', 'Off') : entry.label)}
+                {/each}
+              </div>
+            </section>
+          {/each}
+          <section class='picker-group'>
+            <h3>Tri-layer</h3>
+            <div class='picker-key-row'>
+              {#each layers.filter(e => e.id.startsWith('Tri')) as entry (entry.id)}
+                {@render key(entry)}
+              {/each}
+            </div>
+          </section>
         </div>
-      {/if}
-    {:else if found === 0}
-      <p class='p-2 text-[13px] text-muted-foreground'>
-        {searching ? `No keycodes match “${query.trim()}”.` : 'This group is empty.'}
+      </div>
+    {:else if shown.length === 0}
+      <p class='picker-column text-xs text-muted-foreground'>
+        {searching ? 'No matching keys.' : 'No keys available.'}
       </p>
     {:else}
-      {@render chips(shown, searching || shown.length > 1)}
+      <div class='picker-column'>
+        {@render rows(shown)}
+      </div>
     {/if}
   </div>
 </div>

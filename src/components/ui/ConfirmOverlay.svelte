@@ -11,25 +11,34 @@
     children: Snippet
   }
 
-  const { title, confirmLabel, onconfirm, onclose, children }: Props = $props()
+  const { title, confirmLabel, onconfirm, onclose, children: content }: Props = $props()
+  let confirmed = false
+
+  function finishClose() {
+    const close = onclose
+    if (confirmed) onconfirm()
+    close()
+  }
 </script>
 
-<Overlay {title} {onclose} slim>
-  <div class='flex flex-1 flex-col gap-4'>
-    <div class='text-[13px] leading-relaxed text-muted-foreground'>
-      {@render children()}
+<Overlay {title} onclose={finishClose} slim>
+  {#snippet children(close)}
+    <div class='flex flex-1 flex-col gap-4'>
+      <div class='text-[13px] leading-relaxed text-muted-foreground'>
+        {@render content()}
+      </div>
+      <div class='mt-auto flex justify-end gap-2'>
+        <Button onclick={close}>Cancel</Button>
+        <Button
+          variant='brand'
+          onclick={() => {
+            confirmed = true
+            close()
+          }}
+        >
+          {confirmLabel}
+        </Button>
+      </div>
     </div>
-    <div class='mt-auto flex justify-end gap-2'>
-      <Button onclick={onclose}>Cancel</Button>
-      <Button
-        variant='brand'
-        onclick={() => {
-          onconfirm()
-          onclose()
-        }}
-      >
-        {confirmLabel}
-      </Button>
-    </div>
-  </div>
+  {/snippet}
 </Overlay>

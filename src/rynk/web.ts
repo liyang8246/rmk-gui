@@ -268,7 +268,7 @@ export async function requestHidDevice(): Promise<HIDDevice> {
     filters: [{ usagePage: RYNK_HID_USAGE_PAGE, usage: RYNK_HID_USAGE }],
   })
   const device = devices[0]
-  if (!device) throw new Error('no keyboard chosen')
+  if (!device) throw new DOMException('No keyboard chosen', 'NotFoundError')
   return device
 }
 

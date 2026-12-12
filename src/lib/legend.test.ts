@@ -1,5 +1,6 @@
 import type { DeviceCapabilities } from '../rynk'
 import { describe, expect, it } from 'vitest'
+import { NO_MODIFIERS } from './keycode'
 import { capLegend } from './legend'
 
 const CAPS = { ble_enabled: true, num_ble_profiles: 3, dongle_profile: 3, is_split: false } as DeviceCapabilities
@@ -22,8 +23,16 @@ describe('capLegend', () => {
     expect(capLegend({ Single: { User: 42 } }, CAPS).tint).toBe('wireless')
   })
 
+  it('keeps the Morse slot identity and distinguishes hold from a modifier chord', () => {
+    expect(capLegend({ Morse: 0 }).main).toBe('Morse 0')
+    expect(capLegend({ TapHold: [{ Key: { Hid: 'J' } }, { Key: { Hid: 'RAlt' } }, 255] }).tag)
+      .toBe('Hold RAlt')
+    expect(capLegend({ Single: { KeyWithModifier: ['J', { ...NO_MODIFIERS, left_ctrl: true, left_alt: true, left_shift: true }] } }).tag)
+      .toBe('+ LCAS')
+  })
+
   it('passes the device through a tap-hold to both halves', () => {
     const legend = capLegend({ TapHold: [{ Key: { Hid: 'A' } }, { User: 8 }, 200] }, CAPS)
-    expect(legend).toEqual({ main: 'A', tag: 'Dongle', tint: 'wireless' })
+    expect(legend).toEqual({ main: 'A', tag: 'Hold Dongle', tint: 'wireless' })
   })
 })
