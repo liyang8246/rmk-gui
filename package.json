@@ -23,7 +23,7 @@
   "dependencies": {
     "@iconify/svelte": "^5.0.1",
     "@tauri-apps/api": "^2.11.1",
-    "bits-ui": "^2.18.1",
+    "bits-ui": "^2.18.2",
     "neverthrow": "^8.2.0",
     "ts-pattern": "^5.9.0"
   },

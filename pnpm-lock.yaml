@@ -15,8 +15,8 @@ importers:
         specifier: ^2.11.1
         version: 2.11.1
       bits-ui:
-        specifier: ^2.18.1
-        version: 2.18.1(@internationalized/date@3.12.3)(svelte@5.56.8(@typescript-eslint/types@8.65.0))
+        specifier: ^2.18.2
+        version: 2.18.2(@internationalized/date@3.12.3)(svelte@5.56.8(@typescript-eslint/types@8.65.0))
       neverthrow:
         specifier: ^8.2.0
         version: 8.2.0
@@ -1029,8 +1029,8 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
-  bits-ui@2.18.1:
-    resolution: {integrity: sha512-KkemzKFH4T3gt3H+P86JcnAWExjByv/6vlwjm/BoCwTPHu03yiCdxbghdJLvFReQTe0acCAiRcKfmixxD6XvlA==}
+  bits-ui@2.18.2:
+    resolution: {integrity: sha512-NMaVKZUF7JJpZWa3VSHF/prVvKBEPNHMZjOtUroGMDtNvn03MMRfWgLTIFeFwsCIQrL9xrmNhBRHNmdIaCEUbg==}
     engines: {node: '>=20'}
     peerDependencies:
       '@internationalized/date': ^3.8.1
@@ -3291,7 +3291,7 @@ snapshots:
 
   baseline-browser-mapping@2.11.5: {}
 
-  bits-ui@2.18.1(@internationalized/date@3.12.3)(svelte@5.56.8(@typescript-eslint/types@8.65.0)):
+  bits-ui@2.18.2(@internationalized/date@3.12.3)(svelte@5.56.8(@typescript-eslint/types@8.65.0)):
     dependencies:
       '@floating-ui/core': 1.8.0
       '@floating-ui/dom': 1.8.0
