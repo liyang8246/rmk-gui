@@ -54,16 +54,22 @@
 <div
   {@attach pollWhileUnlocked}
   {@attach () => { for (const cell of pressed) seen.add(cell) }} class='
-    mx-auto flex min-h-0 w-[calc(100%-48px)] max-w-[1056px] flex-1 flex-col
+    mx-auto flex min-h-0 w-[calc(100%-24px)] max-w-[1056px] flex-1 flex-col
     gap-3 pt-8 pb-5
+    sm:w-[calc(100%-48px)]
   '>
-  <div class='flex flex-none items-center justify-between'>
+  <div class='
+    flex flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2
+  '>
     <div>
       <h1 class='text-xl font-semibold tracking-tight text-foreground'>
         Matrix tester
       </h1>
     </div>
-    <div class='flex items-center gap-4 text-xs text-muted-foreground'>
+    <div class='
+      ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs
+      text-muted-foreground
+    '>
       <span>
         Tested <b class='text-foreground'>{seen.size}</b>
         / {variant?.keys.length ?? 0}
@@ -102,8 +108,8 @@
       onassign={() => {}}
     />
     <div class='
-      flex min-h-[38px] flex-none items-center gap-4 border-t border-border
-      text-xs text-muted-foreground
+      flex min-h-[38px] flex-none flex-wrap items-center gap-x-4 gap-y-2
+      border-t border-border py-2 text-xs text-muted-foreground
     '>
       <span class='inline-flex items-center gap-1.5'><i class='
         size-2.5 rounded-xs border border-brand
@@ -111,8 +117,8 @@
       <span class='inline-flex items-center gap-1.5'><i class='
         size-1.5 rounded-full bg-brand
       '></i>Tested</span>
-      <span class='ml-auto'>Layer <b class='text-foreground'>{status?.currentLayer ?? 0}</b></span>
-      <span>WPM <b class='text-foreground'>{status?.wpm ?? 0}</b></span>
+      <span class='ml-auto whitespace-nowrap'>Layer <b class='text-foreground'>{status?.currentLayer ?? 0}</b></span>
+      <span class='whitespace-nowrap'>WPM <b class='text-foreground'>{status?.wpm ?? 0}</b></span>
       {#each [['Caps', status?.ledIndicator.caps_lock], ['Num', status?.ledIndicator.num_lock], ['Scroll', status?.ledIndicator.scroll_lock]] as [label, on] (label)}
         <span class='inline-flex items-center gap-1.5'>
           <span
