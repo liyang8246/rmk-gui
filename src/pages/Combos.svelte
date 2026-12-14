@@ -175,6 +175,7 @@
               ...Array.from({ length: caps?.num_layers ?? 0 }, (_, l) => ({ value: String(l), label: `Layer ${l}` })),
             ]}
             value={combo.layer === undefined ? 'any' : String(combo.layer)}
+            scope
             label='Combo layer'
             onchange={v => setLayer(slot, v)}
           />

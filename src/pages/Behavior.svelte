@@ -6,7 +6,7 @@
   import FieldRow from '../components/ui/FieldRow.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import { capLegend } from '../lib/legend'
-  import { tapHoldProfileId } from '../lib/morse-profiles'
+  import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
@@ -32,13 +32,20 @@
   const profile = $derived(selected?.profile ?? behavior?.morse_default_profile)
 
   const references = $derived.by(() => {
-    if (id === null || !compiled) return []
+    if (slot !== null) return []
+    const target = compiled ? id : DEFAULT_PROFILE
     const users: string[] = []
     for (const [layer, rows] of (keyboardStore.config?.keymap ?? []).entries()) {
       for (const row of rows) {
         for (const action of row) {
-          if (tapHoldProfileId(action) === id) users.push(`Layer ${layer} · ${capLegend(action, keyboardStore.device?.capabilities).main}`)
+          if (typeof action === 'object' && 'TapHold' in action && action.TapHold[2] === target)
+            users.push(`Layer ${layer} · ${capLegend(action, keyboardStore.device?.capabilities).main}`)
         }
+      }
+    }
+    if (target === DEFAULT_PROFILE) {
+      for (const { morse, index } of entries) {
+        if (Object.values(morse.profile).every(value => value == null)) users.push(`Morse ${index}`)
       }
     }
     return users
@@ -74,6 +81,7 @@
       <div class='profile-layout'>
         <RadioGroup.Root
           class='profile-list'
+          onmousedown={event => event.preventDefault()}
           orientation='vertical'
           aria-label='Morse Profiles'
           bind:value={() => view, value => (screens.profileView = value as typeof view)}
@@ -96,12 +104,12 @@
           {#if compiled}
             <h3 class='mb-2 text-[13px] font-medium'>Profile {id}</h3>
             <p class='text-xs text-muted-foreground'>Parameters are configured in firmware.</p>
-            {#if references.length}
-              <p class='profile-usages'><span>Used by</span>{references.join(' · ')}</p>
-            {/if}
           {:else}
             <h3 class='mb-2 text-[13px] font-medium'>{selected ? `Morse ${slot}` : 'Default'}</h3>
             <MorseProfileFields {profile} onchange={updateProfile} />
+          {/if}
+          {#if references.length}
+            <p class='profile-usages'><span>Used by</span>{references.join(' · ')}</p>
           {/if}
         </div>
       </div>

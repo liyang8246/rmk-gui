@@ -118,6 +118,7 @@
   <div class='picker-header'>
     <RadioGroup.Root
       class='picker-tabs noscroll'
+      onmousedown={event => event.preventDefault()}
       orientation='horizontal'
       aria-label='Key category'
       bind:value={() => searching ? '' : group, selectGroup}

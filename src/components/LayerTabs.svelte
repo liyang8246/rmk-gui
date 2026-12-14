@@ -25,6 +25,7 @@
   <span class='layer-label'>Layer</span>
   <RadioGroup.Root
     class='layer-strip noscroll'
+    onmousedown={event => event.preventDefault()}
     orientation='horizontal'
     onwheel={scrollLayers}
     aria-label='Editing layer'

@@ -15,10 +15,11 @@
     placeholder?: string
     swatch?: string
     plain?: boolean
+    scope?: boolean
     onchange: (value: string) => void
   }
 
-  const { items, value, label, prefix, swatch, plain = false, placeholder = '', onchange }: Props = $props()
+  const { items, value, label, prefix, swatch, plain = false, scope = false, placeholder = '', onchange }: Props = $props()
   const current = $derived(items.find(i => i.value === value)?.label ?? (value || placeholder))
 </script>
 
@@ -43,7 +44,10 @@
   <Select.Portal>
     <Select.Content
       class='select-menu'
-      sideOffset={7}
+      sideOffset={scope ? 4 : swatch ? 5 : 7}
+      alignOffset={scope ? -13 : 0}
+      data-scope={scope || undefined}
+      data-swatch={swatch || undefined}
       align={placeholder || swatch || (prefix && label !== 'Profile') ? 'end' : 'start'}
       data-profile={prefix || undefined}
       data-commands={placeholder || undefined}

@@ -30,6 +30,7 @@
     disabled && 'opacity-45',
     fill && 'w-full',
   ]}
+  onmousedown={event => event.preventDefault()}
   orientation='horizontal'
   bind:value={() => value, v => onchange(v as T)}
   {disabled}

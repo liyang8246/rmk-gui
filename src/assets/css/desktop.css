@@ -255,6 +255,7 @@
 
 @media (hover: hover) {
   .desktop-hover:not(.desktop-primary, [aria-current], [aria-checked='true'], [aria-selected='true'], [aria-expanded='true'], [data-active], :disabled):hover::before,
+  .auto-advance:enabled:hover::before,
   .desktop-tab:enabled:not([aria-checked='true']):hover .tab-face::before {
     opacity: 1;
     mask-position: 0 0;

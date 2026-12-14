@@ -241,7 +241,8 @@
   color: inherit;
 }
 .desktop-number, .macro-text { padding-inline: 9px; font: 400 13px/18px var(--font-sans); font-variant-numeric: tabular-nums; }
-.select-control[aria-expanded=true] { box-shadow: 0 0 0 1px var(--rmk-accent); }
+.select-control[aria-expanded=true] { background: color-mix(in srgb, var(--rmk-accent) 8%, var(--surface)); color: var(--state-ink); }
+.select-control:focus-visible { outline: 2px solid var(--rmk-accent); outline-offset: 1px; }
 @utility add-command { flex: none; }
 .select-control.add-command { padding-inline: 6px; gap: 5px; border: 0; border-radius: 7px; color: var(--label-ink); background: transparent; box-shadow: none; }
 @utility profile-select { max-width: 236px; }
@@ -257,6 +258,7 @@
 @utility select-prefix { color: var(--label-ink); font-weight: 450; }
 @utility accent-select { width: 132px; }
 .select-control.accent-select { justify-content: center; padding-inline: 10px 26px; }
+.settings-row:has(.accent-select):last-child { padding-bottom: 2px; }
 .select-control.accent-select > svg { position: absolute; right: 8px; }
 .page-column section > .settings-row:last-child { border-bottom: 0; box-shadow: 0 1px var(--panel-edge); }
 @utility theme-swatch { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px #17243721; }
@@ -525,6 +527,16 @@
   font-size: 13px;
   line-height: 19px;
 }
+.select-menu[data-scope] { width: 157px; }
+.select-menu[data-swatch] { min-width: 174px; }
+.select-menu[data-swatch] .menu-option { gap: 8px; padding-inline: 9px; font: 400 12.5px/17px var(--font-sans); }
+.select-menu[data-swatch] .menu-option:last-child { margin-top: 4px; }
+.select-menu:is([data-scope],[data-swatch]) .menu-option[aria-selected=true] {
+  background: color-mix(in srgb, var(--rmk-accent) 8%, var(--surface));
+  color: var(--state-ink);
+  font-weight: 550;
+}
+.select-menu .menu-option:focus-visible { outline: 1.5px solid var(--rmk-accent); outline-offset: -1px; }
 .select-menu:is([data-commands],[data-profile]) { min-width: 172px; max-width: 240px; background: var(--surface); }
 .select-menu[data-profile] .menu-option[aria-selected=true] { background: color-mix(in srgb, var(--rmk-accent) 8%, var(--surface)); font-weight: 500; }
 .menu-option[data-manage] { margin-top: 7px; }
@@ -580,6 +592,7 @@
   align-items: baseline;
   gap: 11px;
   margin-top: 7px;
+  min-height: 24px;
   font: 400 11.5px/17px var(--font-sans);
   color: var(--label-ink);
   & span { white-space: nowrap; }
