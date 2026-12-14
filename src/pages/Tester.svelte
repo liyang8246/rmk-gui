@@ -1,5 +1,5 @@
 <script lang='ts'>
-  import type { Variant } from '../rynk'
+  import type { MatrixState, Variant } from '../rynk'
   import Icon from '@iconify/svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import Board from '../components/Board.svelte'
@@ -13,6 +13,9 @@
   const POLL_MS = 120
 
   let unlocking = $state(false)
+  let matrix = $state.raw<MatrixState | null>(null)
+  let captureHint = $state<'snapshot' | 'busy' | null>(null)
+  let restart = () => {}
   /// Cells seen pressed since the page opened, so a flaky switch leaves a trace.
   const seen = new SvelteSet<string>()
 
@@ -25,35 +28,58 @@
   const variant = $derived<Variant | undefined>(
     variants[keyboardStore.device?.layout.default_variant ?? 0] ?? variants[0],
   )
-  const pressed = $derived.by(() => {
-    const state = status?.matrixState
-    if (!state || !caps) return new Set<string>()
-    return pressedCells(state, caps.num_rows, caps.num_cols)
-  })
+  const pressed = $derived(matrix && caps ? pressedCells(matrix, caps.num_rows, caps.num_cols) : new Set<string>())
+
+  function reset() {
+    seen.clear()
+    restart()
+  }
 
   function pollWhileUnlocked() {
-    if (locked) return
-    let cancelled = false
+    if (locked || !caps) return
+    const { num_rows: rows, num_cols: cols } = caps
+    const read = keyboardStore.openMatrixTester()
+    let request = 0
     let timer: ReturnType<typeof setTimeout>
-    // Self-scheduling: each poll is a queued client call, and a slow link must
-    // not pile up a burst of them.
-    const poll = () => {
-      void keyboardStore.refreshMatrixState().match(
-        () => { if (!cancelled) timer = setTimeout(poll, POLL_MS) },
-        () => { if (!cancelled) timer = setTimeout(poll, POLL_MS * 8) },
-      )
+
+    async function poll(mode: 'Start' | 'Sample') {
+      const current = ++request
+      const result = await read(mode)
+      if (current !== request) return
+      if (result.isErr()) {
+        const error = result.error
+        if (error.type === 'rynk' && error.code === 'Busy') captureHint = 'busy'
+        timer = setTimeout(() => void poll('Start'), POLL_MS * 8)
+        return
+      }
+
+      const state = result.value
+      if (!state) return
+      matrix = state.pressed
+      captureHint = state.tested ? null : 'snapshot'
+      for (const cell of pressedCells(state.tested ?? state.pressed, rows, cols)) seen.add(cell)
+      timer = setTimeout(() => void poll('Sample'), POLL_MS)
     }
-    poll()
-    return () => {
-      cancelled = true
+
+    restart = () => {
       clearTimeout(timer)
+      void poll('Start')
+    }
+    void poll('Start')
+    return () => {
+      request++
+      clearTimeout(timer)
+      restart = () => {}
+      matrix = null
+      captureHint = null
+      void read('Stop')
     }
   }
 </script>
 
 <div
   {@attach pollWhileUnlocked}
-  {@attach () => { for (const cell of pressed) seen.add(cell) }} class='
+  class='
     mx-auto flex min-h-0 w-[calc(100%-24px)] max-w-[1056px] flex-1 flex-col
     gap-3 pt-8 pb-5
     sm:w-[calc(100%-48px)]
@@ -74,7 +100,7 @@
         Tested <b class='text-foreground'>{seen.size}</b>
         / {variant?.keys.length ?? 0}
       </span>
-      <Button size='sm' disabled={seen.size === 0} onclick={() => seen.clear()}>
+      <Button size='sm' disabled={seen.size === 0} onclick={reset}>
         Reset
       </Button>
     </div>
@@ -107,6 +133,11 @@
       onselect={() => {}}
       onassign={() => {}}
     />
+    {#if captureHint}
+      <p class='text-xs text-muted-foreground' role='status'>
+        {captureHint === 'busy' ? 'The matrix is being tested on another connection.' : 'Hold each key until it is marked.'}
+      </p>
+    {/if}
     <div class='
       flex min-h-[38px] flex-none flex-wrap items-center gap-x-4 gap-y-2
       border-t border-border py-2 text-xs text-muted-foreground
