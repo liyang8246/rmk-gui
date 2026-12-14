@@ -36,9 +36,9 @@
     aria-label={label}
   >
     {#if placeholder}<Icon icon='rmk:plus' width={14} />{/if}
-    {#if prefix && !current.startsWith(prefix)}<span class='select-prefix'>{prefix}</span>{/if}
+    {#if prefix}<span class='select-prefix'>{prefix}</span>{/if}
     {#if swatch}<i class='theme-swatch' style:background={swatch}></i>{/if}
-    <span class='truncate'>{current}</span>
+    <span class='truncate'>{prefix && current.startsWith(`${prefix} `) ? current.slice(prefix.length + 1) : current}</span>
     {#if !plain}<Icon icon='rmk:chevron-down' width={prefix || placeholder ? 12 : 13} />{/if}
   </Select.Trigger>
   <Select.Portal>

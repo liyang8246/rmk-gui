@@ -168,7 +168,7 @@
   & > div { display: grid; align-content: start; gap: 9px; min-width: 0; }
 }
 .dark :is(.picker-search,.tap-hold-slots) { background: var(--field-face); }
-.dark .picker-search input, .dark .picker-search input::placeholder { color: var(--label-ink); }
+.dark .numpad-title, .dark .picker-search input, .dark .picker-search input::placeholder { color: var(--label-ink); }
 @media (max-width: 1100px) {
   .picker-tabs { gap: 2px; }
   .picker-tabs .tab-face { padding-inline: 7px; }

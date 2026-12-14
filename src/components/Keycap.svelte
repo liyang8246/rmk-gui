@@ -126,13 +126,13 @@
             {#if detail.startsWith('Hold ')}<small>Hold</small> {detail.slice(5)}{:else}{detail}{/if}
           </span>
         {/if}
+        {#if tested && !selected && !pressed}
+          <span class='tested-dot' aria-hidden='true'></span>
+        {/if}
       </span>
       {#if side}<span class='key-side' aria-hidden='true'>{side}</span>{/if}
       {#if profileId !== undefined}
         <span class='key-profile' aria-hidden='true'>@profile {profileId}</span>
-      {/if}
-      {#if tested && !selected && !pressed}
-        <span class='tested-dot'></span>
       {/if}
     {/if}
   </button>

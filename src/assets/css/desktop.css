@@ -458,6 +458,7 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
 
 .dark .desktop-backplate, .dark body:has(.desktop-backplate) { background: #181c21; color: white; }
 .dark .desktop-shell { --warmth: 0%; background: #1c2025; }
+.dark .desktop-nav-group + .desktop-nav-group::before, .dark .desktop-device-row::after { background: var(--panel-edge); }
 .dark .desktop-sidebar { --hover-face: linear-gradient(105deg, #ffffff21, transparent 88%); }
 .dark :is(.desktop-nav-row,.desktop-nav-row > svg,.desktop-tab,.layer-label,.auto-advance,.desktop-icon) { color: var(--label-ink); }
 .dark :is(.desktop-nav-row[aria-current], .desktop-primary):hover { background: var(--white-face); }
