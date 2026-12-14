@@ -85,13 +85,13 @@
 @utility combo-term {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   padding: 17px 6px 0;
   border-top: 1px solid var(--panel-edge);
   color: var(--label-ink);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.4;
-  & b { color: var(--control-ink); font-weight: 500; }
+  & b { color: var(--control-ink); font-weight: 500; font-size: 12.5px; }
 }
 @utility rule-key {
   height: 40px;
@@ -149,8 +149,7 @@
 
 .combo-rule-row.rule-row { border-bottom: 1px solid var(--panel-edge); box-shadow: none; }
 .combo-rule-row.rule-head { box-shadow: inset 0 -1px var(--panel-edge); }
-.combo-term { border-top: 0; }
-.combo-term svg { color: #657787; }
+.combo-term { border-top: 0; color: #667484; }
 .combo-term b { color: #33404f; }
 .fork-rule-row.rule-row:last-child { box-shadow: inset 0 1px var(--panel-edge), 0 1px var(--panel-edge); }
 
@@ -164,7 +163,9 @@
 .combo-rule-row .rule-id { color: #697582; }
 .combo-rule-row.rule-row { min-height: 77px; padding-block: 16px; }
 .combo-rule-row > svg { justify-self: center; }
+.combo-rule-row :is(.desktop-icon, .select-control > svg), .combo-rule-row > svg { color: #747b83; }
 .combo-rule-row .select-control {
+  line-height: 17.5px;
   background: transparent;
   box-shadow: none;
   width: 97px;

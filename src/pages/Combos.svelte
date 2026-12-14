@@ -189,7 +189,7 @@
     {/each}
     {#if keyboardStore.config?.behavior}
       <div class='combo-term'>
-        <Icon icon='rmk:clock-3' width={14} />Combo term <b>{keyboardStore.config.behavior.combo_timeout_ms} ms</b>
+        <Icon icon='rmk:clock-3' width={15} /><span>Combo term</span><b>{keyboardStore.config.behavior.combo_timeout_ms} ms</b>
       </div>
     {/if}
   {/if}

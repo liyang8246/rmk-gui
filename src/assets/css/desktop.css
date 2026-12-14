@@ -1,5 +1,6 @@
 :root {
   --warmth: 0%;
+  --frost-alpha: 0.77;
   --frame-inset: 11px;
   --frame-radius: 12px;
   --join-radius: 10px;
@@ -82,7 +83,7 @@
   flex: 1;
   min-height: 0;
   grid-template-columns: calc(var(--frame-inset) + var(--sidebar-width)) minmax(0, 1fr);
-  background: rgb(246 245 244 / 77%);
+  background: rgb(246 245 244 / var(--frost-alpha));
   backdrop-filter: blur(26px) saturate(113%);
   @media (max-width: 1099px) { --sidebar-width: 158px; --rail-inset: 7px; }
   @media (max-height: 710px) { --row-height: 30px; }
@@ -169,8 +170,7 @@
   position: absolute;
   inset: 1px 10px auto;
   height: 1px;
-  background: var(--panel-edge);
-  transform: scaleY(0.75);
+  background: #e6e9ed;
 }
 
 @utility desktop-nav-row {
@@ -219,7 +219,7 @@
   letter-spacing: -0.01em;
 }
 .desktop-device-row > svg { color: #666d76; }
-.desktop-device-row::after { inset: -10px 8px auto; }
+.desktop-device-row::after { inset: -10px 10px auto; background: #e8ebee; transform: none; }
 @utility desktop-device-icon { color: var(--rmk-accent); display: grid; flex: 0 0 16px; place-items: center; }
 
 .desktop-shell-compact .desktop-nav-row { width: 36px; justify-self: center; justify-content: center; }

@@ -22,8 +22,6 @@ function gap(w: number): Cell {
 
 const letters = (s: string) => [...s].map(c => k(c as HidKeyCode))
 
-/// The Basic tab draws a real board instead of an alphabetical grid, so keys
-/// are where the hand expects them. Row 0 is dropped on narrow widths.
 export const MAIN_ROWS: Cell[][] = [
   [
     k('Escape'),
@@ -126,40 +124,6 @@ export const NUMPAD: PlacedKey[] = [
 
 export const NUMPAD_UNITS = { w: 4, h: 5 }
 
-/// The clusters the layout drops at narrower widths, re-offered as a flat strip
-/// underneath so no keycode becomes unreachable.
-export const FUNCTION_FLAT: HidKeyCode[] = [
-  'Escape',
-  'F1',
-  'F2',
-  'F3',
-  'F4',
-  'F5',
-  'F6',
-  'F7',
-  'F8',
-  'F9',
-  'F10',
-  'F11',
-  'F12',
-]
-export const NAV_FLAT: HidKeyCode[] = [
-  'PrintScreen',
-  'ScrollLock',
-  'Pause',
-  'Insert',
-  'Home',
-  'PageUp',
-  'Delete',
-  'End',
-  'PageDown',
-  'Left',
-  'Down',
-  'Up',
-  'Right',
-]
-export const NUMPAD_FLAT: HidKeyCode[] = NUMPAD.map(key => key.code)
-
 /// One key unit, and the gap between two of them.
 export const PICKER_UNIT = 36
 export const PICKER_GAP = 3
@@ -180,5 +144,5 @@ export const BOARD_CODES: ReadonlySet<HidKeyCode> = new Set([
     .flat()
     .filter(cell => !('gap' in cell))
     .map(cell => (cell as { code: HidKeyCode }).code),
-  ...NUMPAD_FLAT,
+  ...NUMPAD.map(key => key.code),
 ])
