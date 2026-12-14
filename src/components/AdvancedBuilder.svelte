@@ -2,7 +2,7 @@
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
   import type { Action, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
   import { asAction } from '../lib/keycatalog'
-  import { actionLabel, hidLegend, MOD_FLAGS, NO_MODIFIERS } from '../lib/keycode'
+  import { actionLabel, hidLabel, MOD_FLAGS, NO_MODIFIERS } from '../lib/keycode'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { basicExtras, pickerLabel, pickerWidth, slotKeys } from '../lib/picker-groups'
   import { screens } from '../lib/screens.svelte'
@@ -81,13 +81,8 @@
 
   function slotName(action: Action) {
     if (typeof action === 'object' && 'LayerOn' in action) return `Layer ${action.LayerOn}`
-    if (typeof action === 'object' && 'Key' in action && typeof action.Key === 'object' && 'Hid' in action.Key) {
-      const { label, qualifier } = hidLegend(action.Key.Hid)
-      if (qualifier === 'left' || qualifier === 'right') {
-        return `${qualifier === 'left' ? 'Left' : 'Right'} ${action.Key.Hid.slice(1).replace('Gui', 'GUI')}`
-      }
-      return label
-    }
+    if (typeof action === 'object' && 'Key' in action && typeof action.Key === 'object' && 'Hid' in action.Key && action.Key.Hid.startsWith('Kp'))
+      return hidLabel(action.Key.Hid)
     return actionLabel(action)
   }
 

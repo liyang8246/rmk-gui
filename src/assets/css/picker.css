@@ -1,10 +1,10 @@
 @utility key-picker { display: flex; flex: 1; flex-direction: column; width: 100%; min-height: 0; min-width: 0; overflow: hidden; }
 @utility desktop-docked-picker { --picker-header: var(--tools-height); }
 @utility picker-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(128px, 1fr);
   align-items: center;
   flex: none;
-  flex-wrap: wrap;
   gap: 4px 12px;
   padding: 0 var(--tools-inset);
   min-height: var(--picker-header, 48px);
@@ -14,17 +14,16 @@
   align-items: center;
   gap: 4px;
   overflow-x: auto;
-  min-width: min(100%, 160px);
-  max-width: 100%;
-  margin-inline: -10px auto;
+  min-width: 0;
+  margin-left: -10px;
   height: var(--picker-header, 44px);
   padding-inline: 2px;
-  @media (max-width: 1150px) { flex: 1; }
 }
 @utility picker-search {
   position: relative;
   display: flex;
-  flex: 0 1 194px;
+  justify-self: end;
+  width: min(194px, 100%);
   align-items: center;
   min-width: 106px;
   height: 29px;
@@ -169,7 +168,7 @@
 }
 .dark :is(.picker-search,.tap-hold-slots) { background: var(--field-face); }
 .dark .numpad-title, .dark .picker-search input, .dark .picker-search input::placeholder { color: var(--label-ink); }
-@media (max-width: 1100px) {
+@media (max-width: 1130px) {
   .picker-tabs { gap: 2px; }
   .picker-tabs .tab-face { padding-inline: 7px; }
 }
@@ -178,8 +177,8 @@
   .picker-quick-columns { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 740px) {
-  .picker-header { padding: 0 8px 6px; }
-  .picker-tabs { margin-left: 0; }
+  .picker-header { display: flex; flex-wrap: wrap; padding: 0 8px 6px; }
+  .picker-tabs { flex: 1; min-width: min(100%, 160px); max-width: 100%; margin-left: 0; }
   .picker-column { width: calc(100% - 16px); }
   .picker-rows .picker-group, .layer-matrix .picker-group { grid-template-columns: minmax(0, 1fr); }
   .picker-builder-toolbar { flex-wrap: wrap; gap: 8px; }
@@ -218,7 +217,7 @@
 }
 @media (max-width: 1040px) {
   .picker-header { gap: 4px 7px; }
-  .picker-search { flex-basis: 128px; }
+  .picker-search { width: min(128px, 100%); }
 }
 
 .picker-slot-groups .layer-matrix { margin: 0; }

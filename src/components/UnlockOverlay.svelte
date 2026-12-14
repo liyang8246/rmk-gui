@@ -1,6 +1,6 @@
 <script lang='ts'>
   import { onMount } from 'svelte'
-  import { capLegend } from '../lib/legend'
+  import { ruleLegend } from '../lib/legend'
   import { toast } from '../lib/toast.svelte'
   import { keyboardStore } from '../stores'
   import Button from './ui/Button.svelte'
@@ -21,12 +21,10 @@
   const positions = $derived(status?.key_positions ?? [])
   const held = $derived(positions.length - (status?.remaining_keys ?? positions.length))
 
-  function keyLabel(row: number, col: number): string {
+  function keyLabel(row: number, col: number) {
     const action = keyboardStore.config?.keymap[0]?.[row]?.[col]
-    if (!action) return `R${row}C${col}`
-    const legend = capLegend(action, keyboardStore.device?.capabilities).main
-    // The base layer can hold a glyph with no name at this position.
-    return legend === '—' || legend === '▽' ? `R${row}C${col}` : legend
+    if (!action || action === 'No' || action === 'Transparent') return { label: `R${row}C${col}` }
+    return ruleLegend(action, keyboardStore.device?.capabilities)
   }
 
   onMount(() => {
@@ -72,7 +70,7 @@
           {#if i > 0}
             <span class='text-muted-foreground' aria-hidden='true'>+</span>
           {/if}
-          <KeyChip label={keyLabel(row, col)} readonly />
+          <KeyChip {...keyLabel(row, col)} readonly />
         {/each}
       </div>
 

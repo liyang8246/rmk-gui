@@ -1,7 +1,7 @@
-import type { DeviceCapabilities } from '../rynk'
+import type { DeviceCapabilities, KeyAction } from '../rynk'
 import { describe, expect, it } from 'vitest'
 import { NO_MODIFIERS } from './keycode'
-import { capLegend, pickerBindingLabel } from './legend'
+import { capLegend, pickerBindingLabel, ruleLegend } from './legend'
 
 const CAPS = { ble_enabled: true, num_ble_profiles: 3, dongle_profile: 3, is_split: false } as DeviceCapabilities
 
@@ -29,6 +29,30 @@ describe('capLegend', () => {
       .toBe('Hold RAlt')
     expect(capLegend({ Single: { KeyWithModifier: ['J', { ...NO_MODIFIERS, left_ctrl: true, left_alt: true, left_shift: true }] } }).tag)
       .toBe('+ LCAS')
+  })
+
+  it.each([['LShift', 'L'], ['RShift', 'R'], ['LCtrl', 'L'], ['RAlt', 'R']] as const)(
+    'keeps the side of a tapped %s separate from the hold action',
+    (code, side) => {
+      const action = { TapHold: [{ Key: { Hid: code } }, { Key: { Hid: 'K' } }, 0] } satisfies KeyAction
+      expect(capLegend(action)).toMatchObject({ side, tag: 'Hold K' })
+      expect(ruleLegend(action)).toMatchObject({ side, detail: 'Hold K' })
+      expect(pickerBindingLabel(action)).toContain(side === 'L' ? 'left · Hold K' : 'right · Hold K')
+    },
+  )
+
+  it('keeps the modifier count when both hands overflow the legend', () => {
+    const all = {
+      left_ctrl: true,
+      left_alt: true,
+      left_shift: true,
+      left_gui: true,
+      right_ctrl: true,
+      right_alt: true,
+      right_shift: true,
+      right_gui: true,
+    }
+    expect(capLegend({ Single: { KeyWithModifier: ['U', all] } }).tag).toBe('+ 8 mods')
   })
 
   it('passes the device through a tap-hold to both halves', () => {

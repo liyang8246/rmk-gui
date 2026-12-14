@@ -151,8 +151,14 @@ export function keySurface(width: number, height: number, large: boolean, rotati
   return surface
 }
 
+const reducedEffects = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
+
+function followsPointer(event: PointerEvent) {
+  return event.pointerType !== 'touch' && !reducedEffects.matches && document.hasFocus()
+}
+
 export function aimControl(event: PointerEvent) {
-  if (event.pointerType === 'touch' || matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce)').matches) return
+  if (!followsPointer(event)) return
   const element = event.currentTarget as HTMLElement
   const rect = element.getBoundingClientRect()
   element.style.setProperty('--shine-x', `${100 * clamp((event.clientX - rect.left) / rect.width)}%`)
@@ -172,7 +178,7 @@ export function aimKey(event: PointerEvent) {
     }
     key.style.setProperty('--face-size', `${width}/${height}`)
   }
-  if (event.pointerType === 'touch' || matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) return
+  if (!followsPointer(event)) return
   const rect = key.getBoundingClientRect()
   const angle = Number(rotation ?? 0) * Math.PI / 180
   const u = event.clientX - rect.left - rect.width / 2

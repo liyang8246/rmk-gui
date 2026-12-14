@@ -266,7 +266,7 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
     mask-position: 0 0;
     transition-timing-function: var(--hover-easing);
   }
-  .desktop-nav-row:not([aria-current]):enabled:hover { color: #35414d; }
+  .desktop-nav-row:not([aria-current]):enabled:hover { color: var(--nav-hover-ink, #35414d); }
   .desktop-nav-row:not([aria-current]):enabled:hover > svg { color: var(--label-ink); }
   .desktop-nav-row[aria-current]:hover, .desktop-primary:enabled:hover {
     background: linear-gradient(169deg, color-mix(in srgb, white, #fffcf9 var(--warmth)) 2%,
@@ -459,10 +459,21 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
 .dark .desktop-backplate, .dark body:has(.desktop-backplate) { background: #181c21; color: white; }
 .dark .desktop-shell { --warmth: 0%; background: #1c2025; }
 .dark .desktop-nav-group + .desktop-nav-group::before, .dark .desktop-device-row::after { background: var(--panel-edge); }
-.dark .desktop-sidebar { --hover-face: linear-gradient(105deg, #ffffff21, transparent 88%); }
+.dark .desktop-sidebar {
+  --nav-hover-ink: var(--text-ink);
+  --hover-face: linear-gradient(105deg, #ffffff21, transparent 88%);
+}
 .dark :is(.desktop-nav-row,.desktop-nav-row > svg,.desktop-tab,.layer-label,.auto-advance,.desktop-icon) { color: var(--label-ink); }
 .dark :is(.desktop-nav-row[aria-current], .desktop-primary):hover { background: var(--white-face); }
-@media (prefers-reduced-motion: reduce) {
+.dark :is(.desktop-nav-row[aria-current], .desktop-primary):enabled:active { background: var(--press-face); }
+.desktop-backplate[data-inactive] :is(.desktop-nav-row[aria-current], .desktop-primary)::after { display: none; }
+:root:not(.dark) .desktop-backplate[data-inactive] .desktop-nav-row[aria-current] {
+  color: #5f6a78;
+  background: #f1f3f6;
+  box-shadow: 0 0 0 0.5px #39536d18;
+  & > svg { color: #788696; }
+}
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .desktop-hover::before, .desktop-switch, .desktop-switch::after { transition: none; }
   :is(.desktop-nav-row[aria-current], .desktop-primary)::after { display: none; }
 }

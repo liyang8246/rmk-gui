@@ -37,7 +37,8 @@
     removeTitle = 'Remove',
   }: Props = $props()
   const text = $derived(label === 'Bksp' ? 'Backspace' : label === 'Gui' ? 'GUI' : label)
-  const width = $derived(side ? (emphasis ? 96 : 46) : Math.min(136, Math.max(minimum, emphasis ? 88 : 46, text.length * 8 + (emphasis ? 34 : 22))))
+  const labelWidth = $derived(side ? (emphasis ? 96 : 46) : text.length * 8 + (emphasis ? 34 : 22))
+  const width = $derived(Math.min(136, Math.max(minimum, emphasis ? 88 : 46, labelWidth, (detail?.length ?? 0) * 6 + 14)))
   const state = $derived(selected ? 'target' : 'rest')
 </script>
 

@@ -8,13 +8,13 @@ export type Tint = 'base' | 'mod' | 'layer' | 'macro' | 'wireless' | 'trns'
 
 export interface CapLegend {
   main: string
+  side?: 'L' | 'R'
   /// Second, smaller line: the hold target, the layer, or the modifier set.
   tag?: string
   tint: Tint
   icon?: string
 }
 
-const MODIFIER_KEY = /^[LR](?:Ctrl|Shift|Alt|Gui)$/
 /// The codes the design tints blue — they change how the board talks to a host,
 /// so they read as transport keys rather than as keys that type something.
 const TRANSPORT_KEY = /^System(?:Power|Sleep|Wake)$/
@@ -34,12 +34,24 @@ const KEY_ICONS: Partial<Record<HidKeyCode, string>> = {
   Down: 'rmk:arrow-down',
 }
 
+function hidCap(code: HidKeyCode): CapLegend {
+  const { label, qualifier } = hidLegend(code)
+  const side = qualifier === 'left' ? 'L' : qualifier === 'right' ? 'R' : undefined
+  return {
+    main: label === 'Gui' ? 'GUI' : label,
+    side,
+    icon: KEY_ICONS[code],
+    tint: side ? 'mod' : TRANSPORT_KEY.test(code) ? 'wireless' : 'base',
+  }
+}
+
 function layerLegend(op: string, layer: number): CapLegend {
   return { main: `${op} ${layer}`, tint: 'layer' }
 }
 
 function chordLegend(mods: ModifierCombination): string {
   const active = MOD_FLAGS.filter(([flag]) => mods[flag])
+  if (active.length > 4) return `${active.length} mods`
   if (active.length === 1) {
     const [side, name] = active[0]![0].split('_')
     return side![0]!.toUpperCase() + (name === 'gui' ? 'Gui' : name![0]!.toUpperCase() + name!.slice(1))
@@ -74,22 +86,13 @@ function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
     .with({ TriggerMacro: P.select() }, m => ({ main: `Macro ${m}`, tint: 'macro' as const }))
     .with({ Modifier: P.select() }, m => ({ main: modifierLabel(m), tint: 'mod' as const }))
     .with({ KeyWithModifier: P.select() }, ([k, m]) => ({
-      main: hidLabel(k),
+      ...hidCap(k),
       tag: `+ ${chordLegend(m)}`,
       tint: 'mod' as const,
     }))
     .with({ OneShotModifier: P.select() }, m => ({ main: 'OSM', tag: modifierLabel(m), tint: 'mod' as const }))
     .with({ OneShotKey: P.select() }, k => ({ main: 'OSK', tag: hidLabel(k), tint: 'mod' as const }))
-    .with({ Key: { Hid: P.select() } }, (code) => {
-      const { label, qualifier } = hidLegend(code)
-      const modifier = MODIFIER_KEY.test(code)
-      return {
-        main: code.endsWith('Shift') ? 'Shift' : label === 'Gui' ? 'GUI' : label,
-        tag: modifier ? qualifier?.[0]?.toUpperCase() : undefined,
-        icon: KEY_ICONS[code],
-        tint: (modifier ? 'mod' : TRANSPORT_KEY.test(code) ? 'wireless' : 'base') as Tint,
-      }
-    })
+    .with({ Key: { Hid: P.select() } }, hidCap)
     .with({ KeyboardControl: P.select() }, c => ({
       main: ({ ComboToggle: 'Combo', CapsWordToggle: 'Caps Word', ClearEeprom: 'Clear' } as Record<string, string>)[c] ?? humanize(c),
       tag: c === 'ComboToggle' ? 'Toggle' : c === 'ClearEeprom' ? 'EEPROM' : undefined,
@@ -118,22 +121,21 @@ export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLege
       const held = legend(hold)
       const tapped = legend(tap)
       const modifier = typeof hold === 'object' && 'Modifier' in hold ? chordLegend(hold.Modifier) : ''
-      const heldName = modifier || (held.tag && /^[LR]$/.test(held.tag) ? held.tag + held.main : held.main)
-      return { main: tapped.main, tag: `Hold ${heldName}`, tint: held.tint, ...(tapped.icon ? { icon: tapped.icon } : {}) }
+      const heldName = modifier || (held.side ?? '') + held.main
+      return { ...tapped, tag: `Hold ${heldName}`, tint: held.tint }
     })
     .with({ Morse: P.select() }, m => ({ main: `Morse ${m}`, tint: 'macro' as const }))
     .exhaustive()
 }
 
 export function ruleLegend(action: KeyAction, caps?: DeviceCapabilities) {
-  const { main, tag } = capLegend(action, caps)
-  const side = tag === 'L' || tag === 'R' ? tag : undefined
+  const { main, tag, side } = capLegend(action, caps)
   const direction: Record<string, string> = { '↓': 'Down', '↑': 'Up', '←': 'Left', '→': 'Right' }
-  return { label: direction[main] ?? main, side, detail: side ? undefined : tag }
+  return { label: direction[main] ?? main, side, detail: tag }
 }
 
 export function pickerBindingLabel(action: KeyAction, caps?: DeviceCapabilities): string {
   const { label, side, detail } = ruleLegend(action, caps)
-  const qualifier = side === 'L' ? 'left' : side === 'R' ? 'right' : detail
-  return qualifier ? `${label} · ${qualifier}` : label
+  const qualifier = side === 'L' ? 'left' : side === 'R' ? 'right' : undefined
+  return [label, qualifier, detail].filter(Boolean).join(' · ')
 }

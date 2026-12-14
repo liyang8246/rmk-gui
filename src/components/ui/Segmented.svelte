@@ -1,6 +1,7 @@
 <script lang='ts' generics='T extends string'>
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
+  import { revealActiveTab } from '../../lib/active-tab'
 
   interface Item {
     value: T
@@ -41,7 +42,7 @@
       style='height: {height}px'
       value={item.value}
     >
-      <span class='desktop-hover tab-face'>
+      <span class='desktop-hover tab-face' {@attach value === item.value ? revealActiveTab : undefined}>
         {#if item.icon}
           <Icon icon={item.icon} width={15} height={15} />
         {/if}

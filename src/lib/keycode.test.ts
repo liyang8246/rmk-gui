@@ -60,6 +60,11 @@ describe('keyActionLabel', () => {
     expect(keyActionText({ TapHold: [{ Key: { Hid: 'A' } }, { LayerOn: 1 }, 200] })).toBe('A / MO 1')
   })
 
+  it('distinguishes modifier sides and numeric keypad values in flat labels', () => {
+    expect(keyActionText({ TapHold: [{ Key: { Hid: 'LShift' } }, { Key: { Hid: 'RAlt' } }, 0] })).toBe('Left Shift / Right Alt')
+    expect(keyActionText({ Single: { Key: { Hid: 'Kp1' } } })).not.toBe(keyActionText({ Single: { Key: { Hid: 'Kc1' } } }))
+  })
+
   it('marks the empty slots apart', () => {
     expect(keyActionLabel('No')).toEqual({ main: '✕' })
     expect(keyActionLabel('Transparent')).toEqual({ main: '▽' })

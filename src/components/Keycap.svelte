@@ -53,10 +53,9 @@
   const legend = $derived(capLegend(action, caps))
   const transparent = $derived(action === 'Transparent' || action === 'No')
   const pad = $derived(Math.min(2.25, unit * 0.125))
-  const macro = $derived(/^Macro (\d+)$/.exec(legend.main))
+  const macro = $derived(legend.tag ? null : /^Macro (\d+)$/.exec(legend.main))
   const main = $derived(macro ? 'Macro' : legend.main)
   const detail = $derived(macro?.[1] ?? legend.tag)
-  const side = $derived(legend.tag === 'L' || legend.tag === 'R' ? legend.tag : undefined)
   const state = $derived(dragOver ? 'drag' : selected || pressed ? 'target' : 'rest')
   const iconSize = $derived(legend.tag?.startsWith('Hold ') ? 16 : legend.main === 'Space' ? 22 : legend.icon?.startsWith('rmk:arrow') ? 17 : 21)
   const faces = $derived([rect, rect2].filter(r => r !== undefined))
@@ -85,7 +84,7 @@
     data-height={height}
     data-legend={legend.main}
     data-profile={profileId}
-    data-side={side}
+    data-side={legend.side}
     data-role={detail?.startsWith('Hold ') ? 'hold' : detail?.startsWith('+ ') ? 'chord' : undefined}
     data-state={state}
     type='button'
@@ -121,7 +120,7 @@
             key-long
           `]}>{main}</span>
         {/if}
-        {#if detail && !side}
+        {#if detail}
           <span class='key-detail'>
             {#if detail.startsWith('Hold ')}<small>Hold</small> {detail.slice(5)}{:else}{detail}{/if}
           </span>
@@ -130,7 +129,7 @@
           <span class='tested-dot' aria-hidden='true'></span>
         {/if}
       </span>
-      {#if side}<span class='key-side' aria-hidden='true'>{side}</span>{/if}
+      {#if legend.side}<span class='key-side' aria-hidden='true'>{legend.side}</span>{/if}
       {#if profileId !== undefined}
         <span class='key-profile' aria-hidden='true'>@profile {profileId}</span>
       {/if}

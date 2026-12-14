@@ -258,18 +258,24 @@
 }
 .dark :is(.key-surface,.key-parameter)::before, .dark .key-parameter::after, .dark .key-surface > .key-glass { display: none; }
 .dark .key-engraving svg { color: inherit; }
+.dark .key-side { color: var(--label-ink); }
 .dark :is(.key-surface,.key-parameter):is([aria-pressed=true],[data-live],[data-drop],[data-state=match],:active) {
   background: color-mix(in srgb, var(--rmk-accent) 35%, #252a30);
   box-shadow: inset 0 0 0 1px var(--rmk-accent);
 }
 .dark :is(.key-surface,.key-parameter):hover { box-shadow: inset 0 0 0 1px var(--rmk-brand-darker); }
-@media (prefers-reduced-motion: reduce) {
-  .key-glass, .key-parameter { transition: none; }
+.desktop-backplate[data-inactive] :is(.key-glass, .key-parameter) { --shine: none; }
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .key-glass, .key-parameter {
+    transition: none;
+    --rim-angle: calc(153deg - var(--key-rotation, 0deg));
+    --shine: none;
+  }
 }
 @media (forced-colors: active) {
   .key-surface::before, .key-surface > .key-glass, .key-parameter::before, .key-parameter::after { display: none !important; }
   .key-surface, .key-parameter { outline: 1px solid ButtonText; }
-  :is(.key-surface,.key-parameter):is([aria-pressed=true],:active,[data-live]) { outline: 2px solid Highlight; }
+  :is(.key-surface,.key-parameter):is([aria-pressed=true],[data-state=target],[data-state=match],:active,[data-live]) { outline: 2px solid Highlight; }
 }
 
 .key-parameter[aria-pressed='false'] { --key-face: #f9fafb; color: #222a33; }

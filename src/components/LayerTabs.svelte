@@ -1,6 +1,7 @@
 <script lang='ts'>
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
+  import { revealActiveTab } from '../lib/active-tab'
 
   interface Props {
     count: number
@@ -37,7 +38,7 @@
         value={String(i)}
         aria-label='Layer {i}{defaultLayer === i ? ', default' : ''}'
       >
-        <span class='desktop-hover tab-face'>
+        <span class='desktop-hover tab-face' {@attach layer === i ? revealActiveTab : undefined}>
           {i}
           {#if i === defaultLayer}
             <Icon icon='rmk:star' class='default-layer' width={11} height={11} />

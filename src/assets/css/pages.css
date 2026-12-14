@@ -636,6 +636,9 @@
 .select-menu[data-scope] .menu-check { flex-basis: 14px; }
 .select-menu[data-scope] .menu-check svg { width: 14px; height: 14px; }
 .dark .select-menu[data-scope] { background: var(--surface); box-shadow: var(--panel-shadow); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .select-menu, .select-menu[data-scope] { background: var(--surface); backdrop-filter: none; }
+}
 .select-menu[data-swatch] {
   min-width: 174px;
   background: var(--surface);

@@ -3,6 +3,7 @@
   import type { DeviceCapabilities, HidKeyCode, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
+  import { revealActiveTab } from '../lib/active-tab'
   import { catalog } from '../lib/catalog.svelte'
   import { actionCatalog, asAction, asHidKey } from '../lib/keycatalog'
   import { basicExtras, categoryRows, pickerGroups, pickerLabel, pickerWidth, searchGroups } from '../lib/picker-groups'
@@ -125,7 +126,9 @@
     >
       {#each tabs as tab (tab.name)}
         <RadioGroup.Item class='desktop-tab' value={tab.name}>
-          <span class='desktop-hover tab-face'><span class='tab-caption' data-caption={tab.name}><span>{tab.name}</span></span></span>
+          <span class='desktop-hover tab-face' {@attach !searching && group === tab.name ? revealActiveTab : undefined}>
+            <span class='tab-caption' data-caption={tab.name}><span>{tab.name}</span></span>
+          </span>
         </RadioGroup.Item>
       {/each}
     </RadioGroup.Root>
