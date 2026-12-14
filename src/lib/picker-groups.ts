@@ -27,7 +27,7 @@ export function pickerGroups(catalog: CatalogGroup[]): CatalogGroup[] {
 export function basicExtras(catalog: CatalogGroup[]): CatalogGroup[] {
   const entries = catalog.filter(g => g.name === 'Basic' || g.name === 'Other').flatMap(g => g.entries)
   const order = ['Function keys', 'Mapping', 'International', 'Numpad', 'Editing', 'Language', 'Locking', 'Legacy']
-  const groups = grouped(entries.filter(e => !e.hid || !BOARD_CODES.has(e.hid)), ({ id, hid }) => {
+  const groups = grouped(entries.filter(e => !e.hid || (!BOARD_CODES.has(e.hid) && !/^(?:Ac[A-Z]|SnapShot|ScreenLock|Kb(?:Power|Mute|Volume))/.test(e.id))), ({ id, hid }) => {
     if (!hid) return 'Mapping'
     if (/^F(?:1[3-9]|2[0-4])$/.test(id)) return 'Function keys'
     if (/^(?:Nonus|International)/.test(id)) return 'International'
@@ -37,6 +37,7 @@ export function basicExtras(catalog: CatalogGroup[]): CatalogGroup[] {
     if (/^(?:Menu|Execute|Help|Select|Stop|Again|Undo|Cut|Copy|Paste|Find)$/.test(id)) return 'Editing'
     return 'Legacy'
   })
+  groups.find(g => g.name === 'Mapping')?.entries.sort((a, b) => a.id === 'transparent' ? -1 : b.id === 'transparent' ? 1 : 0)
   return groups.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name))
 }
 
@@ -56,7 +57,8 @@ export function slotKeys(catalog: CatalogGroup[], hold: boolean): CatalogGroup[]
     if (editing.includes(id)) return 'Editing'
     if (/^(?:Kp|NumLock)/.test(id)) return 'Numpad'
     if (/^(?:Left|Right|Up|Down|Home|End|Insert|PageUp|PageDown)$/.test(id)) return 'Navigation'
-    if (/^(?:Grave|Minus|Equal|LeftBracket|RightBracket|Backslash|NonusHash|NonusBackslash|Semicolon|Quote|Comma|Dot|Slash)$/.test(id)) return 'Punctuation'
+    if (id.startsWith('Nonus')) return 'International and language'
+    if (/^(?:Grave|Minus|Equal|LeftBracket|RightBracket|Backslash|Semicolon|Quote|Comma|Dot|Slash)$/.test(id)) return 'Punctuation'
     return entry.hid ? 'Other keyboard actions' : 'Mapping'
   })
   const order = ['Editing', 'Letters', 'Punctuation', 'Numbers', 'Navigation', 'Function keys', 'Modifiers', 'Numpad', 'Mapping', 'F13–F24', 'Other keyboard actions']
@@ -70,6 +72,10 @@ export function slotKeys(catalog: CatalogGroup[], hold: boolean): CatalogGroup[]
     { name: 'Media', entries: media.filter(e => !volume.includes(e.id)) },
     ...catalog.filter(g => g.name !== 'Basic' && g.name !== 'Media'),
   ].filter(group => group.entries.length > 0)
+  const navigation = ['Left', 'Down', 'Up', 'Right', 'Insert', 'Home', 'End', 'PageUp', 'PageDown']
+  const movement = basic.find(g => g.name === 'Navigation')
+  movement?.entries.sort((a, b) => navigation.indexOf(a.id) - navigation.indexOf(b.id))
+  extra.find(g => g.name === 'Volume')?.entries.sort((a, b) => volume.indexOf(a.id) - volume.indexOf(b.id))
   if (!hold) return [...basic, ...extra]
   return [
     ...basic.filter(g => g.name === 'Modifiers'),
@@ -78,4 +84,156 @@ export function slotKeys(catalog: CatalogGroup[], hold: boolean): CatalogGroup[]
     ...extra.filter(g => g.name !== 'Layer'),
     { name: 'Other layer actions', entries: layer.filter(e => !e.id.startsWith('MO ')) },
   ].filter(g => g.entries.length > 0)
+}
+
+const categories: Record<string, Record<string, string[]>> = {
+  Media: {
+    'Volume': ['AudioMute', 'AudioVolDown', 'AudioVolUp'],
+    'Playback': ['MediaPrevTrack', 'MediaPlayPause', 'MediaNextTrack', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaRewind', 'MediaFastForward'],
+    'Media controls': ['MediaEject', 'MediaStopEject', 'MediaRandomPlay', 'MediaRepeat', 'MediaSelect'],
+    'Brightness': ['BrightnessDown', 'BrightnessUp'],
+  },
+  Mouse: {
+    Pointer: ['MouseLeft', 'MouseUp', 'MouseDown', 'MouseRight'],
+    Buttons: ['MouseBtn1', 'MouseBtn3', 'MouseBtn2', 'MouseBtn4', 'MouseBtn5', 'MouseBtn6', 'MouseBtn7', 'MouseBtn8'],
+    Wheel: ['MouseWheelLeft', 'MouseWheelUp', 'MouseWheelDown', 'MouseWheelRight'],
+    Acceleration: ['MouseAccel0', 'MouseAccel1', 'MouseAccel2'],
+  },
+  System: {
+    'Power': ['SystemPower', 'SystemSleep', 'SystemWake'],
+    'Browser': ['WwwSearch', 'WwwHome', 'WwwFavorites', 'WwwBack', 'WwwForward', 'WwwRefresh', 'WwwStop'],
+    'Launch': ['Mail', 'Calculator', 'MyComputer', 'ControlPanel', 'Assistant', 'MissionControl', 'Launchpad'],
+    'App commands': ['AcNew', 'AcOpen', 'AcClose', 'AcExit', 'AcSave', 'AcPrint', 'AcProperties', 'SnapShot', 'ScreenLock'],
+    'App editing': ['AcUndo', 'AcRedo', 'AcCopy', 'AcCut', 'AcPaste', 'AcFind'],
+  },
+  Device: {
+    Firmware: ['Bootloader', 'Reboot', 'ClearEeprom'],
+    Combos: ['ComboOn', 'ComboOff', 'ComboToggle'],
+    Typing: ['CapsWordToggle'],
+  },
+}
+
+const labels: Record<string, string> = {
+  no: '—',
+  AudioMute: 'Mute',
+  AudioVolDown: 'Vol −',
+  AudioVolUp: 'Vol +',
+  MediaPrevTrack: 'Prev',
+  MediaPlayPause: 'Play / Pause',
+  MediaNextTrack: 'Next',
+  MediaPlay: 'Play',
+  MediaPause: 'Pause',
+  MediaStop: 'Stop',
+  MediaRewind: 'Rewind',
+  MediaFastForward: 'Fast Fwd',
+  MediaEject: 'Eject',
+  MediaStopEject: 'Stop / Eject',
+  MediaRandomPlay: 'Shuffle',
+  MediaRepeat: 'Repeat',
+  MediaSelect: 'Media select',
+  BrightnessDown: 'Bright −',
+  BrightnessUp: 'Bright +',
+  MouseLeft: 'Move ←',
+  MouseUp: 'Move ↑',
+  MouseDown: 'Move ↓',
+  MouseRight: 'Move →',
+  MouseBtn1: 'Left click',
+  MouseBtn2: 'Right click',
+  MouseBtn3: 'Middle click',
+  MouseBtn4: 'Back',
+  MouseBtn5: 'Forward',
+  MouseWheelLeft: 'Wheel ←',
+  MouseWheelUp: 'Wheel ↑',
+  MouseWheelDown: 'Wheel ↓',
+  MouseWheelRight: 'Wheel →',
+  SystemPower: 'Power',
+  SystemSleep: 'Sleep',
+  SystemWake: 'Wake',
+  WwwSearch: 'Web search',
+  WwwHome: 'Web home',
+  WwwFavorites: 'Bookmark',
+  WwwBack: 'Web back',
+  WwwForward: 'Web forward',
+  WwwRefresh: 'Reload',
+  WwwStop: 'Web stop',
+  Calculator: 'Calculator',
+  Assistant: 'Assistant',
+  Launchpad: 'Launchpad',
+  MyComputer: 'My files',
+  ControlPanel: 'Control panel',
+  MissionControl: 'Mission Control',
+  SnapShot: 'Snapshot',
+  ScreenLock: 'Screen lock',
+  ClearEeprom: 'Clear EEPROM',
+  CapsWordToggle: 'Caps Word',
+  ComboToggle: 'Toggle',
+  ComboOn: 'On',
+  ComboOff: 'Off',
+  Application: 'App',
+  NextKeyboardLayoutSelect: 'Next layout',
+  LockingCapsLock: 'Lock Caps',
+  LockingNumLock: 'Lock Num',
+  LockingScrollLock: 'Lock Scroll',
+  AlternateErase: 'Alt erase',
+  SystemRequest: 'SysRq',
+  ClearAgain: 'Clear again',
+  Crsel: 'CrSel',
+  Exsel: 'ExSel',
+  Backspace: 'Backspace',
+  KpEnter: 'Enter',
+  GraveEsc: 'Grave or Esc',
+  Repeat: 'Repeat last key',
+}
+
+export function pickerLabel(entry: CatalogEntry) {
+  const { id, label } = entry
+  if (id in labels) return labels[id]!
+  if (/^Ac[A-Z]/.test(id)) return id.slice(2)
+  if (id.startsWith('MouseBtn')) return `Button ${id.slice(8)}`
+  if (id.startsWith('MouseAccel')) return `Accel ${id.slice(10)}`
+  if (id.startsWith('International')) return `Intl ${id.slice(13)}`
+  if (id.startsWith('Language')) return `Lang ${id.slice(8)}`
+  if (id.startsWith('LOFF ')) return id.replace('LOFF', 'Off')
+  return label === 'Gui' ? 'GUI' : label
+}
+
+export function pickerWidth(label: string) {
+  return Math.max(33, Math.ceil(17 + label.length * 6.4))
+}
+
+export function categoryRows(category: string, groups: CatalogGroup[]): CatalogGroup[] {
+  const rows = categories[category]
+  if (!rows) return []
+  const entries = new Map(groups.flatMap(group => group.entries.map(entry => [entry.id, entry] as const)))
+  const result = Object.entries(rows).map(([name, ids]) => ({
+    name,
+    entries: ids.map(id => entries.get(id)).filter(entry => entry !== undefined),
+  })).filter(group => group.entries.length)
+  const claimed = new Set(Object.values(rows).flat())
+  for (const group of groups) {
+    if (category === 'Device' ? !['Control', 'Wireless', 'Light'].includes(group.name) : group.name !== category) continue
+    const extra = group.entries.filter(entry => !claimed.has(entry.id))
+    if (extra.length) result.push({ name: group.name, entries: extra })
+  }
+  return result
+}
+
+export function searchGroups(groups: CatalogGroup[], term: string): CatalogGroup[] {
+  const matches = new Map<string, CatalogEntry[]>()
+  const command = /^(?:mo|df|pdf|tg|to|osl|loff) \d+$/.test(term)
+  for (const group of groups) {
+    for (const entry of group.entries) {
+      const id = entry.id
+      let section = group.name
+      if (id === 'KpEqualAs400') section = 'Compatibility'
+      else if (id.startsWith('Kp') || id === 'NumLock') section = 'Numpad'
+      else if (id.startsWith('Nonus')) section = 'Non-US'
+      const keywords = [entry.label, pickerLabel(entry), entry.title, id, section, entry.sub]
+      if (command ? id.toLowerCase() !== term : !keywords.join(' ').toLowerCase().includes(term)) continue
+      const row = matches.get(section) ?? []
+      row.push(entry)
+      matches.set(section, row)
+    }
+  }
+  return Array.from(matches, ([name, entries]) => ({ name, entries }))
 }

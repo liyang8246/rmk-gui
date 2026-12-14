@@ -1,6 +1,7 @@
 <script lang='ts'>
   import type { Snippet } from 'svelte'
   import { Button as BitsButton } from 'bits-ui'
+  import { aimControl } from '../../lib/key-reflection'
 
   interface Props {
     variant?: 'brand' | 'outline'
@@ -12,6 +13,7 @@
     children: Snippet
   }
 
+  const description = $props.id()
   const {
     variant = 'outline',
     size = 'default',
@@ -29,9 +31,11 @@
   `, size === 'sm'
       ? `h-7`
       : `h-[30px]`, klass]}
-  {title}
+  onpointermove={variant === 'brand' ? aimControl : undefined}
+  aria-describedby={title ? description : undefined}
   {disabled}
   {onclick}
 >
   {@render children()}
 </BitsButton.Root>
+{#if title}<span id={description} hidden>{title}</span>{/if}

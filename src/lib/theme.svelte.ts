@@ -2,7 +2,7 @@ export type Theme = 'light' | 'dark'
 
 export const ACCENTS = [
   { label: 'Mist blue', value: '#406f9b' },
-  { label: 'Pearl orange', value: '#bb6f48' },
+  { label: 'Pearl orange', value: '#ae5429' },
 ] as const
 
 const THEME_KEY = 'rmk-theme'
@@ -36,6 +36,9 @@ class ThemeState {
     this.#accent = value.toLowerCase()
     localStorage.setItem(ACCENT_KEY, this.#accent)
     document.documentElement.style.setProperty('--rmk-accent', this.#accent)
+    const red = Number.parseInt(value.slice(1, 3), 16)
+    const blue = Number.parseInt(value.slice(5, 7), 16)
+    document.documentElement.style.setProperty('--warmth', `${Math.min(1, Math.max(0, (red - blue) / 133)) * 100}%`)
     return true
   }
 }

@@ -2,6 +2,7 @@
   import type { ScreenId } from '../lib/screens.svelte'
   import type { Variant } from '../rynk'
   import Icon from '@iconify/svelte'
+  import { aimControl } from '../lib/key-reflection'
   import { SCREENS, screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
@@ -18,7 +19,7 @@
 
   const { collapsed, variant, ontoggle, onswitch }: Props = $props()
   const device = $derived(keyboardStore.device)
-  const name = $derived(device?.info.product_name.trim() || 'Keyboard')
+  const name = $derived(keyboardStore.isDemo ? variant?.name : device?.info.product_name.trim() || 'Keyboard')
   const lock = $derived(keyboardStore.status?.lockStatus)
   const lockable = $derived((lock?.key_positions.length ?? 0) > 0)
   const groups = [
@@ -36,13 +37,12 @@
 {#snippet link(id: ScreenId)}
   {@const entry = SCREENS.find(screen => screen.id === id)!}
   {@const current = screens.current === entry.id}
-  {@const disabled = keyboardStore.isDemo && (id === 'tester' || id === 'device')}
   <button
     type='button'
-    class='desktop-nav-row desktop-hover'
+    class='desktop-hover desktop-nav-row'
     aria-current={current ? 'page' : undefined}
     aria-label={entry.label}
-    {disabled}
+    onpointermove={current ? aimControl : undefined}
     onclick={() => screens.go(entry.id)}
   >
     <Icon icon={entry.icon} width={16} height={16} />
@@ -52,10 +52,11 @@
 
 <aside class='desktop-sidebar' aria-label='Workspace'>
   <div class='desktop-sidebar-tools'>
-    <IconBtn icon='lucide:panel-left' title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onclick={ontoggle} />
+    <div class='window-lights' aria-hidden='true'><i></i><i></i><i></i></div>
+    <IconBtn icon='rmk:panel-left' size={29} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onclick={ontoggle} />
   </div>
 
-  <nav class='noscroll desktop-navigation' aria-label='Workspace pages'>
+  <nav class='desktop-navigation noscroll' aria-label='Workspace pages'>
     {#each groups as group (group.name)}
       <div class='desktop-nav-group' role='group' aria-label={group.name}>
         {#each group.screens as id (id)}
@@ -69,7 +70,7 @@
     {#if lock?.locked}
       <button
         type='button'
-        class='desktop-nav-row desktop-hover'
+        class='desktop-hover desktop-nav-row'
         aria-label='Unlock keyboard'
         disabled={!lockable}
         onclick={() => (unlocking = true)}
@@ -78,14 +79,14 @@
         {#if !collapsed}<span>Locked</span>{/if}
       </button>
     {:else if lockable}
-      <button type='button' class='desktop-nav-row desktop-hover' aria-label='Lock keyboard' onclick={relock}>
+      <button type='button' class='desktop-hover desktop-nav-row' aria-label='Lock keyboard' onclick={relock}>
         <Icon icon='lucide:lock-open' width={16} height={16} />
         {#if !collapsed}<span>Lock keyboard</span>{/if}
       </button>
     {/if}
     {@render link('settings')}
     <button
-      class='desktop-nav-row desktop-hover desktop-device-row'
+      class='desktop-hover desktop-device-row desktop-nav-row'
       type='button'
       aria-label='Switch keyboard, {name}'
       onclick={onswitch}
@@ -99,7 +100,7 @@
       </span>
       {#if !collapsed}
         <span>{name}</span>
-        <Icon icon='lucide:chevrons-up-down' width={12} height={12} />
+        <Icon icon='rmk:chevrons-up-down' width={12} height={12} />
       {/if}
     </button>
   </div>

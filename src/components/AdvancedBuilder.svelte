@@ -2,9 +2,9 @@
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
   import type { Action, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
   import { asAction } from '../lib/keycatalog'
-  import { actionLabel, MOD_FLAGS, NO_MODIFIERS } from '../lib/keycode'
+  import { actionLabel, hidLegend, MOD_FLAGS, NO_MODIFIERS } from '../lib/keycode'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
-  import { basicExtras, slotKeys } from '../lib/picker-groups'
+  import { basicExtras, pickerLabel, pickerWidth, slotKeys } from '../lib/picker-groups'
   import { screens } from '../lib/screens.svelte'
   import { keyboardStore } from '../stores'
   import KeyboardBasic from './KeyboardBasic.svelte'
@@ -70,8 +70,25 @@
     return slotKeys(validGroups, slot === 'hold')
   })
 
+  function lines(row: CatalogGroup) {
+    const split = ({ 'Letters': 13, 'Function keys': 6, 'Navigation': 4 } as Record<string, number>)[row.name]
+    return split ? [row.entries.slice(0, split), row.entries.slice(split)] : [row.entries]
+  }
+
   const quickLeft = ['Editing', 'Letters', 'Punctuation', 'Numbers']
   const quickRight = ['Navigation', 'Function keys', 'Volume']
+
+  function slotName(action: Action) {
+    if (typeof action === 'object' && 'LayerOn' in action) return `Layer ${action.LayerOn}`
+    if (typeof action === 'object' && 'Key' in action && typeof action.Key === 'object' && 'Hid' in action.Key) {
+      const { label, qualifier } = hidLegend(action.Key.Hid)
+      if (qualifier === 'left' || qualifier === 'right') {
+        return `${qualifier === 'left' ? 'Left' : 'Right'} ${action.Key.Hid.slice(1).replace('Gui', 'GUI')}`
+      }
+      return label
+    }
+    return actionLabel(action)
+  }
 
   function switchSlot(next: Slot) {
     slot = next
@@ -101,13 +118,17 @@
   }
 </script>
 
-{#snippet choices(entries: CatalogEntry[])}
+{#snippet choices(entries: CatalogEntry[], type = '')}
   <div class='picker-key-row'>
     {#each entries as entry (entry.id)}
+      {@const label = type === 'layer' ? entry.id.replace('MO ', 'Layer ') : pickerLabel(entry)}
       <MiniKey
-        label={entry.label}
+        {label}
+        height={kind === 'tap-hold' ? 28 : 32}
+        width={type === 'modifier' ? 59 : type === 'layer' ? 64 : pickerWidth(label)}
+        action={entry.action}
+        draggable={false}
         title={entry.title}
-        w={Math.min(3, Math.max(1, entry.label.length * 0.19))}
         onpick={() => pick(entry)}
       />
     {/each}
@@ -116,17 +137,19 @@
 
 {#snippet choiceGroups(rows: CatalogGroup[])}
   {#each rows as row (row.name)}
-    <section>
+    <section class='picker-group'>
       <h3>{row.name}</h3>
-      {#if row.name === 'Modifiers'}
+      {#if row.name === 'Modifiers' && slot === 'hold'}
         {#each ['Left', 'Right'] as side (side)}
-          <div class='mb-1 flex items-center gap-2'>
-            <span class='w-10 text-xs text-muted-foreground'>{side}</span>
-            {@render choices(row.entries.filter(entry => entry.id.startsWith(side[0]!)))}
+          <div class='modifier-row'>
+            <span class='modifier-side'>{side}</span>
+            {@render choices(row.entries.filter(entry => entry.id.startsWith(side[0]!)), 'modifier')}
           </div>
         {/each}
       {:else}
-        {@render choices(row.entries)}
+        {#each lines(row) as line (line[0]?.id)}
+          {@render choices(line, row.name === 'Momentary layers' ? 'layer' : '')}
+        {/each}
       {/if}
     </section>
   {/each}
@@ -136,17 +159,17 @@
   {#if kind === 'tap-hold'}
     <div class='picker-builder-toolbar'>
       <div class='tap-hold-slots' role='group' aria-label='Tap and Hold'>
-        <button class='desktop-hover desktop-tab gap-2' type='button' data-active={slot === 'tap' || undefined} aria-pressed={slot === 'tap'} onclick={() => switchSlot('tap')}>
-          Tap <span>{tap === undefined ? '—' : actionLabel(tap)}</span>
+        <button class='slot-choice' type='button' data-active={slot === 'tap' || undefined} aria-pressed={slot === 'tap'} onclick={() => switchSlot('tap')}>
+          Tap <span>{tap === undefined ? '—' : slotName(tap)}</span>
         </button>
-        <button class='desktop-hover desktop-tab gap-2' type='button' data-active={slot === 'hold' || undefined} aria-pressed={slot === 'hold'} onclick={() => switchSlot('hold')}>
-          Hold <span>{hold === undefined ? '—' : actionLabel(hold)}</span>
+        <button class='slot-choice' type='button' data-active={slot === 'hold' || undefined} aria-pressed={slot === 'hold'} onclick={() => switchSlot('hold')}>
+          Hold <span>{hold === undefined ? '—' : slotName(hold)}</span>
         </button>
       </div>
       <div class='flex items-center gap-1.5 text-xs text-muted-foreground'>
-        Profile
         <Select
           label='Profile'
+          prefix='Profile'
           value={String(profile)}
           items={[
             { value: String(DEFAULT_PROFILE), label: 'Default' },
@@ -158,10 +181,10 @@
       </div>
     </div>
   {:else}
-    <div class='picker-builder-toolbar flex-wrap'>
+    <div class='picker-builder-toolbar modifier-toolbar'>
       <span class='text-xs text-muted-foreground'>With modifiers</span>
       {#each ['left', 'right'] as side (side)}
-        <div class='flex flex-wrap gap-1' role='group' aria-label={`${side} modifiers`}>
+        <div class='modifier-cluster' role='group' aria-label={`${side} modifiers`}>
           {#each MOD_FLAGS.filter(([flag]) => flag.startsWith(side)) as [flag] (flag)}
             <ToggleChip pressed={mods[flag]} onclick={() => (editedMods = { ...mods, [flag]: !mods[flag] })}>
               {flag.replace('_ctrl', ' Ctrl').replace('_shift', ' Shift').replace('_alt', ' Alt').replace('_gui', ' GUI').replace(/^./, letter => letter.toUpperCase())}
@@ -176,6 +199,7 @@
   {/if}
 
   {#if kind === 'modifiers' && armed && !query}
+    <h3 class='modifier-caption'>Key</h3>
     <KeyboardBasic onpick={pickHid} />
   {/if}
   {#if kind === 'tap-hold' && !query}
@@ -186,14 +210,16 @@
     {/if}
     <div class='picker-quick-columns picker-slot-groups'>
       <div>{@render choiceGroups(shown.filter(g => quickLeft.includes(g.name)))}</div>
-      <div>{@render choiceGroups(shown.filter(g => quickRight.includes(g.name)))}</div>
+      <div>{@render choiceGroups(shown.filter(g => quickRight.includes(g.name) && !(slot === 'hold' && g.name === 'Volume')))}</div>
     </div>
     <div class='picker-slot-groups'>
-      {@render choiceGroups(shown.filter(g => !quickLeft.includes(g.name) && !quickRight.includes(g.name)
+      {@render choiceGroups(shown.filter(g => !quickLeft.includes(g.name) && (!quickRight.includes(g.name) || (slot === 'hold' && g.name === 'Volume'))
         && !(slot === 'hold' && (g.name === 'Modifiers' || g.name === 'Momentary layers'))))}
     </div>
   {:else if kind === 'tap-hold' || armed}
-    <div class='picker-slot-groups'>
+    <div class={kind === 'modifiers' && !query
+      ? 'picker-groups picker-rows'
+      : `picker-slot-groups`}>
       {@render choiceGroups(shown)}
     </div>
   {/if}

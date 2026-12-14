@@ -21,14 +21,17 @@ const TRANSPORT_KEY = /^System(?:Power|Sleep|Wake)$/
 const TRANSPORT_CONTROL = /^(?:Bootloader|Reboot|Output)/
 
 const KEY_ICONS: Partial<Record<HidKeyCode, string>> = {
-  Backspace: 'lucide:delete',
-  Enter: 'lucide:corner-down-left',
-  Tab: 'lucide:arrow-right-to-line',
-  Space: 'lucide:space',
-  Left: 'lucide:arrow-left',
-  Right: 'lucide:arrow-right',
-  Up: 'lucide:arrow-up',
-  Down: 'lucide:arrow-down',
+  Backspace: 'rmk:key-backspace',
+  Enter: 'rmk:key-enter',
+  KpEnter: 'rmk:key-enter',
+  LShift: 'rmk:key-shift',
+  RShift: 'rmk:key-shift',
+  Tab: 'rmk:key-tab',
+  Space: 'rmk:key-space',
+  Left: 'rmk:arrow-left',
+  Right: 'rmk:arrow-right',
+  Up: 'rmk:arrow-up',
+  Down: 'rmk:arrow-down',
 }
 
 function layerLegend(op: string, layer: number): CapLegend {
@@ -81,7 +84,7 @@ function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
       const { label, qualifier } = hidLegend(code)
       const modifier = MODIFIER_KEY.test(code)
       return {
-        main: code.endsWith('Shift') ? '⇧' : label,
+        main: code.endsWith('Shift') ? 'Shift' : label === 'Gui' ? 'GUI' : label,
         tag: modifier ? qualifier?.[0]?.toUpperCase() : undefined,
         icon: KEY_ICONS[code],
         tint: (modifier ? 'mod' : TRANSPORT_KEY.test(code) ? 'wireless' : 'base') as Tint,
@@ -105,7 +108,7 @@ function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
 export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLegend {
   const legend = (a: Action) => actionLegend(a, caps)
   return match(action)
-    .with('No', () => ({ main: '✕', tint: 'trns' as const }))
+    .with('No', () => ({ main: '—', tint: 'trns' as const }))
     .with('Transparent', () => ({ main: '▽', tint: 'trns' as const }))
     .with({ Single: P.select() }, legend)
     .with({ Tap: P.select() }, a => ({ ...legend(a), tag: 'tap' }))
@@ -122,32 +125,9 @@ export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLege
     .exhaustive()
 }
 
-/// A multi-word legend wraps, so what has to fit the width is its longest word,
-/// not the whole string: `Caps Word Toggle` needs room for `Toggle`, not for all
-/// sixteen characters.
-function longestWord(text: string): number {
-  return Math.max(...text.split(' ').map(w => w.length))
-}
-
-/// Cap type scales down as the legend gets longer, so a 6-character binding
-/// still fits a 1u key. Sizes are the design's fractions of the key unit.
-export function capFontSize(text: string, unit: number): number {
-  const n = longestWord(text)
-  if (n <= 1) return Math.round(unit * 0.3)
-  if (n <= 2) return Math.round(unit * 0.24)
-  if (n <= 4) return Math.round(unit * 0.19)
-  return Math.round(unit * 0.15)
-}
-
-/// Three steps, never a continuous ramp: legends of similar length should look
-/// identical, and only a genuinely long one should drop a size.
-export type LabelSize = 'lg' | 'md' | 'sm'
-
-export function labelSize(text: string): LabelSize {
-  const n = longestWord(text)
-  // A wrapped label needs room for its other lines too, so `MO 0` and `Vol +`
-  // stay at the middle size rather than jumping to the largest on a short word.
-  if (n <= 2 && !text.includes(' ')) return 'lg'
-  if (n <= 5) return 'md'
-  return 'sm'
+export function ruleLegend(action: KeyAction, caps?: DeviceCapabilities) {
+  const { main, tag } = capLegend(action, caps)
+  const side = tag === 'L' || tag === 'R' ? tag : undefined
+  const direction: Record<string, string> = { '↓': 'Down', '↑': 'Up', '←': 'Left', '→': 'Right' }
+  return { label: direction[main] ?? main, side, detail: side ? undefined : tag }
 }

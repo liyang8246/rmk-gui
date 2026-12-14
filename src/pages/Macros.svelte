@@ -15,7 +15,7 @@
   import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
-  import { actionLabel } from '../lib/keycode'
+  import { ruleLegend } from '../lib/legend'
   import { fromSteps, MAX_DELAY_MS, moveStep, stepKeys, toSteps, validateMacro } from '../lib/macro-editor'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
@@ -147,15 +147,12 @@
     if (step && 'action' in step) replaceStep(target.slot, target.at, { ...step, action })
   }
 
-  function stepName(step: MacroStep): string {
-    return 'action' in step ? actionLabel(step.action) : ''
-  }
 </script>
 
 <ScreenScroll title='Macros'>
   {#snippet actions()}
     {#if space > 0}
-      <span class='self-center text-xs text-muted-foreground tabular-nums'>
+      <span class='page-count'>
         {used} / {space} {demo ? 'slots' : 'bytes'}
       </span>
       <Button
@@ -164,7 +161,7 @@
         title={newTitle}
         onclick={add}
       >
-        <Icon icon='lucide:plus' width={15} height={15} />
+        <Icon icon='rmk:plus' width={15} height={15} />
         New macro
       </Button>
     {/if}
@@ -177,7 +174,7 @@
       <p class='mb-3 text-sm text-muted-foreground'>Macros are read-only on this keyboard.</p>
     {/if}
 
-    <div class='flex flex-col gap-3'>
+    <div class='rule-list'>
       {#each visible as entry (entry.slot)}
         {@const steps = entry.steps}
         {@const keys = stepKeys(steps)}
@@ -247,47 +244,36 @@
                     ondragend={endDrag}
                     onkeydown={e => nudge(e, entry.slot, i)}
                   >
-                    <Icon icon='lucide:grip-vertical' width={14} height={14} />
+                    <Icon icon='rmk:grip-vertical' width={14} height={14} />
                   </button>
                   <span class='w-4.5 text-right text-xs text-muted-foreground'>{i + 1}</span>
-                  <span class='macro-step-kind text-xs'>
+                  <span class='macro-step-kind'>
                     {STEP_KINDS.find(k => k.kind === step.kind)?.label}
                   </span>
 
                   {#if step.kind === 'text'}
-                    <input
-                      class={`
-                        h-8 min-w-0 flex-1 basis-full rounded-md border
-                        border-input bg-background px-2.5 text-[12.5px]
-                        text-foreground outline-none
-                        sm:basis-0
-                      `}
-                      aria-label='Text for step {i + 1}'
-                      disabled={locked}
-                      value={step.value}
-                      onchange={e => replaceStep(entry.slot, i, { kind: 'text', value: e.currentTarget.value })}
+                    <input class='macro-text' aria-label='Text for step {i + 1}'
+                           disabled={locked}
+                           value={step.value}
+                           onchange={e => replaceStep(entry.slot, i, { kind: 'text', value: e.currentTarget.value })}
                     />
                   {:else if step.kind === 'delay'}
-                    <input
-                      class={`
-                        h-8 w-28 rounded-md border border-input bg-background
-                        px-2.5 font-mono text-[12.5px] text-foreground
-                        outline-none
-                      `}
-                      type='number'
-                      min='0'
-                      max={MAX_DELAY_MS}
-                      aria-label='Delay for step {i + 1}'
-                      disabled={locked}
-                      value={step.ms}
-                      onchange={e => replaceStep(entry.slot, i, { kind: 'delay', ms: e.currentTarget.valueAsNumber || 0 })}
+                    <input class='desktop-number'
+                           type='number'
+                           min='0'
+                           max={MAX_DELAY_MS}
+                           aria-label='Delay for step {i + 1}'
+                           disabled={locked}
+                           value={step.ms}
+                           onchange={e => replaceStep(entry.slot, i, { kind: 'delay', ms: e.currentTarget.valueAsNumber || 0 })}
                     />
                     <span class='text-xs text-muted-foreground'>ms</span>
                   {:else if step.kind === 'pause'}
                     <span class='text-xs text-muted-foreground'>Continue when the macro key is released</span>
                   {:else}
                     <KeyChip
-                      label={stepName(step)}
+                      {...ruleLegend({ Single: step.action }, caps)}
+                      selected={picking?.slot === entry.slot && picking.at === i}
                       title='Change the key for step {i + 1}'
                       disabled={locked}
                       onclick={() => (picking = { slot: entry.slot, at: i })}
@@ -296,7 +282,7 @@
 
                   <span class='flex-1'></span>
                   <IconBtn
-                    icon='lucide:x'
+                    icon='rmk:x'
                     title='Remove step {i + 1}'
                     size={28}
                     disabled={locked}
@@ -311,7 +297,7 @@
             </p>
           {/if}
 
-          <div class='flex items-center'>
+          <div class='rule-add'>
             {#if !locked && (demo || used < space)}
               <Select
                 label='Add step to Macro {entry.slot}'
@@ -334,11 +320,13 @@
 </ScreenScroll>
 
 {#if picking}
+  {@const step = slots[picking.slot]?.[picking.at]}
   <Overlay
-    title='Step key'
-    subtitle='Macro {picking.slot} · step {picking.at + 1}'
+    title='Change step key'
+    current={step && 'action' in step ? ruleLegend({ Single: step.action }, caps).label : undefined}
+    subtitle='Macro {picking.slot} · Step {picking.at + 1}'
     onclose={() => (picking = null)}
   >
-    <KeycodeSelect {caps} macroOnly onpick={pickKey} />
+    <KeycodeSelect {caps} macroOnly binding={step && 'action' in step ? { Single: step.action } : undefined} onpick={pickKey} />
   </Overlay>
 {/if}

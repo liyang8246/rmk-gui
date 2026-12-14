@@ -2,11 +2,9 @@
   import Icon from '@iconify/svelte'
   import LayoutProjection from '../components/LayoutProjection.svelte'
   import Button from '../components/ui/Button.svelte'
-  import Card from '../components/ui/Card.svelte'
   import ConfirmOverlay from '../components/ui/ConfirmOverlay.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
-  import Pill from '../components/ui/Pill.svelte'
-  import Row from '../components/ui/Row.svelte'
+  import IconBtn from '../components/ui/IconBtn.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import { activeOutput, batteryCells, firmwareVersion, formFactor, outputLabel } from '../lib/device'
   import { renderVariants } from '../lib/layout'
@@ -22,6 +20,7 @@
     const variants = renderVariants(device?.layout, caps)
     return variants[device?.layout.default_variant ?? 0] ?? variants[0]
   })
+  const layoutName = $derived(formFactor(device))
   const profiles = $derived(caps?.ble_enabled ? status?.connectionStatus.ble ?? [] : [])
   const locked = $derived(status?.lockStatus.locked ?? true)
 
@@ -72,30 +71,36 @@
 </script>
 
 <ScreenScroll title='Device'>
-  <div class='
-    mb-6 grid grid-cols-1 gap-5
-    sm:grid-cols-2
-  '>
+  {#snippet actions()}
+    <Button onclick={() => deviceStore.disconnect()}>{keyboardStore.isDemo ? 'Exit demo' : 'Disconnect'}</Button>
+  {/snippet}
+  <div class='device-info'>
     <section>
-      <div class='mb-4 flex items-center gap-3'>
+      <div class='device-identity'>
         {#if variant}
-          <LayoutProjection {variant} class='h-10 w-22 flex-none text-brand' />
+          <LayoutProjection {variant} class='h-6 w-[38px] flex-none text-brand' />
         {/if}
         <div class='min-w-0'>
-          <h2 class='text-sm font-medium wrap-anywhere'>{keyboardStore.connection?.label}</h2>
-          <p class='text-xs text-muted-foreground'>{formFactor(device)}</p>
+          <h2>{keyboardStore.connection?.label}</h2>
+          <p>{caps?.is_split ? 'Split keyboard' : layoutName === 'default' ? 'Keyboard' : layoutName}</p>
         </div>
+        {#if !keyboardStore.isDemo}
+          <span class='device-connected'><Icon icon='rmk:check' width={13} />Connected</span>
+        {/if}
       </div>
-      <FieldRow label='Keyboard output'>{output}</FieldRow>
-      <FieldRow label='RMK firmware'>{firmwareVersion(device)}</FieldRow>
-      <FieldRow label='Rynk protocol'>{device?.version.major}.{device?.version.minor}</FieldRow>
+      <FieldRow label='Output'>
+        <span class='readout'>
+          {#if output !== '—'}<Icon icon={output === 'USB' ? 'rmk:usb' : 'rmk:bluetooth'} width={15} />{/if}
+          {output}
+        </span>
+      </FieldRow>
     </section>
-
     <section>
-      <h2 class='mb-3 text-sm font-medium'>Battery</h2>
+      <h2>Battery</h2>
       {#each cells as cell, i (cell.label || i)}
-        <FieldRow label={cell.label || 'Keyboard'}>
-          <div class='h-1.5 w-24 overflow-hidden rounded-full bg-muted'>
+        <div class='battery-row'>
+          <span>{cell.label === 'L' ? 'Left' : cell.label === 'R' ? 'Right' : cell.label || 'Keyboard'}</span>
+          <div class='h-1.5 overflow-hidden rounded-full bg-muted'>
             <div
               class={['h-full rounded-full', (cell.level ?? 0) > 20
                 ? 'bg-brand'
@@ -103,100 +108,60 @@
               style:width='{cell.level}%'
             ></div>
           </div>
-          <span class='min-w-10 text-right tabular-nums'>{cell.level}%</span>
-        </FieldRow>
+          <span>{cell.level}%</span>
+        </div>
       {:else}
-        <p class='text-xs text-muted-foreground'>Unavailable</p>
+        <p class='readout'>Unavailable</p>
       {/each}
     </section>
   </div>
-
-  <section class='mb-6'>
-    <h2 class='mb-2 text-sm font-medium'>Keyboard commands</h2>
-    <FieldRow label='Restart keyboard'><Button onclick={reboot}>Restart</Button></FieldRow>
-    {#if caps?.storage_enabled}
-      <FieldRow label='Reset stored settings'>
-        <Button onclick={() => (confirming = { kind: 'reset' })}>
-          <Icon icon='lucide:trash-2' width={14} height={14} />
-          Reset
-        </Button>
-      </FieldRow>
+  {#if caps?.ble_enabled}
+    <section>
+      <h2>Bluetooth profiles</h2>
+      {#each profiles.entries() as [slot, profile] (slot)}
+        {@const selected = slot === status?.connectionStatus.selected}
+        {@const dongle = slot === caps.dongle_profile}
+        <div class='device-profile'>
+          <div class='profile-name'>
+            {dongle ? 'Dongle' : `Profile ${slot}`}
+            {#if selected}<span class='active-profile'><Icon icon='rmk:check' width={13} />Active</span>{/if}
+            <span class='readout'>{profile.state === 'Inactive' ? (profile.bonded ? 'Paired' : 'Unpaired') : profile.state}</span>
+          </div>
+          <div class='flex max-w-full flex-wrap items-center gap-2'>
+            {#if !selected}
+              <Button onclick={() => {
+                if (bluetoothSession && caps?.max_connections === 1 && !profile.bonded) confirming = { kind: 'switch', slot }
+                else switchProfile(slot)
+              }}>Switch</Button>
+            {:else if profile.state === 'Connected'}
+              <Button disabled={locked} onclick={() => (confirming = { kind: 'pairing', slot })}>Re-pair…</Button>
+            {/if}
+            <IconBtn
+              icon='rmk:trash-2'
+              title='Clear profile {slot}'
+              disabled={locked}
+              onclick={() => (confirming = { kind: 'clear', slot })}
+            />
+          </div>
+        </div>
+      {/each}
+      <p class='device-helper'>Start pairing on the keyboard.</p>
+    </section>
+  {/if}
+  <section>
+    <h2>Firmware</h2>
+    <FieldRow label='Installed'>
+      <span class='readout'>RMK {firmwareVersion(device).replace(/^v/, '')} · Rynk {device?.version.major}.{device?.version.minor}</span>
+    </FieldRow>
+    {#if !keyboardStore.isDemo}
+      <FieldRow label='Restart keyboard'><Button onclick={reboot}>Restart</Button></FieldRow>
+      {#if caps?.storage_enabled}
+        <FieldRow label='Reset stored settings'>
+          <Button onclick={() => (confirming = { kind: 'reset' })}>Reset</Button>
+        </FieldRow>
+      {/if}
     {/if}
   </section>
-
-  <Card flush>
-    <div class='mb-2 text-sm font-medium text-foreground'>
-      Bluetooth profiles
-    </div>
-    {#if !caps?.ble_enabled}
-      <p class='px-4 pb-2.5 text-xs text-muted-foreground'>This firmware was built without Bluetooth.</p>
-    {:else if caps.max_connections > 1}
-      <p class='px-4 pb-2.5 text-xs text-muted-foreground'>
-        Up to {caps.max_connections} simultaneous Bluetooth connections.
-      </p>
-    {/if}
-
-    {#each profiles.entries() as [slot, profile] (slot)}
-      {@const selected = slot === status?.connectionStatus.selected}
-      {@const dongle = slot === caps?.dongle_profile}
-      <Row class='flex-wrap gap-y-2 border-t border-border'>
-        <span
-          class={[
-            `
-              inline-flex size-[30px] flex-none items-center justify-center
-              rounded-lg text-xs font-extrabold
-            `,
-            selected
-              ? 'bg-brand-fill text-brand-fill-fg'
-              : `bg-muted text-muted-foreground`,
-          ]}
-        >
-          {#if dongle}
-            <Icon icon='lucide:radio' width={15} height={15} />
-          {:else}
-            {slot}
-          {/if}
-        </span>
-        <span class='text-[13.5px] font-semibold text-foreground'>
-          {dongle ? 'Dongle' : `Profile ${slot}`}
-        </span>
-        <Pill tone={profile.state === 'Connected' ? 'ok' : 'muted'}>
-          {profile.state === 'Inactive' ? (profile.bonded ? 'Paired' : 'Unpaired') : profile.state}
-        </Pill>
-        <div class='ml-auto flex max-w-full flex-wrap justify-end gap-2'>
-          <Button
-            size='sm'
-            disabled={selected}
-            onclick={() => {
-              if (bluetoothSession && caps?.max_connections === 1 && !profile.bonded) confirming = { kind: 'switch', slot }
-              else switchProfile(slot)
-            }}
-          >
-            {selected ? 'Selected' : 'Switch'}
-          </Button>
-          {#if selected && profile.state === 'Connected'}
-            <Button
-              size='sm'
-              disabled={locked}
-              title={locked ? 'Unlock the keyboard to re-pair this profile' : undefined}
-              onclick={() => (confirming = { kind: 'pairing', slot })}
-            >
-              Re-pair…
-            </Button>
-          {/if}
-          <Button
-            size='sm'
-            disabled={locked}
-            title={locked ? 'Unlock the keyboard to clear a bond' : 'Forget this bond'}
-            onclick={() => (confirming = { kind: 'clear', slot })}
-          >
-            <Icon icon='lucide:trash-2' width={14} height={14} />
-            Clear
-          </Button>
-        </div>
-      </Row>
-    {/each}
-  </Card>
 </ScreenScroll>
 
 {#if confirming?.kind === 'reset'}
@@ -206,8 +171,7 @@
     onconfirm={resetStorage}
     onclose={() => (confirming = null)}
   >
-    Wipes the keymap, combos, macros, morse keys, and Bluetooth bonds, and
-    restores the firmware defaults before restarting the keyboard. This cannot be undone.
+    Keymap, combos, macros, morse keys and Bluetooth bonds will be replaced by the firmware defaults.
   </ConfirmOverlay>
 {:else if confirming?.kind === 'clear'}
   {@const { slot } = confirming}

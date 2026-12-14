@@ -21,7 +21,7 @@
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const status = $derived(keyboardStore.status)
-  const locked = $derived(status?.lockStatus.locked ?? true)
+  const locked = $derived(!keyboardStore.isDemo && (status?.lockStatus.locked ?? true))
   /// Permanently locked firmware has no challenge to hold, so no way in.
   const lockable = $derived((status?.lockStatus.key_positions.length ?? 0) > 0)
   const variants = $derived(renderVariants(keyboardStore.device?.layout, caps))
@@ -36,7 +36,7 @@
   }
 
   function pollWhileUnlocked() {
-    if (locked || !caps) return
+    if (keyboardStore.isDemo || locked || !caps) return
     const { num_rows: rows, num_cols: cols } = caps
     const read = keyboardStore.openMatrixTester()
     let request = 0
@@ -79,14 +79,8 @@
 
 <div
   {@attach pollWhileUnlocked}
-  class='
-    mx-auto flex min-h-0 w-[calc(100%-24px)] max-w-[1056px] flex-1 flex-col
-    gap-3 pt-8 pb-5
-    sm:w-[calc(100%-48px)]
-  '>
-  <div class='
-    flex flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2
-  '>
+  class='tester-page'>
+  <div class='page-title'>
     <div>
       <h1 class='text-xl font-semibold tracking-tight text-foreground'>
         Matrix tester
@@ -126,11 +120,10 @@
       {variant}
       {caps}
       layer={keyboardStore.config?.keymap[status?.currentLayer ?? 0] ?? []}
-      layerIndex={0}
       selected={null}
       {pressed}
       marked={seen}
-      onselect={() => {}}
+      onselect={(row, col) => { if (keyboardStore.isDemo) seen.add(`${row},${col}`) }}
       onassign={() => {}}
     />
     {#if captureHint}
@@ -138,13 +131,8 @@
         {captureHint === 'busy' ? 'The matrix is being tested on another connection.' : 'Hold each key until it is marked.'}
       </p>
     {/if}
-    <div class='
-      flex min-h-[38px] flex-none flex-wrap items-center gap-x-4 gap-y-2
-      border-t border-border py-2 text-xs text-muted-foreground
-    '>
-      <span class='inline-flex items-center gap-1.5'><i class='
-        size-2.5 rounded-xs border border-brand
-      '></i>Pressed</span>
+    <div class='test-footer'>
+      <span class='inline-flex items-center gap-1.5'><i class='test-live'></i>Pressed</span>
       <span class='inline-flex items-center gap-1.5'><i class='
         size-1.5 rounded-full bg-brand
       '></i>Tested</span>

@@ -3,9 +3,10 @@
   import type { DeviceCapabilities, HidKeyCode, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
+  import { MediaQuery } from 'svelte/reactivity'
   import { catalog } from '../lib/catalog.svelte'
-  import { actionCatalog, asAction } from '../lib/keycatalog'
-  import { basicExtras, pickerGroups } from '../lib/picker-groups'
+  import { actionCatalog, asAction, asHidKey } from '../lib/keycatalog'
+  import { basicExtras, categoryRows, pickerGroups, pickerLabel, pickerWidth, searchGroups } from '../lib/picker-groups'
   import { keyboardStore } from '../stores'
   import AdvancedBuilder from './AdvancedBuilder.svelte'
   import KeyboardBasic from './KeyboardBasic.svelte'
@@ -41,19 +42,20 @@
   ] as const
 
   const LAYER_ACTIONS = [
-    { prefix: 'MO', name: 'Hold to switch' },
-    { prefix: 'OSL', name: 'One-shot' },
-    { prefix: 'TG', name: 'Toggle' },
-    { prefix: 'TO', name: 'Switch to' },
-    { prefix: 'LOFF', name: 'Turn off' },
-    { prefix: 'DF', name: 'Set default' },
-    { prefix: 'PDF', name: 'Save default' },
+    { prefix: 'MO', name: 'Momentary layer' },
+    { prefix: 'OSL', name: 'One-shot layer' },
+    { prefix: 'TG', name: 'Toggle on/off' },
+    { prefix: 'TO', name: 'Switch to layer' },
+    { prefix: 'LOFF', name: 'Turn off layer' },
+    { prefix: 'DF', name: 'Default layer' },
+    { prefix: 'PDF', name: 'Persistent default' },
   ] as const
 
   let group = $state<string>('Basic')
   let query = $state('')
   let role = $state<'tap' | 'hold'>('tap')
   let bank = $state(0)
+  const narrowLayers = new MediaQuery('(max-width: 1040px)')
   let body: HTMLDivElement
 
   const groups = $derived.by(() => pickerGroups(actionCatalog(caps, catalog.hid, keyboardStore.config?.morses.length ?? 0))
@@ -67,25 +69,27 @@
   const tabs = $derived(TABS.filter(tab => tab.groups.length
     ? groups.some(g => (tab.groups as readonly string[]).includes(g.name))
     : !hidOnly && !actionOnly && !macroOnly))
+  const currentAction = $derived(!panel && binding !== undefined ? JSON.stringify(binding) : undefined)
   const extra = $derived(basicExtras(groups))
-  const needle = $derived(query.trim().toLowerCase())
+  const needle = $derived(query.trim().toLowerCase().replace(/^(mo|df|pdf|tg|to|osl|loff|off)\s*(\d+)$/, '$1 $2').replace(/^off /, 'loff '))
   const building = $derived(group === 'Modifiers' || group === 'Tap & Hold')
   const searching = $derived(Boolean(needle) && !building)
   const current = $derived(TABS.find(t => t.name === group)?.groups ?? [])
   const shown = $derived.by<CatalogGroup[]>(() => {
-    if (!needle && building) return groups
-    return groups.filter(g => needle || (current as readonly string[]).includes(g.name)).map(g => ({
-      name: g.name,
-      entries: needle
-        ? g.entries.filter(e => (`${e.label} ${e.title ?? ''} ${e.id}`).toLowerCase().includes(needle))
-        : g.entries,
-    })).filter(g => g.entries.length)
+    if (needle) return searchGroups(groups, needle)
+    return building ? groups : groups.filter(g => (current as readonly string[]).includes(g.name))
   })
   const count = $derived(caps?.num_layers ?? 0)
   const banks = $derived(Array.from({ length: Math.ceil(count / 8) }, (_, i) => {
     const first = i * 8
     return { value: i.toString(), label: `${first}–${Math.min(first + 7, count - 1)}` }
   }))
+  const presets = $derived.by(() => {
+    const entries = shown.flatMap(g => g.entries)
+    if (group !== 'Morse' || !keyboardStore.isDemo) return entries
+    return entries.filter(({ action }) => typeof action === 'object' && 'Morse' in action && keyboardStore.config?.morses[action.Morse]?.actions.length)
+  })
+  const choices = $derived(categoryRows(group, groups))
   const layers = $derived(groups.find(g => g.name === 'Layer')?.entries ?? [])
 
   function selectGroup(name: string) {
@@ -102,18 +106,20 @@
   }
 </script>
 
-{#snippet key(entry: CatalogEntry, label = entry.label)}
+{#snippet key(entry: CatalogEntry, label = pickerLabel(entry), width = pickerWidth(label), height = 32)}
   <MiniKey
     {label}
-    w={Math.max(1, Math.min(3.2, label.length * 0.2))}
+    {width}
+    {height}
+    current={!panel && currentAction === JSON.stringify(entry.action)}
     action={entry.action}
     title={entry.title ?? entry.label}
     onpick={() => onpick(entry.action)}
   />
 {/snippet}
 
-{#snippet rows(items: CatalogGroup[])}
-  <div class='picker-groups'>
+{#snippet rows(items: CatalogGroup[], compact = false)}
+  <div class={['picker-groups', compact && 'picker-rows']}>
     {#each items as row (row.name)}
       <section class='picker-group'>
         <h3>{row.name}</h3>
@@ -127,27 +133,23 @@
   </div>
 {/snippet}
 
-<div class={['flex min-h-0 w-full flex-col overflow-hidden', panel && `
-  desktop-docked-picker
-`]}>
+<div class={['key-picker', panel && 'desktop-docked-picker']}>
   <div class='picker-header'>
     <RadioGroup.Root
-      class='
-        noscroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-0.5
-      '
+      class='picker-tabs noscroll'
       orientation='horizontal'
       aria-label='Key category'
       bind:value={() => searching ? '' : group, selectGroup}
     >
       {#each tabs as tab (tab.name)}
-        <RadioGroup.Item class='desktop-hover desktop-tab whitespace-nowrap' value={tab.name}>
-          {tab.name}
+        <RadioGroup.Item class='desktop-tab' value={tab.name}>
+          <span class='desktop-hover tab-face'><span class='tab-caption' data-caption={tab.name}><span>{tab.name}</span></span></span>
         </RadioGroup.Item>
       {/each}
     </RadioGroup.Root>
 
     <div class='picker-search'>
-      <Icon icon='lucide:search' width={14} height={14} />
+      <Icon icon='rmk:search' width={14} height={14} />
       <input
         type='search'
         placeholder={group === 'Tap & Hold' ? `Search ${role} actions` : 'Search keys'}
@@ -175,26 +177,41 @@
       {/key}
     {:else if group === 'Basic' && !searching}
       <div class='picker-column'>
-        <KeyboardBasic onpick={pickHid} />
-        {@render rows(extra)}
+        <KeyboardBasic onpick={pickHid} current={!panel && binding ? asHidKey(binding) : null} />
+        {@render rows(extra, true)}
+      </div>
+    {:else if group === 'One-shot' && !searching}
+      <div class='picker-column one-shot-list'>
+        {#each ['Left', 'Right'] as side (side)}
+          <div class='one-shot-row'>
+            <span>{side}</span>
+            {#each shown.flatMap(g => g.entries).filter(entry => entry.id.startsWith(`OSM ${side[0]}`)) as entry (entry.id)}
+              {@render key(entry, entry.id.slice(5).replace('Gui', 'GUI'), 56)}
+            {/each}
+          </div>
+        {/each}
+      </div>
+    {:else if !searching && (group === 'Macros' || group === 'Morse')}
+      <div class='picker-column preset-list'>
+        {#each presets as entry (entry.id)}
+          {@render key(entry)}
+        {/each}
       </div>
     {:else if group === 'Layer' && !searching}
       <div class='picker-column'>
         {#if banks.length > 1}
-          <div class='
-            mb-2 flex items-center gap-2 text-xs text-muted-foreground
-          '>
+          <div class='layer-ranges'>
             Layers
-            <Segmented items={banks} value={String(bank)} height={25} onchange={v => (bank = Number(v))} />
+            <Segmented items={banks} value={String(bank)} height={30} onchange={v => (bank = Number(v))} />
           </div>
         {/if}
-        <div class='picker-groups'>
+        <div class='layer-matrix'>
           {#each LAYER_ACTIONS as action (action.prefix)}
             <section class='picker-group'>
               <h3>{action.name}</h3>
               <div class='picker-key-row'>
                 {#each layers.filter(e => e.id.startsWith(`${action.prefix} `) && Math.floor(Number(e.id.slice(action.prefix.length + 1)) / 8) === bank) as entry (entry.id)}
-                  {@render key(entry, action.prefix === 'LOFF' ? entry.id.replace('LOFF', 'Off') : entry.label)}
+                  {@render key(entry, entry.id.replace('LOFF', 'Off'), narrowLayers.current ? 51 : 56, 28)}
                 {/each}
               </div>
             </section>
@@ -203,7 +220,7 @@
             <h3>Tri-layer</h3>
             <div class='picker-key-row'>
               {#each layers.filter(e => e.id.startsWith('Tri')) as entry (entry.id)}
-                {@render key(entry)}
+                {@render key(entry, entry.id.replace('Tri', 'Tri '), pickerWidth(`${entry.id} `), 28)}
               {/each}
             </div>
           </section>
@@ -214,8 +231,8 @@
         {searching ? 'No matching keys.' : 'No keys available.'}
       </p>
     {:else}
-      <div class='picker-column'>
-        {@render rows(shown)}
+      <div class={searching ? 'picker-results' : 'picker-column'}>
+        {@render rows(searching ? shown : choices, searching)}
       </div>
     {/if}
   </div>

@@ -1,5 +1,6 @@
 <script lang='ts'>
   import type { MorseMode, MorseProfile } from '../rynk'
+  import Icon from '@iconify/svelte'
   import FieldRow from './ui/FieldRow.svelte'
   import Select from './ui/Select.svelte'
 
@@ -12,8 +13,8 @@
 
   const TRI = [
     { value: 'default', label: 'Default' },
-    { value: 'on', label: 'on' },
-    { value: 'off', label: 'off' },
+    { value: 'on', label: 'On' },
+    { value: 'off', label: 'Off' },
   ]
 
   const MODES = [
@@ -42,6 +43,22 @@
   }
 </script>
 
+{#snippet timing(t: typeof TIMEOUTS[number])}
+  <FieldRow label={t.label}>
+    <input
+      class='desktop-number'
+      type='number'
+      min='0'
+      max='8191'
+      placeholder='Default'
+      aria-label={t.label}
+      value={profile[t.field] ?? ''}
+      onchange={e => timeout(t.field, e.currentTarget.value)}
+    />
+    <span class='text-xs text-muted-foreground'>ms</span>
+  </FieldRow>
+{/snippet}
+{@render timing(TIMEOUTS[0])}
 <FieldRow label='Decision mode'>
   <Select
     items={MODES}
@@ -50,34 +67,24 @@
     onchange={v => onchange({ mode: v === 'default' ? undefined : v as MorseMode })}
   />
 </FieldRow>
-{#each TIMEOUTS as t (t.field)}
-  <FieldRow label={t.label}>
-    <input
-      class='desktop-number'
-      type='number'
-      min='0'
-      max='8191'
-      placeholder='default'
-      aria-label={t.label}
-      value={profile[t.field] ?? ''}
-      onchange={e => timeout(t.field, e.currentTarget.value)}
+{@render timing(TIMEOUTS[1])}
+<details class='profile-advanced'>
+  <summary><Icon icon='rmk:chevron-right' width={13} />Advanced</summary>
+  {@render timing(TIMEOUTS[2])}
+  <FieldRow label='Unilateral tap'>
+    <Select
+      items={TRI}
+      value={triValue(profile.unilateral_tap)}
+      label='Unilateral tap'
+      onchange={v => onchange({ unilateral_tap: triSet(v) })}
     />
-    <span class='text-xs text-muted-foreground'>ms</span>
   </FieldRow>
-{/each}
-<FieldRow label='Unilateral tap'>
-  <Select
-    items={TRI}
-    value={triValue(profile.unilateral_tap)}
-    label='Unilateral tap'
-    onchange={v => onchange({ unilateral_tap: triSet(v) })}
-  />
-</FieldRow>
-<FieldRow label='Flow tap'>
-  <Select
-    items={TRI}
-    value={triValue(profile.enable_flow_tap)}
-    label='Flow tap'
-    onchange={v => onchange({ enable_flow_tap: triSet(v) })}
-  />
-</FieldRow>
+  <FieldRow label='Flow tap'>
+    <Select
+      items={TRI}
+      value={triValue(profile.enable_flow_tap)}
+      label='Flow tap'
+      onchange={v => onchange({ enable_flow_tap: triSet(v) })}
+    />
+  </FieldRow>
+</details>

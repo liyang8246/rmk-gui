@@ -10,6 +10,7 @@
   import { History } from '../lib/history.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
+  import { demoSelection } from '../stores/keyboard/demo'
 
   interface Props {
     layer: number
@@ -21,7 +22,7 @@
 
   const { layer, variants, variantIndex, onlayer, onvariant }: Props = $props()
 
-  let selected = $state<{ row: number, col: number } | null>(null)
+  let selected = $state<{ row: number, col: number } | null>(keyboardStore.isDemo ? demoSelection : null)
   let autoAdvance = $state(false)
   let editingEncoder = $state<number | null>(null)
 
@@ -97,11 +98,8 @@
 
 <div class='desktop-keymap'>
   <section class='desktop-board-pane desktop-pane' aria-label='Keyboard'>
-    <div class='
-      flex min-w-0 flex-none flex-wrap items-center justify-between gap-x-3
-      gap-y-1 px-3 pt-2
-    '>
-      <div class='flex max-w-full min-w-0 flex-wrap items-center gap-2'>
+    <div class='board-toolbar'>
+      <div class='layer-tools'>
         <LayerTabs
           count={caps?.num_layers ?? 1}
           {layer}
@@ -117,23 +115,19 @@
           />
         {/if}
       </div>
-      <div class='
-        ml-auto flex max-w-full flex-wrap items-center justify-end gap-0.5
-      '>
+      <div class='history-tools'>
         <button
           type='button'
-          class='desktop-hover desktop-action'
+          class='desktop-hover auto-advance'
           role='switch'
           aria-checked={autoAdvance}
           onclick={() => (autoAdvance = !autoAdvance)}
         >
           Auto-advance <span class='desktop-switch' aria-hidden='true'></span>
         </button>
-        <div class='flex flex-none items-center gap-0.5'>
-          <span class='mx-1 h-3.5 w-px bg-border' aria-hidden='true'></span>
-          <IconBtn icon='lucide:undo-2' title='Undo' disabled={!history.canUndo} onclick={() => step('undo')} />
-          <IconBtn icon='lucide:redo-2' title='Redo' disabled={!history.canRedo} onclick={() => step('redo')} />
-        </div>
+        <span class='history-divider' aria-hidden='true'></span>
+        <IconBtn icon='rmk:undo-2' title='Undo' disabled={!history.canUndo} onclick={() => step('undo')} />
+        <IconBtn icon='rmk:redo-2' title='Redo' disabled={!history.canRedo} onclick={() => step('redo')} />
       </div>
     </div>
     {#if variant}
@@ -141,7 +135,6 @@
         {variant}
         {caps}
         layer={actions}
-        layerIndex={layer}
         {selected}
         onselect={(row, col) => { selected = { row, col } }}
         onassign={dropOn}

@@ -1,0 +1,279 @@
+@utility board-space {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+@utility key-surface {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+  font-kerning: normal;
+  font-synthesis: none;
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: 1.06;
+  color: #292e34;
+  vertical-align: middle;
+  cursor: pointer;
+  border-radius: 24%;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -9px;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--key-image) center/100% 100% no-repeat;
+  }
+  &:disabled { opacity: 0.52; cursor: default; }
+}
+
+@utility physical-key { position: absolute; }
+@utility key-engraving {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  gap: 1.5px;
+  max-width: 94%;
+  pointer-events: none;
+  & svg { display: block; flex: none; overflow: visible; stroke-width: 1.7; }
+
+}
+.key-surface[data-sign] .key-engraving svg { color: #343a41; }
+.key-surface[data-sign] svg path { vector-effect: non-scaling-stroke; }
+.physical-key .key-engraving { width: 94%; zoom: var(--key-scale); }
+.physical-key:is([data-role=hold],[data-role=chord]) .key-detail { font-size: 10px; line-height: 1.05; letter-spacing: -0.01em; }
+.physical-key[data-role=chord] .key-letter { font-size: 15px; }
+.physical-key[data-profile] > .key-engraving { transform: translateY(-5px); }
+@utility key-letter { display: flex; align-items: center; justify-content: center; font-size: 17.75px; font-weight: 510; line-height: 18.82px; letter-spacing: -0.015em; }
+@utility key-word { font-size: 13px; font-weight: 500; letter-spacing: normal; line-height: 13.78px; }
+@utility key-long {
+  font-size: 11.5px;
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-height: 1.12;
+}
+@utility key-detail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 11.55px;
+  font-weight: 400;
+  color: var(--label-ink);
+  & small { font-size: 0.9em; }
+}
+@utility key-profile {
+  position: absolute;
+  inset: auto 4px 6px;
+  z-index: 2;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  color: var(--label-ink);
+  font: 450 9.5px/12px var(--font-sans);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  pointer-events: none;
+  zoom: var(--key-scale);
+}
+@utility tested-dot {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--rmk-accent);
+}
+@utility key-side {
+  position: absolute;
+  top: 5px;
+  color: #515862;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.12;
+  pointer-events: none;
+}
+[data-side='L'] .key-side { left: 7px; }
+[data-side='R'] .key-side { right: 7px; }
+.candidate-key .key-side, .rule-key .key-side { top: 3px; font-size: 9px; }
+:is(.candidate-key,.rule-key)[data-side='L'] .key-side { left: 5px; }
+:is(.candidate-key,.rule-key)[data-side='R'] .key-side { right: 5px; }
+[data-legend='J'] .key-letter { position: relative; left: -0.25px; }
+.candidate-key[data-legend='J'] .key-letter { left: -0.13px; }
+@utility candidate-key { font-size: 12.5px; }
+.candidate-key .key-letter { font-size: 12.5px; font-weight: 445; line-height: 13.25px; letter-spacing: normal; }
+.candidate-key .key-word { font-size: 11.5px; line-height: 12.19px; }
+.candidate-key[data-side] .key-word { font-weight: 470; }
+.candidate-key .key-engraving svg { stroke-width: 1.65; }
+.candidate-key[data-side] .key-engraving { transform: translateY(2px); }
+.physical-key[data-legend=';'] .key-letter { transform: translateY(-1.8px); }
+.physical-key[data-legend=','] .key-letter { transform: translateY(-4.6px); }
+.physical-key[data-legend='.'] .key-letter { transform: translateY(-4px); }
+.candidate-key[data-legend=';'] .key-letter { transform: translateY(-1.75px); }
+.candidate-key[data-legend=','] .key-letter { transform: translateY(-3.25px); }
+.candidate-key[data-legend='.'] .key-letter { transform: translateY(-2.5px); }
+.candidate-key[data-legend='`'] .key-letter { transform: translateY(3.3px); }
+.candidate-key[data-legend="'"] .key-letter { transform: translateY(2.1px); }
+.candidate-key[data-legend='*'] .key-letter { transform: translateY(2.2px); }
+.candidate-key[data-legend='-'] .key-letter { transform: translateY(-0.5px); }
+.candidate-key .key-detail { font-size: 10px; line-height: 10.5px; }
+.key-surface:is([data-state='target'],[data-state='match'],[data-drop]) :is(.key-engraving, .key-detail, .key-side, svg) {
+  color: var(--state-ink);
+}
+
+@property --key-depth { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --key-light { syntax: '<number>'; inherits: true; initial-value: 0; }
+@utility key-glass {
+  position: absolute;
+  display: none;
+  inset: 0;
+  z-index: -1;
+  clip-path: var(--face-clip, inset(0 round 23%));
+  pointer-events: none;
+}
+
+.key-glass, .key-parameter {
+  --key-ink: #4f667a;
+  --key-top: #edf0f2;
+  --key-side: #cdd7df;
+  --key-end: #d8dfe5;
+  --key-face: linear-gradient(calc(159deg - var(--key-rotation, 0deg)), #fff 5%, #fcfdfe 50%, #f9fbfc);
+  --selected-face: linear-gradient(calc(160deg - var(--key-rotation, 0deg)),
+    color-mix(in srgb, rgb(248.2932 251.3141 254.4764), var(--rmk-accent) 4.5%) 2%,
+    color-mix(in srgb, rgb(246.4176 250.5604 255), var(--rmk-accent) 9%) 61%,
+    color-mix(in srgb, rgb(246.7027 250.4595 254.4595), var(--rmk-accent) 7.5%));
+  --glint: calc(0.8 * var(--key-light));
+  --rim-angle: var(--aim-angle, calc(153deg - var(--key-rotation, 0deg)));
+  --shine: radial-gradient(ellipse var(--aim-rx, 69%) var(--aim-ry, 23%) at var(--aim-x, 35%) var(--aim-y, 0%),
+    rgb(255 255 255 / var(--glint)), rgb(255 255 255 / calc(0.55 * var(--glint))) 39%, transparent 100%),
+    radial-gradient(ellipse calc(var(--aim-rx, 69%) * 0.66) calc(var(--aim-ry, 23%) * 0.66)
+    at calc(100% - var(--aim-x, 35%)) calc(100% - var(--aim-y, 0%)), rgb(255 255 255 / calc(0.2 * var(--glint))), transparent 100%);
+  transition: --key-depth 200ms var(--hover-easing), --key-light 200ms var(--hover-easing);
+}
+
+:is(.key-glass, .key-parameter)::before, :is(.key-glass, .key-parameter)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+:is(.key-glass, .key-parameter)::before {
+  background: var(--shine), linear-gradient(var(--rim-angle),
+    color-mix(in srgb, var(--key-top), var(--key-ink) var(--key-depth)) 5%,
+    color-mix(in srgb, var(--key-side), var(--key-ink) var(--key-depth)) 65%,
+    color-mix(in srgb, var(--key-end), var(--key-ink) var(--key-depth)));
+}
+.key-glass::after, .key-parameter::after { background: var(--key-face); }
+.key-glass::after { clip-path: var(--inside, inset(1px round 23%)); }
+
+@utility key-parameter {
+  --key-face: #f9fafb;
+  --param-rim: 0.5px;
+  position: relative;
+  isolation: isolate;
+  border-radius: 7px;
+  color: var(--label-ink);
+  font: 500 12px/16px var(--font-sans);
+  cursor: pointer;
+  &::before, &::after { z-index: -1; border-radius: inherit; }
+}
+.key-parameter::after { inset: var(--param-rim); border-radius: calc(7px - var(--param-rim)); }
+
+@media (hover: hover) {
+  .key-surface:enabled:hover:not([data-drop]) > .key-glass { display: block; }
+  .key-surface[data-state='rest']:enabled:hover > .key-glass, .key-parameter[aria-pressed='false']:hover {
+    --inside: var(--hover-clip);
+    --key-depth: 30%;
+    --key-light: 0.78;
+    --param-rim: 0.72px;
+  }
+}
+
+.key-surface:is([data-state='target'],[data-state='match']) > .key-glass, .key-parameter[aria-pressed='true'] {
+  --inside: var(--selected-clip);
+  --param-rim: 1px;
+  --key-face: var(--selected-face);
+  --key-ink: color-mix(in srgb, var(--rmk-accent), #1a344b 42%);
+  --key-top: color-mix(in srgb, rgb(245.6667 249.3333 253.3333), var(--rmk-accent) 40%);
+  --key-side: color-mix(in srgb, rgb(209.7143 233.8571 246.4286), var(--rmk-accent) 65%);
+  --key-end: color-mix(in srgb, rgb(235.9298 246.0877 251.4912), var(--rmk-accent) 43%);
+  --key-depth: 43%;
+  --key-light: 0.58;
+  color: var(--state-ink);
+}
+.key-surface[data-state='match'] > .key-glass {
+  --inside: var(--match-clip);
+  --key-face: color-mix(in srgb, var(--rmk-accent) 6%, white);
+  --key-top: color-mix(in srgb, var(--rmk-accent) 50%, white);
+  --key-side: var(--key-top);
+  --key-end: var(--key-top);
+  --key-depth: 0%;
+}
+.key-surface:enabled:active > .key-glass { display: block; transition: none; }
+.key-parameter:enabled:active { transition: none; }
+.key-surface[data-state='rest']:enabled:active > .key-glass, .key-parameter[aria-pressed='false']:active {
+  --inside: var(--press-clip);
+  --param-rim: 0.96px;
+  --key-depth: 74%;
+  --key-light: 0.93;
+  --key-ink: var(--rmk-accent);
+}
+.desktop-docked-picker .candidate-key[data-state='rest']:enabled:active > .key-glass { --key-face: var(--selected-face); }
+.key-surface:is([data-state='target'],[data-state='match']):enabled:active > .key-glass, .key-parameter[aria-pressed='true']:active {
+  --held-tint: color-mix(in srgb, var(--rmk-accent) 7%, transparent);
+  --key-face: linear-gradient(var(--held-tint), var(--held-tint)), var(--selected-face);
+  --key-depth: 91%;
+  --key-light: 0.77;
+}
+.dark :is(.key-surface,.key-parameter) {
+  color: #f1f3f5;
+  background: linear-gradient(159deg, #2c3239, #252a30 63%, #2b3137);
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px #444e5a, 0 1px 3px #0006;
+}
+.dark :is(.key-surface,.key-parameter)::before, .dark .key-parameter::after, .dark .key-surface > .key-glass { display: none; }
+.dark .key-engraving svg { color: inherit; }
+.dark :is(.key-surface,.key-parameter):is([aria-pressed=true],[data-live],[data-drop],[data-state=match],:active) {
+  background: color-mix(in srgb, var(--rmk-accent) 35%, #252a30);
+  box-shadow: inset 0 0 0 1px var(--rmk-accent);
+}
+.dark :is(.key-surface,.key-parameter):hover { box-shadow: inset 0 0 0 1px var(--rmk-brand-darker); }
+@media (prefers-reduced-motion: reduce) {
+  .key-glass, .key-parameter { transition: none; }
+}
+@media (forced-colors: active) {
+  .key-surface::before, .key-surface > .key-glass, .key-parameter::before, .key-parameter::after { display: none !important; }
+  .key-surface, .key-parameter { outline: 1px solid ButtonText; }
+  :is(.key-surface,.key-parameter):is([aria-pressed=true],:active,[data-live]) { outline: 2px solid Highlight; }
+}
+
+.key-parameter[aria-pressed='false'] { --key-face: #f9fafb; color: #222a33; }
+.rule-key[aria-disabled=true] { pointer-events: none; }
+
+.physical-key[data-legend='Caps Word'] .key-long { font-size: 10.75px; }
+.key-surface[data-sign]:is([data-state='target'], [data-state='match'], [data-drop]) .key-engraving svg { color: var(--state-ink); }
+.dark .key-surface[data-sign] .key-engraving svg { color: inherit; }

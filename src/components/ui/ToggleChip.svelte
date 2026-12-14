@@ -15,13 +15,15 @@
 
 <button
   class={[`
-    key-surface inline-flex h-[26px] flex-none items-center justify-center gap-1
-    px-2 text-xs font-medium
+    key-parameter inline-flex h-[26px] flex-none items-center justify-center
+    gap-1 px-2 text-xs font-medium
   `, mono && `font-mono`]}
   type='button'
   aria-pressed={pressed}
   aria-label={title}
+  onpointerenter={aimKey}
   onpointermove={aimKey}
+  onpointerdown={aimKey}
   {onclick}
 >
   {@render children()}

@@ -6,6 +6,7 @@
   import Button from '../components/ui/Button.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import Segmented from '../components/ui/Segmented.svelte'
+  import WorkspaceEdges from '../components/WorkspaceEdges.svelte'
   import { screens } from '../lib/screens.svelte'
   import { deviceStore, keyboardStore } from '../stores'
 
@@ -14,8 +15,8 @@
   type Method = 'usb' | 'ble'
 
   const METHODS = [
-    { value: 'usb', label: 'USB', icon: 'lucide:usb' },
-    { value: 'ble', label: 'Bluetooth', icon: 'lucide:bluetooth' },
+    { value: 'usb', label: 'USB', icon: 'rmk:usb' },
+    { value: 'ble', label: 'Bluetooth', icon: 'rmk:bluetooth' },
   ] as const satisfies readonly { value: Method, label: string, icon: string }[]
 
   /// `Segmented` reconciles by item identity, so hand it one stable array.
@@ -79,89 +80,76 @@
   }
 </script>
 
-<div class='
-  absolute inset-[11px] grid place-items-center overflow-y-auto desktop-pane
-  px-5 py-8
-'>
-  {#if onback}
-    <div class='absolute top-3 left-3'>
-      <IconBtn icon='lucide:arrow-left' title='Back to workspace' onclick={onback} />
-    </div>
-  {/if}
-  <div class='w-full max-w-[460px]'>
-    <img class='mx-auto mb-3 h-10 w-auto' src={logo} alt='RMK' />
-    <h1 class='
-      mb-6 text-center text-xl font-semibold tracking-tight text-foreground
-    '>
-      {onback ? 'Switch keyboard' : 'Connect your keyboard'}
-    </h1>
-
-    <div class='mb-3 flex items-center justify-between'>
-      <Segmented items={METHOD_ITEMS} value={method} height={25} disabled={busy} onchange={selectMethod} />
-      <IconBtn
-        icon='lucide:refresh-cw'
-        title='Scan for keyboards'
-        disabled={deviceStore.scanning || busy}
-        onclick={() => deviceStore.scan()}
-      />
-    </div>
-
-    <div class='grid min-h-[64px] border-y border-border'>
-      {#each METHODS as m (m.value)}
-        <div class={['col-start-1 row-start-1 max-h-[280px] overflow-y-auto', method !== m.value && `
-          invisible
-        `]}>
-          {#each lists[m.value] as device (device.id)}
-            {@const active = device.id === deviceStore.connectedId}
-            <div class='flex min-h-[58px] items-center gap-2.5 px-2'>
-              <Icon icon='lucide:keyboard' class='flex-none text-brand' width={18} height={18} />
-              <div class='min-w-0 flex-1'>
-                <p class='truncate text-[13px] font-medium text-foreground'>{device.label}</p>
-                <p class='text-xs text-muted-foreground'>
-                  {deviceStore.hasFailed(device.id) ? 'Connection failed' : label(device.kind)}
-                </p>
-              </div>
-              <Button
-                variant='brand'
-                size='sm'
-                disabled={busy || (active && !onback)}
-                onclick={() => active ? onback?.() : deviceStore.connect(device)}
-              >
-                {deviceStore.connecting === device.id ? 'Connecting…' : active ? 'Connected' : 'Connect'}
-              </Button>
-            </div>
-          {:else}
-            <div class='
-              flex min-h-[64px] items-center justify-center px-3 text-center
-              text-xs text-muted-foreground
-            '>
-              {deviceStore.scanning ? `Looking for ${m.label} keyboards…` : HINTS[m.value]}
-            </div>
-          {/each}
-        </div>
-      {/each}
-    </div>
-
-    <div class='mt-4 flex flex-wrap items-center justify-between gap-2'>
-      {#if onback}
-        <Button disabled={busy} onclick={() => deviceStore.disconnect()}>
-          {keyboardStore.isDemo ? 'Exit demo' : 'Disconnect'}
-        </Button>
-      {:else}
-        <Button disabled={busy} onclick={() => {
-          screens.go('keymap')
-          keyboardStore.startDemo()
-        }}>
-          Try a demo keyboard
-        </Button>
-      {/if}
-      {#if canPick}
-        <Button variant='brand' disabled={busy} onclick={() => deviceStore.pick(PICKS[method])}>
-          {connecting ? 'Connecting…' : found.length ? 'Choose another keyboard…' : 'Choose a keyboard…'}
-        </Button>
-      {:else if !native}
-        <span class='text-xs text-muted-foreground'>This browser has no {label(method)} support.</span>
-      {/if}
-    </div>
+<div class='connect-shell desktop-shell'>
+  <WorkspaceEdges />
+  <div class='connect-chrome'>
+    <div class='window-lights' aria-hidden='true'><i></i><i></i><i></i></div>
+    {#if onback}
+      <IconBtn icon='rmk:arrow-left' title='Back to workspace' onclick={onback} />
+    {/if}
   </div>
+  <section class='connect-page desktop-pane'>
+    <div class='connect-inner'>
+      <div class='connect-heading'>
+        <img src={logo} alt='RMK' width={71} />
+        <h1>{onback ? 'Switch keyboard' : 'Connect your keyboard'}</h1>
+      </div>
+      <div class='connect-tools'>
+        <Segmented items={METHOD_ITEMS} value={method} disabled={busy} onchange={selectMethod} />
+        <IconBtn
+          icon='rmk:refresh-cw'
+          title='Scan for keyboards'
+          disabled={deviceStore.scanning || busy}
+          onclick={() => deviceStore.scan()}
+        />
+      </div>
+      <div class='connect-list'>
+        {#each found as device (device.id)}
+          {@const active = device.id === deviceStore.connectedId}
+          <div class='connect-device'>
+            <Icon icon='rmk:keyboard' class='text-brand' width={32} />
+            <div class='min-w-0'>
+              <b class='block truncate'>{device.label}</b>
+              <span>{deviceStore.hasFailed(device.id) ? 'Connection failed' : label(device.kind)}</span>
+            </div>
+            <Button
+              variant='brand'
+              disabled={busy || (active && !onback)}
+              onclick={() => active ? onback?.() : deviceStore.connect(device)}
+            >
+              <Icon icon='rmk:arrow-right' width={15} />
+              {deviceStore.connecting === device.id ? 'Connecting…' : active ? 'Connected' : 'Connect'}
+            </Button>
+          </div>
+        {:else}
+          <div class='connect-device connect-empty'>
+            <div>
+              <b>{deviceStore.scanning ? 'Looking for keyboards…' : `No ${method === 'usb' ? 'USB' : 'Bluetooth'} keyboards found`}</b>
+              {#if !deviceStore.scanning}<span>{HINTS[method]}</span>{/if}
+            </div>
+          </div>
+        {/each}
+      </div>
+      <div class='connect-actions'>
+        {#if onback}
+          <Button disabled={busy} onclick={() => deviceStore.disconnect()}>
+            {keyboardStore.isDemo ? 'Exit demo' : 'Disconnect'}
+          </Button>
+        {:else}
+          <Button disabled={busy} onclick={() => {
+            screens.go('keymap')
+            keyboardStore.startDemo()
+          }}>Try a demo keyboard</Button>
+        {/if}
+        {#if canPick}
+          <Button variant={found.length ? 'outline' : 'brand'} disabled={busy} onclick={() => deviceStore.pick(PICKS[method])}>
+            {#if !found.length}<Icon icon='rmk:arrow-right' width={15} />{/if}
+            {connecting ? 'Connecting…' : found.length ? 'Choose another keyboard…' : 'Choose a keyboard…'}
+          </Button>
+        {:else if !native}
+          <span class='text-xs text-muted-foreground'>This browser has no {label(method)} support.</span>
+        {/if}
+      </div>
+    </div>
+  </section>
 </div>

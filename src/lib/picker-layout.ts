@@ -162,7 +162,7 @@ export const NUMPAD_FLAT: HidKeyCode[] = NUMPAD.map(key => key.code)
 
 /// One key unit, and the gap between two of them.
 export const PICKER_UNIT = 36
-export const PICKER_GAP = 4
+export const PICKER_GAP = 3
 
 /// Pixels a run of `units` occupies, gaps between them included.
 export function span(units: number): number {

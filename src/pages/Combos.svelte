@@ -2,7 +2,6 @@
   import type { Combo, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import KeycodeSelect from '../components/KeycodeSelect.svelte'
-  import AddChip from '../components/ui/AddChip.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
@@ -10,7 +9,7 @@
   import Overlay from '../components/ui/Overlay.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Select from '../components/ui/Select.svelte'
-  import { capLegend } from '../lib/legend'
+  import { capLegend, ruleLegend } from '../lib/legend'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
@@ -39,19 +38,21 @@
   const firstFree = $derived(combos.findIndex(c => c.actions.length === 0))
   const maxKeys = $derived(caps?.max_combo_keys ?? 0)
 
-  const pickTitle = $derived(picking?.kind === 'output' ? 'Output key' : 'Trigger key')
-  const pickSubtitle = $derived.by(() => {
-    if (!picking) return ''
-    return picking.kind === 'trigger'
-      ? `Combo ${picking.slot} · key ${picking.at + 1}`
-      : `Combo ${picking.slot}`
-  })
-
   const selectedBinding = $derived.by(() => {
     if (!picking) return undefined
     const combo = combos[picking.slot]
     return picking.kind === 'output' ? combo?.output : picking.kind === 'trigger' ? combo?.actions[picking.at] : undefined
   })
+
+  const pickTitle = $derived.by(() => {
+    if (picking?.kind === 'trigger') return `Change trigger ${picking.at + 1}`
+    return picking?.kind === 'add' ? 'Add trigger key' : 'Change output'
+  })
+
+  function removeTrigger() {
+    if (picking?.kind === 'trigger') dropKey(picking.slot, picking.at)
+    picking = null
+  }
 
   function save(slot: number, combo: Combo) {
     void keyboardStore.setCombo(slot, combo).mapErr(e => toast.error(describeKeyboardError(e)))
@@ -103,12 +104,11 @@
   }
 </script>
 
-<ScreenScroll title='Combos'>
+<ScreenScroll title='Combos' count={combos.length ? `${usedCount} / ${combos.length}` : undefined}>
   {#snippet actions()}
     {#if combos.length > 0}
-      <span class='self-center text-xs text-muted-foreground tabular-nums'>{usedCount} / {combos.length}</span>
       <Button variant='brand' disabled={firstFree < 0} onclick={add}>
-        <Icon icon='lucide:plus' width={15} height={15} />
+        <Icon icon='rmk:plus' width={15} height={15} />
         New combo
       </Button>
     {/if}
@@ -120,35 +120,36 @@
     <EmptyCard>No combos yet.</EmptyCard>
   {:else}
     <div class='combo-rule-row rule-head'>
-      <span></span><span>Trigger</span><span></span><span>Output</span><span>Layer</span><span></span>
+      <span>Rule</span><span>Press together</span><span></span><span>Output</span><span>Active on</span><span></span><span></span>
     </div>
     {#each visible as { combo, slot } (slot)}
-      <div class='combo-rule-row rule-row'>
-        <span class='text-xs text-muted-foreground'>#{slot}</span>
+      <div class='combo-rule-row rule-row' data-editing={picking?.slot === slot || undefined}>
+        <span class='rule-id'>#{slot}{#if combo.actions.length < 2 || combo.output === 'No'}<small>Draft</small>{/if}</span>
         <div>
           <span class='
             mb-1 block text-xs text-muted-foreground
             sm:hidden
           '>Trigger</span>
-          <div class='flex flex-wrap items-center gap-1.5'>
+          <div class='combo-terms'>
             {#each combo.actions as action, at (at)}
-              {#if at}<span class='text-xs text-muted-foreground' aria-hidden='true'>+</span>{/if}
+              {#if at}<span aria-hidden='true'>+</span>{/if}
               <KeyChip
-                label={capLegend(action, caps).main}
+                {...ruleLegend(action, caps)}
+                selected={picking?.slot === slot && picking.kind === 'trigger' && picking.at === at}
                 title='Change trigger key {at + 1}'
                 onclick={() => (picking = { slot, kind: 'trigger', at })}
                 onremove={() => dropKey(slot, at)}
                 removeTitle='Remove trigger key {at + 1}'
               />
             {/each}
-            <AddChip
-              title='Add a trigger key'
-              disabled={combo.actions.length >= maxKeys}
-              onclick={() => (picking = { slot, kind: 'add' })}
-            />
+            {#if !combo.actions.length}
+              <Button onclick={() => (picking = { slot, kind: 'add' })}>
+                <Icon icon='rmk:plus' width={15} />Choose first key
+              </Button>
+            {/if}
           </div>
         </div>
-        <Icon icon='lucide:arrow-right' class='text-muted-foreground' width={15} height={15} />
+        <Icon icon='rmk:arrow-right' class='text-muted-foreground' width={18} height={18} />
         <div>
           <span class='
             mb-1 block text-xs text-muted-foreground
@@ -156,7 +157,9 @@
           '>Output</span>
           <KeyChip
             emphasis
-            label={combo.output === 'No' ? '—' : capLegend(combo.output, caps).main}
+            minimum={96}
+            selected={picking?.slot === slot && picking.kind === 'output'}
+            {...ruleLegend(combo.output, caps)}
             title='Change the output key'
             onclick={() => (picking = { slot, kind: 'output' })}
           />
@@ -176,14 +179,30 @@
             onchange={v => setLayer(slot, v)}
           />
         </div>
-        <IconBtn icon='lucide:trash-2' title='Delete combo {slot}' onclick={() => remove(slot)} />
+        <div class='combo-add'>
+          {#if combo.actions.length && combo.actions.length < maxKeys}
+            <IconBtn icon='rmk:circle-plus' title='Add a trigger key' size={30} onclick={() => (picking = { slot, kind: 'add' })} />
+          {/if}
+        </div>
+        <IconBtn icon='rmk:trash-2' size={30} title='Delete combo {slot}' onclick={() => remove(slot)} />
       </div>
     {/each}
+    {#if keyboardStore.config?.behavior}
+      <div class='combo-term'>
+        <Icon icon='rmk:clock-3' width={14} />Combo term <b>{keyboardStore.config.behavior.combo_timeout_ms} ms</b>
+      </div>
+    {/if}
   {/if}
 </ScreenScroll>
 
 {#if picking}
-  <Overlay title={pickTitle} subtitle={pickSubtitle} onclose={() => (picking = null)}>
+  <Overlay
+    title={pickTitle}
+    subtitle='Combo {picking.slot}'
+    current={selectedBinding ? capLegend(selectedBinding, caps).main : undefined}
+    onremove={picking.kind === 'trigger' ? removeTrigger : undefined}
+    onclose={() => (picking = null)}
+  >
     <KeycodeSelect {caps} binding={selectedBinding} onpick={apply} />
   </Overlay>
 {/if}

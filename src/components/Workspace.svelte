@@ -14,6 +14,7 @@
   import Tester from '../pages/Tester.svelte'
   import { deviceStore, keyboardStore } from '../stores'
   import Sidebar from './Sidebar.svelte'
+  import WorkspaceEdges from './WorkspaceEdges.svelte'
 
   let layer = $state(0)
   const narrowScreen = new MediaQuery('(max-width: 639px)')
@@ -78,5 +79,8 @@
         <Settings />
       {/if}
     </main>
+    {#key screens.current === 'keymap'}
+      <WorkspaceEdges split={screens.current === 'keymap'} />
+    {/key}
   </div>
 {/if}

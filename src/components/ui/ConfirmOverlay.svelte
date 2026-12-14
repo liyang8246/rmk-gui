@@ -24,10 +24,10 @@
 <Overlay {title} onclose={finishClose} slim>
   {#snippet children(close)}
     <div class='flex flex-1 flex-col gap-4'>
-      <div class='text-[13px] leading-relaxed text-muted-foreground'>
+      <div class='confirm-copy'>
         {@render content()}
       </div>
-      <div class='mt-auto flex justify-end gap-2'>
+      <div class='confirm-actions'>
         <Button onclick={close}>Cancel</Button>
         <Button
           variant='brand'

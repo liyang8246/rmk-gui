@@ -9,6 +9,7 @@
 
   const { variant, class: klass = '' }: Props = $props()
   const bounds = $derived(variantBounds(variant))
+  const gap = $derived(0.27 * Math.min(1, ...variant.keys.map(k => Math.min(k.rect.w, k.rect.h))))
 </script>
 
 {#if bounds.w && bounds.h}
@@ -23,11 +24,11 @@
         {#each [key.rect, key.rect2] as rect, i (i)}
           {#if rect}
             <rect
-              x={rect.x - rect.w / 2 + 0.07}
-              y={rect.y - rect.h / 2 + 0.07}
-              width={Math.max(0, rect.w - 0.14)}
-              height={Math.max(0, rect.h - 0.14)}
-              rx={0.12}
+              x={rect.x - rect.w / 2 + gap / 2}
+              y={rect.y - rect.h / 2 + gap / 2}
+              width={Math.max(0, rect.w - gap)}
+              height={Math.max(0, rect.h - gap)}
+              rx={0.19 * Math.min(rect.w - gap, rect.h - gap)}
             />
           {/if}
         {/each}

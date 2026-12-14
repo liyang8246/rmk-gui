@@ -1,6 +1,8 @@
 <script lang='ts'>
   import Icon from '@iconify/svelte'
-  import { aimKey } from '../../lib/key-reflection'
+  import { aimKey, keySurface } from '../../lib/key-reflection'
+
+  import { theme } from '../../lib/theme.svelte'
 
   interface Props {
     /// Legend drawn on the chip; pass '—' for a key not yet picked.
@@ -8,8 +10,13 @@
     /// Brand outline for the chip holding the item's result (its output).
     emphasis?: boolean
     title?: string
+    side?: string
+    selected?: boolean
+    minimum?: number
+    detail?: string
     disabled?: boolean
-    onclick: () => void
+    readonly?: boolean
+    onclick?: () => void
     /// When set, a small × appears on hover to remove the chip in place.
     onremove?: () => void
     removeTitle?: string
@@ -19,28 +26,48 @@
     label,
     emphasis = false,
     title,
+    side,
+    selected = false,
+    minimum = 0,
+    detail,
     disabled = false,
+    readonly = false,
     onclick,
     onremove,
     removeTitle = 'Remove',
   }: Props = $props()
+  const text = $derived(label === 'Bksp' ? 'Backspace' : label === 'Gui' ? 'GUI' : label)
+  const width = $derived(side ? (emphasis ? 96 : 46) : Math.min(136, Math.max(minimum, emphasis ? 88 : 46, text.length * 8 + (emphasis ? 34 : 22))))
+  const state = $derived(selected ? 'target' : 'rest')
 </script>
 
-<!-- The one shape for "a key you can click to change", so a keycap chip reads
-     the same on every advanced page. -->
 <span class='group relative inline-flex'>
   <button
-    class={[`
-      key-surface inline-flex h-10 items-center justify-center px-2 text-[13px]
-      font-medium
-    `, emphasis ? 'min-w-[88px]' : 'min-w-[46px]']}
+    tabindex={readonly ? -1 : undefined}
+    aria-disabled={readonly || undefined}
+    class={['key-surface rule-key', emphasis && 'rule-output']}
+    style:width='{width}px'
+    style:--key-image={keySurface(width, 40, true, 0, state, theme.accent)}
+    data-contour='rule'
+    data-legend={text}
+    data-width={width}
+    data-height='40'
+    data-side={side}
+    data-state={state}
     type='button'
     aria-label={title ?? label}
+    onpointerenter={aimKey}
     onpointermove={aimKey}
+    onpointerdown={aimKey}
     {disabled}
     {onclick}
   >
-    {label}
+    <span class='key-glass' aria-hidden='true'></span>
+    <span class='key-engraving'>
+      <span class='key-letter'>{text}</span>
+      {#if detail}<span class='key-detail'>{detail}</span>{/if}
+    </span>
+    {#if side}<span class='key-side' aria-hidden='true'>{side}</span>{/if}
   </button>
   {#if onremove && !disabled}
     <button

@@ -10,26 +10,38 @@
   }
 
   const { count, layer, defaultLayer, onselect }: Props = $props()
+
+  function scrollLayers(event: WheelEvent) {
+    if (event.deltaX || event.shiftKey || event.ctrlKey || event.metaKey) return
+    const strip = event.currentTarget as HTMLElement
+    const unit = event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? strip.clientWidth : 1
+    const previous = strip.scrollLeft
+    strip.scrollLeft += event.deltaY * unit
+    if (strip.scrollLeft !== previous) event.preventDefault()
+  }
 </script>
 
-<div class='flex min-w-0 items-center gap-2'>
-  <span class='text-xs text-muted-foreground'>Layer</span>
+<div class='layer-tabs'>
+  <span class='layer-label'>Layer</span>
   <RadioGroup.Root
-    class='noscroll flex min-w-0 gap-1 overflow-x-auto p-0.5'
+    class='layer-strip noscroll'
     orientation='horizontal'
+    onwheel={scrollLayers}
     aria-label='Editing layer'
     bind:value={() => String(layer), v => onselect(Number(v))}
   >
     {#each { length: count } as _, i (i)}
       <RadioGroup.Item
-        class='desktop-hover desktop-tab gap-1 tabular-nums'
+        class='desktop-tab'
         value={String(i)}
         aria-label='Layer {i}{defaultLayer === i ? ', default' : ''}'
       >
-        {i}
-        {#if i === defaultLayer}
-          <Icon icon='lucide:star' class='fill-[#ffc553] text-[#8e6323]' width={11} height={11} />
-        {/if}
+        <span class='desktop-hover tab-face'>
+          {i}
+          {#if i === defaultLayer}
+            <Icon icon='rmk:star' class='default-layer' width={11} height={11} />
+          {/if}
+        </span>
       </RadioGroup.Item>
     {/each}
   </RadioGroup.Root>

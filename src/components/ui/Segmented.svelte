@@ -36,16 +36,16 @@
 >
   {#each items as item (item.value)}
     <RadioGroup.Item
-      class={[`
-        desktop-hover desktop-tab justify-center gap-1.5 whitespace-nowrap
-      `, fill && `flex-1`]}
+      class={[`desktop-tab`, fill && `flex-1`]}
       style='height: {height}px'
       value={item.value}
     >
-      {#if item.icon}
-        <Icon icon={item.icon} width={15} height={15} />
-      {/if}
-      {item.label}
+      <span class='desktop-hover tab-face'>
+        {#if item.icon}
+          <Icon icon={item.icon} width={15} height={15} />
+        {/if}
+        <span class='tab-caption' data-caption={item.label}><span>{item.label}</span></span>
+      </span>
     </RadioGroup.Item>
   {/each}
 </RadioGroup.Root>

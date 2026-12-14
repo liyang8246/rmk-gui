@@ -54,31 +54,30 @@
 
 <ScreenScroll title='Behavior'>
   {#if profile}
-    <section class='mb-6'>
-      <h2 class='mb-3 text-sm font-medium'>Morse Profiles</h2>
+    <section class='profiles-section'>
+      <header class='section-heading'><h2>Morse Profiles</h2></header>
       <div class='profile-layout'>
         <RadioGroup.Root
-          class='flex flex-col gap-1 p-0.5'
+          class='profile-list'
           orientation='vertical'
           aria-label='Morse Profiles'
           bind:value={() => view, value => (screens.profileView = value as typeof view)}
         >
-          <RadioGroup.Item class='desktop-hover desktop-tab' value='default'>Default</RadioGroup.Item>
+          <RadioGroup.Item class='desktop-tab' value='default'><span class='
+            desktop-hover tab-face
+          '>Default</span></RadioGroup.Item>
           {#each profileIds as profileId (profileId)}
-            <RadioGroup.Item class='desktop-hover desktop-tab' value={`profile:${profileId}`}>
-              Profile {profileId}
+            <RadioGroup.Item class='desktop-tab' value={`profile:${profileId}`}>
+              <span class='desktop-hover tab-face'>Profile {profileId}</span>
             </RadioGroup.Item>
           {/each}
           {#each entries as entry (entry.index)}
-            <RadioGroup.Item class='desktop-hover desktop-tab' value={`morse:${entry.index}`}>
-              Morse {entry.index}
+            <RadioGroup.Item class='desktop-tab' value={`morse:${entry.index}`}>
+              <span class='desktop-hover tab-face'>Morse {entry.index}</span>
             </RadioGroup.Item>
           {/each}
         </RadioGroup.Root>
-        <div class='
-          min-w-0 border-border
-          sm:border-l sm:pl-4
-        '>
+        <div class='profile-fields'>
           {#if compiled}
             <h3 class='mb-2 text-[13px] font-medium'>Profile {id}</h3>
             <p class='text-xs text-muted-foreground'>Parameters are configured in firmware.</p>

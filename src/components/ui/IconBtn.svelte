@@ -25,12 +25,14 @@
 </script>
 
 <BitsButton.Root
-  class={['desktop-hover desktop-action p-0', active && 'text-brand-darker', klass]}
+  class={['desktop-hover desktop-action desktop-icon', active && `
+    text-brand-darker
+  `, klass]}
   style='width: {size}px; height: {size}px'
   aria-label={title}
   data-active={active || undefined}
   {disabled}
   {onclick}
 >
-  <Icon {icon} width={Math.round(size * 0.53)} height={Math.round(size * 0.53)} />
+  <Icon {icon} width={size === 29 ? 17 : Math.round(size * 0.53)} height={size === 29 ? 17 : Math.round(size * 0.53)} />
 </BitsButton.Root>

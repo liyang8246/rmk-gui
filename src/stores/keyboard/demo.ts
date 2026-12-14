@@ -1,14 +1,23 @@
-import type { HidKeyCode, Key, KeyAction } from '../../rynk'
+import type { Action, HidKeyCode, Key, KeyAction } from '../../rynk'
 import type { KeyboardConfig, KeyboardDevice } from './types'
+import { DOUBLE_TAP, HOLD, HOLD_AFTER_TAP, TAP } from '../../lib/morse'
 import { emptyFork, emptyMorse } from './slots'
 
+function action(code: HidKeyCode): Action {
+  return { Key: { Hid: code } }
+}
+
 function key(code: HidKeyCode): KeyAction {
-  return { Single: { Key: { Hid: code } } }
+  return { Single: action(code) }
 }
 
 function keys(...codes: HidKeyCode[]): KeyAction[] {
   return codes.map(key)
 }
+
+// The Sweep preview is framed around its alphanumeric rows and tilted thumb keys.
+export const sweepFrame = { height: 283 / 60, fitHeight: 289 / 60, top: -22.619 / 60 }
+export const demoSelection = { row: 5, col: 1 }
 
 const CHOC_WIDTH = 18
 const CHOC_HEIGHT = 17
@@ -45,11 +54,11 @@ export function createDemoKeyboard(): { device: KeyboardDevice, config: Keyboard
   ]
   const base: KeyAction[][] = [
     keys('Q', 'W', 'E', 'R', 'T'),
-    [...keys('A', 'S', 'D'), { TapHold: [{ Key: { Hid: 'F' } }, { Key: { Hid: 'LShift' } }, 0] }, key('G')],
+    keys('A', 'S', 'D', 'F', 'G'),
     keys('Z', 'X', 'C', 'V', 'B'),
     thumbs(key('Backspace'), key('Space')),
     keys('Y', 'U', 'I', 'O', 'P'),
-    [key('H'), { TapHold: [{ Key: { Hid: 'J' } }, { Key: { Hid: 'RAlt' } }, 0] }, ...keys('K', 'L', 'Semicolon')],
+    keys('H', 'J', 'K', 'L', 'Semicolon'),
     keys('N', 'M', 'Comma', 'Dot', 'Slash'),
     thumbs({ Single: { LayerOn: 1 } }, key('Enter')),
   ]
@@ -61,26 +70,50 @@ export function createDemoKeyboard(): { device: KeyboardDevice, config: Keyboard
     keys('F6', 'F7', 'F8', 'F9', 'F10'),
     keys('Kc6', 'Kc7', 'Kc8', 'Kc9', 'Kc0'),
     [...keys('Left', 'Down', 'Up', 'Right'), { Single: { TriggerMacro: 0 } }],
-    thumbs('Transparent', 'Transparent'),
+    thumbs({ TapHold: [action('Space'), action('RAlt'), 0] }, 'Transparent'),
   ]
+  const shiftBackspace = emptyFork()
+  shiftBackspace.trigger = key('Backspace')
+  shiftBackspace.match_any.modifiers.left_shift = true
+  shiftBackspace.positive_output = key('Delete')
+  shiftBackspace.negative_output = key('Backspace')
+  const altJ = emptyFork()
+  altJ.trigger = key('J')
+  altJ.match_any.modifiers.right_alt = true
+  altJ.positive_output = key('Down')
+  altJ.negative_output = key('J')
   const config: KeyboardConfig = {
     keymap: [base, fn],
     defaultLayer: 0,
     behavior: {
       combo_timeout_ms: 50,
-      oneshot_timeout_ms: 1000,
-      tap_interval_ms: 10,
-      tap_capslock_interval_ms: 20,
-      morse_prior_idle_time_ms: 120,
+      oneshot_timeout_ms: 800,
+      tap_interval_ms: 20,
+      tap_capslock_interval_ms: 80,
+      morse_prior_idle_time_ms: 125,
       morse_default_profile: { ...emptyMorse().profile, hold_timeout_ms: 200, gap_timeout_ms: 200 },
     },
     combos: [
       { actions: keys('J', 'K'), output: key('Escape'), layer: undefined },
+      { actions: keys('LCtrl', 'LAlt', 'LShift', 'K'), output: { Single: { TriggerMacro: 0 } }, layer: 0 },
+      { actions: keys('Home', 'End', 'PageUp', 'PageDown'), output: key('Tab'), layer: 1 },
       { actions: [], output: 'No', layer: undefined },
     ],
-    macros: [Array.from('RMK', c => ({ Char: c.charCodeAt(0) })), [], [], []],
-    morses: [emptyMorse(), emptyMorse()],
-    forks: [emptyFork()],
+    macros: [
+      [{ Press: action('LGui') }, { Tap: action('C') }, { Release: action('LGui') }, { Delay: 80 }],
+      [...Array.from('Thanks!', c => ({ Char: c.charCodeAt(0) })), { Tap: action('Enter') }],
+      [],
+      [],
+    ],
+    morses: [
+      {
+        ...emptyMorse(),
+        actions: [[TAP, action('Escape')], [HOLD, action('LCtrl')], [DOUBLE_TAP, action('Tab')], [HOLD_AFTER_TAP, action('Enter')]],
+      },
+      { ...emptyMorse(), actions: [[DOUBLE_TAP, action('Space')], [HOLD, { LayerOn: 1 }]] },
+      ...Array.from({ length: 6 }, emptyMorse),
+    ],
+    forks: [shiftBackspace, altJ, ...Array.from({ length: 6 }, emptyFork)],
     encoders: [],
   }
   const device: KeyboardDevice = {
@@ -105,7 +138,7 @@ export function createDemoKeyboard(): { device: KeyboardDevice, config: Keyboard
       macros_writable: true,
       macro_space_size: 0,
       max_morses: config.morses.length,
-      max_patterns_per_key: 4,
+      max_patterns_per_key: 8,
       max_forks: config.forks.length,
       storage_enabled: false,
       lighting_enabled: false,

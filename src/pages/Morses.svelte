@@ -12,7 +12,7 @@
   import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
-  import { actionLabel } from '../lib/keycode'
+  import { ruleLegend } from '../lib/legend'
   import { decodePattern, DOUBLE_TAP, encodePattern, HOLD, HOLD_AFTER_TAP, MAX_PATTERN_STEPS, patternName, TAP } from '../lib/morse'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -117,11 +117,11 @@
 </script>
 
 {#snippet patternChips(pattern: number)}
-  <span class='inline-flex w-14 shrink-0 flex-wrap items-center gap-1' aria-hidden='true'>
+  <span class='pattern-marks' aria-hidden='true'>
     {#each decodePattern(pattern) as step, i (i)}
       <span
         class={[
-          'inline-block rounded-full bg-muted-foreground',
+          'inline-block rounded-full bg-foreground',
           step === 'tap' ? 'size-[5px]' : 'h-[5px] w-3.5',
         ]}
       ></span>
@@ -132,7 +132,7 @@
 <ScreenScroll title='Morse'>
   {#snippet actions()}
     {#if morses.length > 0}
-      <span class='self-center text-xs text-muted-foreground'>
+      <span class='page-count'>
         {usedCount} / {morses.length}
       </span>
       <Button
@@ -141,7 +141,7 @@
         title={firstFree < 0 ? 'Every slot is in use' : undefined}
         onclick={add}
       >
-        <Icon icon='lucide:plus' width={15} height={15} />
+        <Icon icon='rmk:plus' width={15} height={15} />
         New morse key
       </Button>
     {/if}
@@ -150,7 +150,7 @@
   {#if morses.length === 0}
     <EmptyCard>This firmware was built without morse keys.</EmptyCard>
   {:else}
-    <div class='flex flex-col gap-3'>
+    <div class='rule-list'>
       {#each visible as entry (entry.slot)}
         {@const morse = entry.morse}
         <SlotCard
@@ -162,6 +162,7 @@
           {#snippet actions()}
             {@const mode = Object.values(morse.profile).some(value => value !== undefined && value !== null) ? 'custom' : 'default'}
             <Select
+              prefix='Profile'
               label='Profile for Morse {entry.slot}'
               value={mode}
               items={[
@@ -179,10 +180,10 @@
             <div class='flex flex-col'>
               {#each morse.actions as [pattern, action] (pattern)}
                 <div class='morse-rule-row rule-row'>
-                  <span class='flex flex-wrap items-center gap-2 text-xs'>
+                  <span class='morse-pattern'>
                     {@render patternChips(pattern)}{patternName(pattern)}
                   </span>
-                  <Icon icon='lucide:arrow-right' class='text-muted-foreground' width={15} height={15} />
+                  <Icon icon='rmk:arrow-right' class='text-muted-foreground' width={16} height={16} />
                   <div>
                     <span class='
                       mb-1 block text-xs text-muted-foreground
@@ -190,13 +191,14 @@
                     '>Output</span>
                     <KeyChip
                       emphasis
-                      label={actionLabel(action)}
+                      {...ruleLegend({ Single: action }, caps)}
+                      selected={picking?.slot === entry.slot && picking.pattern === pattern}
                       title='Change the {patternName(pattern).toLowerCase()} action'
                       onclick={() => pickFor(entry.slot, pattern)}
                     />
                   </div>
                   <IconBtn
-                    icon='lucide:x'
+                    icon='rmk:x'
                     title='Remove pattern'
                     size={28}
                     onclick={() => dropPattern(entry.slot, pattern)}
@@ -210,7 +212,7 @@
             </p>
           {/if}
 
-          <div class='flex flex-wrap items-center gap-1.5'>
+          <div class='rule-add flex-wrap gap-1.5'>
             {#if building?.slot === entry.slot}
               {@const b = building}
               <span class='
@@ -239,7 +241,7 @@
                 onclick={confirmBuild}
               />
               <IconBtn
-                icon='lucide:x'
+                icon='rmk:x'
                 title='Cancel'
                 size={28}
                 onclick={() => (building = null)}
@@ -274,11 +276,14 @@
 </ScreenScroll>
 
 {#if picking}
+  {@const editing = picking}
+  {@const action = morses[editing.slot]?.actions.find(([pattern]) => pattern === editing.pattern)?.[1]}
   <Overlay
     title='{patternName(picking.pattern)} action'
     subtitle='Morse {picking.slot}'
+    current={action ? ruleLegend({ Single: action }, caps).label : undefined}
     onclose={() => (picking = null)}
   >
-    <KeycodeSelect {caps} actionOnly onpick={apply} />
+    <KeycodeSelect {caps} actionOnly binding={action ? { Single: action } : undefined} onpick={apply} />
   </Overlay>
 {/if}

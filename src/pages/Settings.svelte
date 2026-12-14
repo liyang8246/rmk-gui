@@ -1,11 +1,11 @@
 <script lang='ts'>
   import type { KeyboardBackup } from '../lib/backup'
   import Icon from '@iconify/svelte'
+  import logo from '../assets/img/logo.svg'
   import Button from '../components/ui/Button.svelte'
   import ConfirmOverlay from '../components/ui/ConfirmOverlay.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
-  import Segmented from '../components/ui/Segmented.svelte'
   import Select from '../components/ui/Select.svelte'
   import { parseBackup } from '../lib/backup'
   import { ACCENTS, theme } from '../lib/theme.svelte'
@@ -78,21 +78,22 @@
 <ScreenScroll title='Settings'>
   <section class='mb-6'>
     <h2 class='mb-2 text-sm font-medium'>Appearance</h2>
-    <FieldRow label='Theme'>
-      <Segmented
+    <FieldRow label='Color scheme'>
+      <Select
+        plain
+        label='Color scheme'
         items={[
           { value: 'light', label: 'Light' },
           { value: 'dark', label: 'Dark' },
         ]}
         value={theme.value}
-        height={25}
-        onchange={v => theme.set(v)}
+        onchange={v => theme.set(v === 'dark' ? 'dark' : 'light')}
       />
     </FieldRow>
     <FieldRow label='Accent color'>
-      <span class='size-2.5 rounded-full' style:background={theme.accent} aria-hidden='true'></span>
       <Select
         label='Accent color'
+        swatch={theme.accent}
         items={[...ACCENTS, { value: 'custom', label: 'Custom…' }]}
         value={ACCENTS.some(option => option.value === theme.accent) ? theme.accent : 'custom'}
         onchange={chooseAccent}
@@ -121,23 +122,24 @@
 
   <section class='mb-6'>
     <h2 class='mb-2 text-sm font-medium'>Startup</h2>
-    <FieldRow label='Connect on launch'>
+    <FieldRow label='Language'><span class='readout'>English (US)</span></FieldRow>
+    <FieldRow label='Start on last device'>
       <button
-        class='desktop-hover desktop-action'
+        class='desktop-hover startup-status'
         type='button'
         role='switch'
         aria-label='Connect on launch'
         aria-checked={deviceStore.autoConnect}
         onclick={() => deviceStore.setAutoConnect(!deviceStore.autoConnect)}
       >
-        <span class='desktop-switch' aria-hidden='true'></span>
+        {#if deviceStore.autoConnect}<Icon icon='rmk:check' width={13} />On{:else}Off{/if}
       </button>
     </FieldRow>
   </section>
 
   <section>
     <h2 class='mb-2 text-sm font-medium'>Backup</h2>
-    <FieldRow label='Keyboard configuration'>
+    <FieldRow label='Keymap and keyboard configuration'>
       <input
         class='hidden'
         type='file'
@@ -150,31 +152,31 @@
         }}
       />
       <Button disabled={!keyboardStore.config || keyboardStore.isDemo} onclick={() => fileInput?.click()}>
-        <Icon icon='lucide:folder-open' width={15} height={15} />
-        Restore
+        Import
       </Button>
       <Button disabled={!keyboardStore.config} onclick={exportConfig}>
-        <Icon icon='lucide:download' width={15} height={15} />
         Export
       </Button>
     </FieldRow>
+  </section>
+  <section>
+    <h2>About</h2>
+    <div class='about-app'>
+      <img src={logo} alt='' width={54} height={27} />
+      <div><b>RMK GUI</b><p>Rynk protocol · RMK keyboard firmware</p></div>
+    </div>
   </section>
 </ScreenScroll>
 
 {#if pending && keyboardStore.device}
   <ConfirmOverlay
-    title='Restore this backup?'
-    confirmLabel='Overwrite keyboard'
+    title='Restore backup?'
+    confirmLabel='Restore backup'
     onconfirm={applyImport}
     onclose={() => (pending = null)}
   >
-    <dl class='mb-3 grid gap-1'>
-      <dt class='font-semibold text-foreground'>Backup file</dt>
-      <dd class='wrap-anywhere'>{pending.fileName}</dd>
-      <dt class='mt-1 font-semibold text-foreground'>Connected keyboard</dt>
-      <dd>{keyboardStore.connection?.label}</dd>
-    </dl>
-    The layouts match. Restoring will replace the keymap and apply the backup’s settings to supported slots.
+    <div class='backup-file'><Icon icon='lucide:folder-open' width={16} />{pending.fileName}</div>
+    Replace the keymap, combos, macros, morse keys and timing on {keyboardStore.connection?.label} with this backup.
     {#if pending.notes.length}
       <ul class='mt-2 max-h-[30vh] list-disc space-y-1 overflow-y-auto pl-5'>
         {#each pending.notes as note (note)}
