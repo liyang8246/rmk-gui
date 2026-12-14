@@ -39,13 +39,13 @@
     {#if prefix && !current.startsWith(prefix)}<span class='select-prefix'>{prefix}</span>{/if}
     {#if swatch}<i class='theme-swatch' style:background={swatch}></i>{/if}
     <span class='truncate'>{current}</span>
-    {#if !plain}<Icon icon='rmk:chevron-down' width={prefix ? 12 : 13} />{/if}
+    {#if !plain}<Icon icon='rmk:chevron-down' width={prefix || placeholder ? 12 : 13} />{/if}
   </Select.Trigger>
   <Select.Portal>
     <Select.Content
       class='select-menu'
       sideOffset={scope ? 4 : swatch ? 5 : 7}
-      alignOffset={scope ? -13 : 0}
+      alignOffset={scope ? -12.5 : 0}
       data-scope={scope || undefined}
       data-swatch={swatch || undefined}
       align={placeholder || swatch || (prefix && label !== 'Profile') ? 'end' : 'start'}
@@ -53,7 +53,7 @@
       data-commands={placeholder || undefined}
       collisionPadding={{ left: 20, right: 20, top: 20, bottom: 24 }}
     >
-      <Select.Viewport>
+      <Select.Viewport class='p-[5px]'>
         {#each items as item (item.value)}
           <Select.Item
             data-manage={item.value === 'manage' || undefined}
@@ -75,6 +75,7 @@
                 {/if}
               {/if}
               {item.label}
+              {#if item.value === 'manage'}<Icon icon='lucide:arrow-up-right' width={12} />{/if}
             {/snippet}
           </Select.Item>
         {/each}

@@ -1,7 +1,7 @@
 import type { DeviceCapabilities } from '../rynk'
 import { describe, expect, it } from 'vitest'
 import { NO_MODIFIERS } from './keycode'
-import { capLegend } from './legend'
+import { capLegend, pickerBindingLabel } from './legend'
 
 const CAPS = { ble_enabled: true, num_ble_profiles: 3, dongle_profile: 3, is_split: false } as DeviceCapabilities
 
@@ -35,4 +35,11 @@ describe('capLegend', () => {
     const legend = capLegend({ TapHold: [{ Key: { Hid: 'A' } }, { User: 8 }, 200] }, CAPS)
     expect(legend).toEqual({ main: 'A', tag: 'Hold Dongle', tint: 'wireless' })
   })
+})
+
+it('keeps the binding qualifier visible in rule picker headers', () => {
+  expect(pickerBindingLabel({ Single: { Key: { Hid: 'LGui' } } })).toBe('GUI · left')
+  expect(pickerBindingLabel({ Single: { Key: { Hid: 'RShift' } } })).toBe('Shift · right')
+  expect(pickerBindingLabel({ Single: { Key: { Hid: 'Escape' } } })).toBe('Esc')
+  expect(pickerBindingLabel({ TapHold: [{ Key: { Hid: 'J' } }, { Key: { Hid: 'RAlt' } }, 0] })).toBe('J · Hold RAlt')
 })

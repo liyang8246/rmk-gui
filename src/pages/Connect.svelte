@@ -1,8 +1,9 @@
 <script lang='ts'>
-  import type { TransportInfo } from '../rynk'
+  import type { TransportInfo, Variant } from '../rynk'
   import Icon from '@iconify/svelte'
   import { isTauri } from '@tauri-apps/api/core'
   import logo from '../assets/img/logo.svg'
+  import LayoutProjection from '../components/LayoutProjection.svelte'
   import Button from '../components/ui/Button.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import Segmented from '../components/ui/Segmented.svelte'
@@ -10,7 +11,7 @@
   import { screens } from '../lib/screens.svelte'
   import { deviceStore, keyboardStore } from '../stores'
 
-  const { onback }: { onback?: () => void } = $props()
+  const { onback, variant }: { onback?: () => void, variant?: Variant } = $props()
 
   type Method = 'usb' | 'ble'
 
@@ -107,7 +108,11 @@
         {#each found as device (device.id)}
           {@const active = device.id === deviceStore.connectedId}
           <div class='connect-device'>
-            <Icon icon='rmk:keyboard' class='text-brand' width={32} />
+            {#if active && variant}
+              <LayoutProjection {variant} class='h-6 w-[38px]' />
+            {:else}
+              <Icon icon='rmk:keyboard' width={30} />
+            {/if}
             <div class='min-w-0'>
               <b class='block truncate'>{device.label}</b>
               <span>{deviceStore.hasFailed(device.id) ? 'Connection failed' : label(device.kind)}</span>

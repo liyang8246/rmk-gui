@@ -9,7 +9,7 @@
   import Overlay from '../components/ui/Overlay.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Select from '../components/ui/Select.svelte'
-  import { capLegend, ruleLegend } from '../lib/legend'
+  import { pickerBindingLabel, ruleLegend } from '../lib/legend'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
@@ -200,7 +200,7 @@
   <Overlay
     title={pickTitle}
     subtitle='Combo {picking.slot}'
-    current={selectedBinding ? capLegend(selectedBinding, caps).main : undefined}
+    current={selectedBinding ? pickerBindingLabel(selectedBinding, caps) : undefined}
     onremove={picking.kind === 'trigger' ? removeTrigger : undefined}
     onclose={() => (picking = null)}
   >

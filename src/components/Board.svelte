@@ -1,8 +1,6 @@
 <script lang='ts'>
   import type { DeviceCapabilities, KeyAction, Variant } from '../rynk'
   import { variantBounds } from '../lib/layout'
-  import { keyboardStore } from '../stores'
-  import { sweepFrame } from '../stores/keyboard/demo'
   import Keycap from './Keycap.svelte'
 
   interface Props {
@@ -29,17 +27,17 @@
   let dragOver = $state<string | null>(null)
 
   const bounds = $derived(variantBounds(variant))
-  const frame = $derived(keyboardStore.isDemo
-    ? sweepFrame
-    : {
-      height: bounds.h,
-      fitHeight: bounds.h,
-      top: bounds.y - bounds.h / 2,
-    })
+  const pitch = 60
+  const gap = 4.5
+  // Let tilted corners use the gutter while keeping the lower shadow clear.
+  const tilted = $derived(bounds.h >= 1 && variant.keys.some(key => key.r % 90 !== 0))
+  const fitHeight = $derived(tilted ? Math.round(bounds.h * pitch - gap) / pitch : bounds.h)
+  const height = $derived(tilted ? fitHeight - 6 / pitch : fitHeight)
+  const originY = $derived(bounds.y - height / 2 + (tilted ? 0.45 / pitch : 0))
   const unit = $derived.by(() => {
     if (!boxWidth || !boxHeight) return 0
-    const ceiling = 60 * Math.min(1.45, Math.max(1.24, 1.26 + (boxWidth - 1160) / 2000))
-    return Math.min(ceiling, (boxWidth * 0.88 + 4.5) / bounds.w, (boxHeight * 0.87 + 4.5) / frame.fitHeight)
+    const ceiling = pitch * Math.min(1.45, Math.max(1.24, 1.26 + (boxWidth - 1160) / 2000))
+    return Math.min(ceiling, (boxWidth * 0.88 + gap) / bounds.w, (boxHeight * 0.87 + gap) / fitHeight)
   })
   const originX = $derived(bounds.x - bounds.w / 2)
 
@@ -48,7 +46,7 @@
 
 <div class='board-space' bind:clientWidth={boxWidth} bind:clientHeight={boxHeight}>
   {#if unit > 0}
-    <div class='relative shrink-0' style:width='{bounds.w * unit}px' style:height='{frame.height * unit}px'>
+    <div class='relative shrink-0' style:width='{bounds.w * unit}px' style:height='{height * unit}px'>
       {#each variant.keys as key (cell(key.row, key.col))}
         {@const action = layer[key.row]?.[key.col] ?? 'Transparent'}
         <Keycap
@@ -58,7 +56,7 @@
           rect2={key.rect2}
           rotation={key.r}
           {originX}
-          originY={frame.top}
+          {originY}
           {unit}
           selected={selected?.row === key.row && selected?.col === key.col}
           tested={marked?.has(cell(key.row, key.col)) ?? false}
@@ -84,7 +82,7 @@
             `,
           ]}
           style:left='{(encoder.x - originX - 0.5) * unit + 4}px'
-          style:top='{(encoder.y - frame.top - 0.5) * unit + 4}px'
+          style:top='{(encoder.y - originY - 0.5) * unit + 4}px'
           style:width='{unit - 8}px'
           style:height='{unit - 8}px'
           type='button'

@@ -104,18 +104,38 @@
         event.preventDefault()
         applyAccent()
       }}>
-        <FieldRow label='Custom color'>
+        <FieldRow label='Hex color'>
           <input
-            class='desktop-number'
+            class='desktop-number accent-well'
+            type='color'
+            aria-label='Choose a custom color'
+            value={/^#[\da-f]{6}$/i.test(hex) ? hex : theme.accent}
+            oninput={(event) => {
+              hex = event.currentTarget.value
+              invalidHex = false
+            }}
+          />
+          <input
+            class='desktop-number accent-hex'
             aria-label='Hex color'
+            autocomplete='off'
+            spellcheck={false}
             aria-invalid={invalidHex}
+            aria-describedby={invalidHex ? 'color-error' : undefined}
+            oninput={() => (invalidHex = false)}
             placeholder='#406F9B'
             maxlength={7}
             bind:value={hex}
           />
           <Button onclick={applyAccent}>Apply</Button>
         </FieldRow>
-        {#if invalidHex}<p class='text-right text-xs text-destructive'>Enter a hex color with enough contrast on white.</p>{/if}
+        {#if invalidHex}
+          <p id='color-error' role='status' class='
+            text-right text-xs text-destructive
+          '>
+            Enter a six-digit hex color with enough contrast on white.
+          </p>
+        {/if}
       </form>
     {/if}
   </section>
@@ -175,8 +195,8 @@
     onconfirm={applyImport}
     onclose={() => (pending = null)}
   >
-    <div class='backup-file'><Icon icon='lucide:folder-open' width={16} />{pending.fileName}</div>
-    Replace the keymap, combos, macros, morse keys and timing on {keyboardStore.connection?.label} with this backup.
+    <div class='backup-file'><Icon icon='lucide:folder-open' width={17} /><b>{pending.fileName}</b></div>
+    Replace the keyboard’s keymap, combos, macros, morse keys and timing with this backup.
     {#if pending.notes.length}
       <ul class='mt-2 max-h-[30vh] list-disc space-y-1 overflow-y-auto pl-5'>
         {#each pending.notes as note (note)}

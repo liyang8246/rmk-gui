@@ -55,7 +55,7 @@
     .filter(g => g.entries.length))
   const tabs = $derived(TABS.filter(tab => tab.groups.length
     ? groups.some(g => (tab.groups as readonly string[]).includes(g.name))
-    : !hidOnly && !actionOnly && !macroOnly))
+    : !hidOnly && (tab.name === 'Modifiers' || (!actionOnly && !macroOnly))))
   const currentAction = $derived(!panel && binding !== undefined ? JSON.stringify(binding) : undefined)
   const extra = $derived(basicExtras(groups))
   const needle = $derived(query.trim().toLowerCase().replace(/^(mo|df|pdf|tg|to|osl|loff|off)\s*(\d+)$/, '$1 $2').replace(/^off /, 'loff '))

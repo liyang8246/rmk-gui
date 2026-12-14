@@ -15,8 +15,6 @@ function keys(...codes: HidKeyCode[]): KeyAction[] {
   return codes.map(key)
 }
 
-// The Sweep preview is framed around its alphanumeric rows and tilted thumb keys.
-export const sweepFrame = { height: 283 / 60, fitHeight: 289 / 60, top: -22.619 / 60 }
 export const demoSelection = { row: 5, col: 1 }
 
 const CHOC_WIDTH = 18

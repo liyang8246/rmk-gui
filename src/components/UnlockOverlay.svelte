@@ -1,9 +1,9 @@
 <script lang='ts'>
-  import Icon from '@iconify/svelte'
   import { onMount } from 'svelte'
   import { capLegend } from '../lib/legend'
   import { toast } from '../lib/toast.svelte'
   import { keyboardStore } from '../stores'
+  import Button from './ui/Button.svelte'
   import KeyChip from './ui/KeyChip.svelte'
   import Overlay from './ui/Overlay.svelte'
 
@@ -61,27 +61,30 @@
   slim
   {onclose}
 >
-  <div class='flex flex-1 flex-col items-center justify-center gap-4'>
-    <p class='self-start text-[13px]'>
-      Press and hold {positions.length === 1 ? 'this key' : positions.length === 2 ? 'both keys' : `all ${positions.length} keys`} on the keyboard.
-    </p>
+  {#snippet children(close)}
+    <div class='unlock-content'>
+      <p>
+        Press and hold {positions.length === 1 ? 'this key' : positions.length === 2 ? 'both keys' : `all ${positions.length} keys`} on the keyboard.
+      </p>
 
-    <div class='flex flex-wrap items-center justify-center gap-2'>
-      {#each positions as [row, col], i ([row, col].join())}
-        {#if i > 0}
-          <Icon class='text-muted-foreground' icon='lucide:plus' width={14} height={14} />
+      <div class='unlock-challenge'>
+        {#each positions as [row, col], i ([row, col].join())}
+          {#if i > 0}
+            <span class='text-muted-foreground' aria-hidden='true'>+</span>
+          {/if}
+          <KeyChip label={keyLabel(row, col)} readonly />
+        {/each}
+      </div>
+
+      <div class='unlock-progress' role='status'>
+        {#if status?.unlocking}
+          <span class='size-2 animate-pulse rounded-full bg-brand'></span>
+          <span class='text-foreground'>{held} of {positions.length} keys held…</span>
+        {:else}
+          <span class='text-muted-foreground'>Waiting for the keyboard…</span>
         {/if}
-        <KeyChip label={keyLabel(row, col)} readonly />
-      {/each}
+      </div>
+      <Button onclick={close}>Cancel</Button>
     </div>
-
-    <div class='flex items-center gap-2 self-start text-xs'>
-      {#if status?.unlocking}
-        <span class='size-2 animate-pulse rounded-full bg-brand'></span>
-        <span class='text-foreground'>{held} of {positions.length} keys held…</span>
-      {:else}
-        <span class='text-muted-foreground'>Waiting for the keyboard…</span>
-      {/if}
-    </div>
-  </div>
+  {/snippet}
 </Overlay>

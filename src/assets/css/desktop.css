@@ -1,5 +1,6 @@
 :root {
   --warmth: 0%;
+  --text-ink: #222a33;
   --frost-alpha: 0.77;
   --frame-inset: 11px;
   --frame-radius: 12px;
@@ -36,6 +37,7 @@
 }
 
 .dark {
+  --text-ink: #f5f7f9;
   --panel-edge: #ffffff21;
   --label-ink: #bac4ce;
   --secondary-ink: #aab4bf;
@@ -63,8 +65,11 @@
   :root { --tools-height: 41px; }
 }
 
+body:has(.desktop-backplate) { background: #e3e6e9; }
 @utility desktop-backplate {
   background: #e3e6e9;
+  border-radius: calc(var(--frame-radius) + var(--frame-inset));
+  box-shadow: 0 0 0 0.5px #2e343d22, 0 2px 5px -2px #252c3518, 0 10px 28px -8px #1e26343d;
   color: #202832;
   font-size: 13px;
   line-height: 1.4;
@@ -451,7 +456,7 @@
 [aria-checked='true'] > .desktop-switch { background: var(--rmk-accent); }
 [aria-checked='true'] > .desktop-switch::after { transform: translateX(12px); }
 
-.dark .desktop-backplate { background: #181c21; color: white; }
+.dark .desktop-backplate, .dark body:has(.desktop-backplate) { background: #181c21; color: white; }
 .dark .desktop-shell { --warmth: 0%; background: #1c2025; }
 .dark .desktop-sidebar { --hover-face: linear-gradient(105deg, #ffffff21, transparent 88%); }
 .dark :is(.desktop-nav-row,.desktop-nav-row > svg,.desktop-tab,.layer-label,.auto-advance,.desktop-icon) { color: var(--label-ink); }

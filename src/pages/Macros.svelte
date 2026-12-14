@@ -15,7 +15,7 @@
   import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
-  import { ruleLegend } from '../lib/legend'
+  import { pickerBindingLabel, ruleLegend } from '../lib/legend'
   import { fromSteps, MAX_DELAY_MS, moveStep, stepKeys, toSteps, validateMacro } from '../lib/macro-editor'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
@@ -323,7 +323,7 @@
   {@const step = slots[picking.slot]?.[picking.at]}
   <Overlay
     title='Change step key'
-    current={step && 'action' in step ? ruleLegend({ Single: step.action }, caps).label : undefined}
+    current={step && 'action' in step ? pickerBindingLabel({ Single: step.action }, caps) : undefined}
     subtitle='Macro {picking.slot} · Step {picking.at + 1}'
     onclose={() => (picking = null)}
   >

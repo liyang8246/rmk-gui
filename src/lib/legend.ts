@@ -131,3 +131,9 @@ export function ruleLegend(action: KeyAction, caps?: DeviceCapabilities) {
   const direction: Record<string, string> = { '↓': 'Down', '↑': 'Up', '←': 'Left', '→': 'Right' }
   return { label: direction[main] ?? main, side, detail: side ? undefined : tag }
 }
+
+export function pickerBindingLabel(action: KeyAction, caps?: DeviceCapabilities): string {
+  const { label, side, detail } = ruleLegend(action, caps)
+  const qualifier = side === 'L' ? 'left' : side === 'R' ? 'right' : detail
+  return qualifier ? `${label} · ${qualifier}` : label
+}

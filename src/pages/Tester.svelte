@@ -85,10 +85,7 @@
         Matrix tester
       </h1>
     </div>
-    <div class='
-      ml-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs
-      text-muted-foreground
-    '>
+    <div class='page-actions'>
       <span>
         Tested <b class='text-foreground'>{seen.size}</b>
         / {variant?.keys.length ?? 0}
@@ -134,7 +131,7 @@
     <div class='test-footer'>
       <span class='inline-flex items-center gap-1.5'><i class='test-live'></i>Pressed</span>
       <span class='inline-flex items-center gap-1.5'><i class='
-        size-1.5 rounded-full bg-brand
+        size-[5px] rounded-full bg-brand
       '></i>Tested</span>
       <span class='ml-auto whitespace-nowrap'>Layer <b class='text-foreground'>{status?.currentLayer ?? 0}</b></span>
       <span class='whitespace-nowrap'>WPM <b class='text-foreground'>{status?.wpm ?? 0}</b></span>
@@ -142,8 +139,8 @@
         <span class='inline-flex items-center gap-1.5'>
           <span
             class={[
-              'size-1.5 rounded-full',
-              on ? 'bg-ok-bright' : 'bg-muted-foreground/40',
+              'size-[5px] rounded-full',
+              on ? 'bg-ok-bright' : 'bg-[#a0a8af]',
             ]}
           ></span>
           {label}

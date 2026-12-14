@@ -131,7 +131,7 @@
       {#if profileId !== undefined}
         <span class='key-profile' aria-hidden='true'>@profile {profileId}</span>
       {/if}
-      {#if tested && !selected}
+      {#if tested && !selected && !pressed}
         <span class='tested-dot'></span>
       {/if}
     {/if}

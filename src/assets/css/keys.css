@@ -101,10 +101,11 @@
 }
 @utility tested-dot {
   position: absolute;
-  top: 5px;
+  bottom: 6px;
   right: 6px;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
+  opacity: 0.78;
   border-radius: 50%;
   background: var(--rmk-accent);
 }

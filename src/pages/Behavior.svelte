@@ -1,6 +1,7 @@
 <script lang='ts'>
   import type { MorseProfile } from '../rynk'
   import type { NumericBehaviorField } from '../stores'
+  import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
   import MorseProfileFields from '../components/MorseProfileFields.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
@@ -106,7 +107,7 @@
             <p class='text-xs text-muted-foreground'>Parameters are configured in firmware.</p>
           {:else}
             <h3 class='mb-2 text-[13px] font-medium'>{selected ? `Morse ${slot}` : 'Default'}</h3>
-            <MorseProfileFields {profile} onchange={updateProfile} />
+            <MorseProfileFields {profile} defaults={selected ? behavior?.morse_default_profile : undefined} onchange={updateProfile} />
           {/if}
           {#if references.length}
             <p class='profile-usages'><span>Used by</span>{references.join(' · ')}</p>
@@ -135,4 +136,9 @@
       </FieldRow>
     {/each}
   </section>
+  <details class='profile-advanced firmware-availability'>
+    <summary><Icon icon='rmk:chevron-right' width={13} />Firmware availability</summary>
+    <FieldRow label='One-shot retap to hold'><span class='readout'>Unavailable</span></FieldRow>
+    <FieldRow label='Mouse cursor speed'><span class='readout'>Fixed by firmware</span></FieldRow>
+  </details>
 </ScreenScroll>

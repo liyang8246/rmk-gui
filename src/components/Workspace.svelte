@@ -45,7 +45,7 @@
 </script>
 
 {#if showingDevices}
-  <Connect onback={() => (showingDevices = false)} />
+  <Connect {variant} onback={() => (showingDevices = false)} />
 {:else}
   <div class={['desktop-shell', collapsed && 'desktop-shell-compact']}>
     <Sidebar {collapsed} {variant} ontoggle={toggleSidebar} onswitch={switchKeyboard} />

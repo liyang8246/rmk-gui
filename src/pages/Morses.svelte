@@ -12,7 +12,7 @@
   import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
-  import { ruleLegend } from '../lib/legend'
+  import { pickerBindingLabel, ruleLegend } from '../lib/legend'
   import { decodePattern, DOUBLE_TAP, encodePattern, HOLD, HOLD_AFTER_TAP, MAX_PATTERN_STEPS, patternName, TAP } from '../lib/morse'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -281,7 +281,7 @@
   <Overlay
     title='{patternName(picking.pattern)} action'
     subtitle='Morse {picking.slot}'
-    current={action ? ruleLegend({ Single: action }, caps).label : undefined}
+    current={action ? pickerBindingLabel({ Single: action }, caps) : undefined}
     onclose={() => (picking = null)}
   >
     <KeycodeSelect {caps} actionOnly binding={action ? { Single: action } : undefined} onpick={apply} />

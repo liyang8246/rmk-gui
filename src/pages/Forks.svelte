@@ -1,6 +1,7 @@
 <script lang='ts'>
   import type { Fork, KeyAction, ModifierCombination } from '../rynk'
   import Icon from '@iconify/svelte'
+  import { Popover } from 'bits-ui'
   import KeycodeSelect from '../components/KeycodeSelect.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
@@ -10,7 +11,7 @@
   import Overlay from '../components/ui/Overlay.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import ToggleChip from '../components/ui/ToggleChip.svelte'
-  import { ruleLegend } from '../lib/legend'
+  import { pickerBindingLabel, ruleLegend } from '../lib/legend'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import { ALL_LAYERS, emptyFork } from '../stores/keyboard/slots'
@@ -169,7 +170,7 @@
       </div>
       {#each visible as { fork, slot } (slot)}
         <div class='fork-rule-row rule-row'>
-          <span class='text-xs text-muted-foreground'>#{slot}</span>
+          <span class='rule-id'>#{slot}</span>
           <div>
             <span class='
               mb-1 block text-xs text-muted-foreground
@@ -189,7 +190,7 @@
                 {#if !fork.match_any.leds.caps_lock}Any state{/if}
               {/each}
               {#if fork.match_any.leds.caps_lock}Caps Lock{/if}
-              <Icon icon='rmk:chevron-down' width={12} height={12} />
+              <Icon icon='rmk:chevron-down' width={13} height={13} />
             </button>
           </div>
           <div>
@@ -219,6 +220,37 @@
   {@const fork = forks[slot]}
   {#if fork}
     <Overlay title='Fork {slot} conditions' slim onclose={() => (conditions = null)}>
+      {#snippet tools()}
+        <Popover.Root>
+          <Popover.Trigger
+            class='
+              desktop-hover desktop-action layer-options-trigger desktop-icon
+            '
+            aria-label='Trigger layers'
+            data-filtered={fork.layers !== ALL_LAYERS || undefined}
+          >
+            <Icon icon='lucide:layers' width={15} />
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content class='select-menu layer-options' align='end' sideOffset={7} collisionPadding={20} aria-label='Trigger layers'>
+              <h3>Trigger layers</h3>
+              <div class='layer-options-grid'>
+                <ToggleChip pressed={fork.layers === ALL_LAYERS} onclick={() => save(slot, { ...fork, layers: ALL_LAYERS })}>
+                  All
+                </ToggleChip>
+                {#each layers as layer (layer)}
+                  <ToggleChip
+                    pressed={fork.layers !== ALL_LAYERS && (fork.layers & (1 << layer)) !== 0}
+                    onclick={() => toggleLayer(slot, fork, layer)}
+                  >
+                    {layer}
+                  </ToggleChip>
+                {/each}
+              </div>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      {/snippet}
       <div class='condition-form'>
         <FieldRow label='Match any'>
           {@render modChips(slot, 'match_any', fork.match_any.modifiers)}
@@ -231,23 +263,6 @@
         <FieldRow label='Keep modifiers'>
           {@render modChips(slot, 'kept', fork.kept_modifiers)}
         </FieldRow>
-        <details class='profile-advanced' open={fork.layers !== ALL_LAYERS}>
-          <summary><Icon icon='rmk:chevron-right' width={13} />Trigger layers</summary>
-          <span class='inline-flex flex-wrap gap-1'>
-            <ToggleChip pressed={fork.layers === ALL_LAYERS} onclick={() => save(slot, { ...fork, layers: ALL_LAYERS })}>
-              All
-            </ToggleChip>
-            {#each layers as layer (layer)}
-              <ToggleChip
-                mono
-                pressed={fork.layers !== ALL_LAYERS && (fork.layers & (1 << layer)) !== 0}
-                onclick={() => toggleLayer(slot, fork, layer)}
-              >
-                {layer}
-              </ToggleChip>
-            {/each}
-          </span>
-        </details>
         <FieldRow label='Chainable'>
           <button
             type='button'
@@ -269,7 +284,7 @@
   <Overlay
     title={FIELD_TITLES[picking.field]}
     subtitle={pickSubtitle}
-    current={ruleLegend(forks[picking.slot]?.[picking.field] ?? 'No', caps).label}
+    current={pickerBindingLabel(forks[picking.slot]?.[picking.field] ?? 'No', caps)}
     onclose={() => (picking = null)}
   >
     <KeycodeSelect {caps} binding={forks[picking.slot]?.[picking.field]} onpick={apply} />
