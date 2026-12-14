@@ -19,7 +19,7 @@
 
   const { collapsed, variant, ontoggle, onswitch }: Props = $props()
   const device = $derived(keyboardStore.device)
-  const name = $derived(keyboardStore.isDemo ? variant?.name : device?.info.product_name.trim() || 'Keyboard')
+  const name = $derived((keyboardStore.isDemo ? variant?.name : device?.info.product_name.trim()) || 'Keyboard')
   const lock = $derived(keyboardStore.status?.lockStatus)
   const lockable = $derived((lock?.key_positions.length ?? 0) > 0)
   const groups = [
@@ -41,6 +41,7 @@
     type='button'
     class='desktop-hover desktop-nav-row'
     aria-current={current ? 'page' : undefined}
+    data-page={entry.id}
     aria-label={entry.label}
     onpointermove={current ? aimControl : undefined}
     onclick={() => screens.go(entry.id)}

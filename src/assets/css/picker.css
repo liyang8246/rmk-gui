@@ -195,10 +195,10 @@
   align-items: center;
   gap: 8px;
   height: 30px;
-  margin: 3px 0 5px;
+  margin: 0 0 8px;
   color: var(--label-ink);
   font-size: 12px;
-  & [role=radiogroup] { min-width: 0; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+  & [role=radiogroup] { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
 .picker-results .picker-group { grid-template-columns: 120px minmax(0, 1fr); column-gap: 16px; }
 .picker-results .picker-group h3 { overflow-wrap: anywhere; }
@@ -212,3 +212,9 @@
   .picker-header { gap: 4px 7px; }
   .picker-search { flex-basis: 128px; }
 }
+
+.picker-slot-groups .layer-matrix { margin: 0; }
+.picker-slot-groups .layer-matrix .picker-key-row { column-gap: 5px; }
+.picker-slot-groups .layer-ranges { margin: 0; }
+.picker-slot-groups .layer-matrix .picker-group { gap: 5px; }
+.picker-slot-groups .modifier-row .picker-key-row { min-width: 0; }

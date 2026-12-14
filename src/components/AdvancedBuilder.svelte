@@ -8,6 +8,7 @@
   import { screens } from '../lib/screens.svelte'
   import { keyboardStore } from '../stores'
   import KeyboardBasic from './KeyboardBasic.svelte'
+  import LayerPicker from './LayerPicker.svelte'
   import MiniKey from './MiniKey.svelte'
   import IconBtn from './ui/IconBtn.svelte'
   import Select from './ui/Select.svelte'
@@ -76,7 +77,7 @@
   }
 
   const quickLeft = ['Editing', 'Letters', 'Punctuation', 'Numbers']
-  const quickRight = ['Navigation', 'Function keys', 'Volume']
+  const quickRight = $derived(slot === 'hold' ? ['Navigation', 'Function keys'] : ['Navigation', 'Function keys', 'Volume'])
 
   function slotName(action: Action) {
     if (typeof action === 'object' && 'LayerOn' in action) return `Layer ${action.LayerOn}`
@@ -118,14 +119,14 @@
   }
 </script>
 
-{#snippet choices(entries: CatalogEntry[], type = '')}
+{#snippet choices(entries: CatalogEntry[], modifier = false)}
   <div class='picker-key-row'>
     {#each entries as entry (entry.id)}
-      {@const label = type === 'layer' ? entry.id.replace('MO ', 'Layer ') : pickerLabel(entry)}
+      {@const label = pickerLabel(entry)}
       <MiniKey
         {label}
         height={kind === 'tap-hold' ? 28 : 32}
-        width={type === 'modifier' ? 59 : type === 'layer' ? 64 : pickerWidth(label)}
+        width={modifier ? 59 : pickerWidth(label)}
         action={entry.action}
         draggable={false}
         title={entry.title}
@@ -139,16 +140,20 @@
   {#each rows as row (row.name)}
     <section class='picker-group'>
       <h3>{row.name}</h3>
-      {#if row.name === 'Modifiers' && slot === 'hold'}
+      {#if !query && row.name === 'Momentary layers'}
+        <LayerPicker entries={row.entries} momentary onpick={pick} />
+      {:else if !query && (row.name === 'Layer' || row.name === 'Other layer actions')}
+        <LayerPicker entries={row.entries} onpick={pick} />
+      {:else if row.name === 'Modifiers' && slot === 'hold'}
         {#each ['Left', 'Right'] as side (side)}
           <div class='modifier-row'>
             <span class='modifier-side'>{side}</span>
-            {@render choices(row.entries.filter(entry => entry.id.startsWith(side[0]!)), 'modifier')}
+            {@render choices(row.entries.filter(entry => entry.id.startsWith(side[0]!)), true)}
           </div>
         {/each}
       {:else}
         {#each lines(row) as line (line[0]?.id)}
-          {@render choices(line, row.name === 'Momentary layers' ? 'layer' : '')}
+          {@render choices(line)}
         {/each}
       {/if}
     </section>
@@ -210,10 +215,10 @@
     {/if}
     <div class='picker-quick-columns picker-slot-groups'>
       <div>{@render choiceGroups(shown.filter(g => quickLeft.includes(g.name)))}</div>
-      <div>{@render choiceGroups(shown.filter(g => quickRight.includes(g.name) && !(slot === 'hold' && g.name === 'Volume')))}</div>
+      <div>{@render choiceGroups(shown.filter(g => quickRight.includes(g.name)))}</div>
     </div>
     <div class='picker-slot-groups'>
-      {@render choiceGroups(shown.filter(g => !quickLeft.includes(g.name) && (!quickRight.includes(g.name) || (slot === 'hold' && g.name === 'Volume'))
+      {@render choiceGroups(shown.filter(g => !quickLeft.includes(g.name) && !quickRight.includes(g.name)
         && !(slot === 'hold' && (g.name === 'Modifiers' || g.name === 'Momentary layers'))))}
     </div>
   {:else if kind === 'tap-hold' || armed}

@@ -70,7 +70,8 @@ export function keySurface(width: number, height: number, large: boolean, rotati
   const canvas = document.createElement('canvas')
   canvas.width = Math.round((width + 18) * 3)
   canvas.height = Math.round((height + 18) * 3)
-  const context = canvas.getContext('2d')!
+  const context = canvas.getContext('2d')
+  if (!context) return 'none'
   const image = context.createImageData(canvas.width, canvas.height)
   const pixels = image.data
   const angle = rotation * Math.PI / 180

@@ -5,6 +5,8 @@
   import MorseProfileFields from '../components/MorseProfileFields.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
+  import { capLegend } from '../lib/legend'
+  import { tapHoldProfileId } from '../lib/morse-profiles'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
@@ -28,6 +30,19 @@
     .filter(entry => entry.morse.actions.length > 0 || entry.index === slot))
   const selected = $derived(slot === null ? undefined : morses[slot])
   const profile = $derived(selected?.profile ?? behavior?.morse_default_profile)
+
+  const references = $derived.by(() => {
+    if (id === null || !compiled) return []
+    const users: string[] = []
+    for (const [layer, rows] of (keyboardStore.config?.keymap ?? []).entries()) {
+      for (const row of rows) {
+        for (const action of row) {
+          if (tapHoldProfileId(action) === id) users.push(`Layer ${layer} · ${capLegend(action, keyboardStore.device?.capabilities).main}`)
+        }
+      }
+    }
+    return users
+  })
 
   function update(field: NumericBehaviorField, input: HTMLInputElement) {
     if (!behavior) return
@@ -81,6 +96,9 @@
           {#if compiled}
             <h3 class='mb-2 text-[13px] font-medium'>Profile {id}</h3>
             <p class='text-xs text-muted-foreground'>Parameters are configured in firmware.</p>
+            {#if references.length}
+              <p class='profile-usages'><span>Used by</span>{references.join(' · ')}</p>
+            {/if}
           {:else}
             <h3 class='mb-2 text-[13px] font-medium'>{selected ? `Morse ${slot}` : 'Default'}</h3>
             <MorseProfileFields {profile} onchange={updateProfile} />

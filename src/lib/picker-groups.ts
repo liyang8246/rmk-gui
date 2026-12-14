@@ -43,7 +43,7 @@ export function basicExtras(catalog: CatalogGroup[]): CatalogGroup[] {
 
 export function slotKeys(catalog: CatalogGroup[], hold: boolean): CatalogGroup[] {
   const byName = new Map(catalog.map(group => [group.name, group.entries]))
-  const keyboard = byName.get('Basic') ?? []
+  const keyboard = [...(byName.get('Basic') ?? []), ...(byName.get('Other') ?? [])]
   const modifier = /^[LR](?:Ctrl|Shift|Alt|Gui)$/
   const editing = ['Space', 'Backspace', 'Enter', 'Tab', 'Escape', 'Delete', 'CapsLock']
   const volume = ['AudioVolDown', 'AudioVolUp', 'AudioMute']
@@ -57,11 +57,11 @@ export function slotKeys(catalog: CatalogGroup[], hold: boolean): CatalogGroup[]
     if (editing.includes(id)) return 'Editing'
     if (/^(?:Kp|NumLock)/.test(id)) return 'Numpad'
     if (/^(?:Left|Right|Up|Down|Home|End|Insert|PageUp|PageDown)$/.test(id)) return 'Navigation'
-    if (id.startsWith('Nonus')) return 'International and language'
+    if (/^(?:Nonus|International|Language|NextKeyboardLayout)/.test(id)) return 'International and language'
     if (/^(?:Grave|Minus|Equal|LeftBracket|RightBracket|Backslash|Semicolon|Quote|Comma|Dot|Slash)$/.test(id)) return 'Punctuation'
     return entry.hid ? 'Other keyboard actions' : 'Mapping'
   })
-  const order = ['Editing', 'Letters', 'Punctuation', 'Numbers', 'Navigation', 'Function keys', 'Modifiers', 'Numpad', 'Mapping', 'F13–F24', 'Other keyboard actions']
+  const order = ['Editing', 'Letters', 'Punctuation', 'Numbers', 'Navigation', 'Function keys', 'Modifiers', 'Numpad', 'International and language', 'F13–F24', 'Other keyboard actions', 'Mapping']
   basic.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name))
   const edit = basic.find(g => g.name === 'Editing')
   edit?.entries.sort((a, b) => editing.indexOf(a.id) - editing.indexOf(b.id))
@@ -70,9 +70,11 @@ export function slotKeys(catalog: CatalogGroup[], hold: boolean): CatalogGroup[]
   const extra = [
     { name: 'Volume', entries: media.filter(e => volume.includes(e.id)) },
     { name: 'Media', entries: media.filter(e => !volume.includes(e.id)) },
-    ...catalog.filter(g => g.name !== 'Basic' && g.name !== 'Media'),
+    ...catalog.filter(g => !['Basic', 'Other', 'Media'].includes(g.name)),
   ].filter(group => group.entries.length > 0)
   const navigation = ['Left', 'Down', 'Up', 'Right', 'Insert', 'Home', 'End', 'PageUp', 'PageDown']
+  const punctuation = ['Grave', 'Minus', 'Equal', 'LeftBracket', 'RightBracket', 'Backslash', 'Semicolon', 'Quote', 'Comma', 'Dot', 'Slash']
+  basic.find(g => g.name === 'Punctuation')?.entries.sort((a, b) => punctuation.indexOf(a.id) - punctuation.indexOf(b.id))
   const movement = basic.find(g => g.name === 'Navigation')
   movement?.entries.sort((a, b) => navigation.indexOf(a.id) - navigation.indexOf(b.id))
   extra.find(g => g.name === 'Volume')?.entries.sort((a, b) => volume.indexOf(a.id) - volume.indexOf(b.id))

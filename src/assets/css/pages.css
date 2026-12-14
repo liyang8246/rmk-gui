@@ -85,7 +85,7 @@
 @utility combo-term {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   padding: 17px 6px 0;
   border-top: 1px solid var(--panel-edge);
   color: var(--label-ink);
@@ -141,7 +141,7 @@
 .rule-row .key-surface[data-side] .key-engraving { transform: translateY(2px); }
 .combo-rule-row .rule-output .key-letter { color: #253748; }
 .combo-add .desktop-icon svg { width: 17px; height: 17px; }
-.rule-head:not(.combo-rule-row) > span { line-height: 16px; position: relative; top: -1px; }
+.rule-head:not(.combo-rule-row) > span { line-height: 16px; position: relative; top: -0.55px; }
 .morse-pattern { padding-top: 2px; }
 .morse-rule-row .pattern-marks { align-items: center; }
 .pattern-marks span { background: var(--control-ink); }
@@ -150,13 +150,16 @@
 .combo-rule-row.rule-row { border-bottom: 1px solid var(--panel-edge); box-shadow: none; }
 .combo-rule-row.rule-head { box-shadow: inset 0 -1px var(--panel-edge); }
 .combo-term { border-top: 0; }
+.combo-term svg { color: #657787; }
+.combo-term b { color: #33404f; }
 .fork-rule-row.rule-row:last-child { box-shadow: inset 0 1px var(--panel-edge), 0 1px var(--panel-edge); }
 
 .rule-row[data-editing] { background: color-mix(in srgb, var(--rmk-accent) 4%, var(--surface)); border-radius: 10px; }
 .rule-row > .desktop-icon:last-child { justify-self: end; }
 .combo-rule-row.rule-head { padding-block: 8px 10px; color: #61666c; font: 500 12px/1.4 var(--font-sans); min-height: 35.8px; }
 .combo-rule-row.rule-head > :nth-child(2) { text-align: center; }
-.combo-rule-row.rule-head > :nth-child(5) { padding-left: 10px; }
+.combo-rule-row.rule-head > :nth-child(4) { width: 96px; text-align: center; }
+.combo-rule-row.rule-head > :nth-child(5) { padding-left: 9px; }
 .combo-rule-row.rule-head { padding-bottom: 11px; }
 .combo-rule-row .rule-id { color: #697582; }
 .combo-rule-row.rule-row { min-height: 77px; padding-block: 16px; }
@@ -252,7 +255,9 @@
 }
 @utility select-prefix { color: var(--label-ink); font-weight: 450; }
 @utility accent-select { width: 132px; }
-.select-control.accent-select { justify-content: center; }
+.select-control.accent-select { justify-content: center; padding-inline: 10px 26px; }
+.select-control.accent-select > svg { position: absolute; right: 8px; }
+.page-column section > .settings-row:last-child { border-bottom: 0; box-shadow: 0 1px var(--panel-edge); }
 @utility theme-swatch { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px #17243721; }
 @utility select-menu {
   z-index: 110;
@@ -281,7 +286,7 @@
 }
 @utility menu-check { display: flex; flex: 0 0 13px; justify-content: center; color: var(--rmk-accent); }
 
-@utility dialog-shade { position: fixed; inset: 0; z-index: 90; background: rgb(30 44 60 / 5%); }
+@utility dialog-shade { position: fixed; inset: 0; z-index: 90; background: rgb(28 44 60 / 5.1%); }
 @utility desktop-dialog {
   position: fixed;
   z-index: 91;
@@ -560,3 +565,21 @@
 .dark .page-column:not([data-page='Combos']) .rule-output .key-letter, .dark .combo-rule-row .rule-output .key-letter { color: var(--control-ink); }
 .dark .key-parameter[aria-pressed=false] { color: var(--control-ink); }
 .dark .desktop-nav-row[aria-current] > svg, .dark .desktop-primary > svg { color: var(--state-ink); }
+@utility tester-lock {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  flex: 1;
+  gap: 8px;
+  & h2 { margin-block: 2px; font: 600 16px/22px var(--font-sans); }
+  & p { margin: 0 0 5px; font-size: 12.5px; color: var(--label-ink); }
+}
+@utility profile-usages {
+  display: flex;
+  align-items: baseline;
+  gap: 11px;
+  margin-top: 7px;
+  font: 400 11.5px/17px var(--font-sans);
+  color: var(--label-ink);
+  & span { white-space: nowrap; }
+}

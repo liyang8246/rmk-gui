@@ -47,7 +47,7 @@ function thumbs(first: KeyAction, second: KeyAction): KeyAction[] {
 }
 
 export function createDemoKeyboard(): { device: KeyboardDevice, config: KeyboardConfig } {
-  const stagger = [19, 7, 0, 5.5, 8]
+  const stagger = [19, 7, 0, 5.5, 8.002]
   const switches = [
     ...[0, 1, 2].flatMap(row => sweepRow(row, stagger.map((y, col) => [col * CHOC_WIDTH, y + row * CHOC_HEIGHT]))),
     ...sweepRow(3, [[63.97, 59.7, 15], [82.53, 67.7, 30]]),

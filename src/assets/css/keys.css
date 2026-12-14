@@ -139,7 +139,6 @@
 .candidate-key[data-legend='`'] .key-letter { transform: translateY(3.3px); }
 .candidate-key[data-legend="'"] .key-letter { transform: translateY(2.1px); }
 .candidate-key[data-legend='*'] .key-letter { transform: translateY(2.2px); }
-.candidate-key[data-legend='-'] .key-letter { transform: translateY(-0.5px); }
 .candidate-key .key-detail { font-size: 10px; line-height: 10.5px; }
 .key-surface:is([data-state='target'],[data-state='match'],[data-drop]) :is(.key-engraving, .key-detail, .key-side, svg) {
   color: var(--state-ink);

@@ -75,12 +75,11 @@
       {/each}
     </div>
 
-    <div class='flex items-center gap-2 text-xs'>
+    <div class='flex items-center gap-2 self-start text-xs'>
       {#if status?.unlocking}
         <span class='size-2 animate-pulse rounded-full bg-brand'></span>
         <span class='text-foreground'>{held} of {positions.length} keys held…</span>
       {:else}
-        <span class='size-2 rounded-full bg-muted-foreground'></span>
         <span class='text-muted-foreground'>Waiting for the keyboard…</span>
       {/if}
     </div>

@@ -4,7 +4,6 @@
   import { SvelteSet } from 'svelte/reactivity'
   import Board from '../components/Board.svelte'
   import Button from '../components/ui/Button.svelte'
-  import Card from '../components/ui/Card.svelte'
   import UnlockOverlay from '../components/UnlockOverlay.svelte'
   import { renderVariants } from '../lib/layout'
   import { pressedCells } from '../lib/matrix'
@@ -101,10 +100,11 @@
   </div>
 
   {#if locked}
-    <Card class='flex flex-1 flex-col items-center justify-center gap-3'>
-      <Icon class='text-muted-foreground' icon='lucide:lock' width={28} height={28} />
-      <p class='text-sm font-medium'>Keyboard locked</p>
+    <div class='tester-lock'>
+      <Icon class='text-muted-foreground' icon='lucide:lock-open' width={23} height={23} />
+      <h2>Keyboard locked</h2>
       {#if lockable}
+        <p>Unlock to read the key matrix.</p>
         <Button variant='brand' onclick={() => (unlocking = true)}>
           <Icon icon='lucide:lock-open' width={15} height={15} />
           Unlock keyboard
@@ -114,7 +114,7 @@
           This firmware has no unlock keys, so the lock is permanent.
         </p>
       {/if}
-    </Card>
+    </div>
   {:else if variant}
     <Board
       {variant}

@@ -3,16 +3,15 @@
   import type { DeviceCapabilities, HidKeyCode, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
-  import { MediaQuery } from 'svelte/reactivity'
   import { catalog } from '../lib/catalog.svelte'
   import { actionCatalog, asAction, asHidKey } from '../lib/keycatalog'
   import { basicExtras, categoryRows, pickerGroups, pickerLabel, pickerWidth, searchGroups } from '../lib/picker-groups'
   import { keyboardStore } from '../stores'
   import AdvancedBuilder from './AdvancedBuilder.svelte'
   import KeyboardBasic from './KeyboardBasic.svelte'
+  import LayerPicker from './LayerPicker.svelte'
   import MiniKey from './MiniKey.svelte'
   import IconBtn from './ui/IconBtn.svelte'
-  import Segmented from './ui/Segmented.svelte'
 
   interface Props {
     caps: DeviceCapabilities | undefined
@@ -41,21 +40,9 @@
     { name: 'Device', groups: ['Control', 'Wireless', 'Light'] },
   ] as const
 
-  const LAYER_ACTIONS = [
-    { prefix: 'MO', name: 'Momentary layer' },
-    { prefix: 'OSL', name: 'One-shot layer' },
-    { prefix: 'TG', name: 'Toggle on/off' },
-    { prefix: 'TO', name: 'Switch to layer' },
-    { prefix: 'LOFF', name: 'Turn off layer' },
-    { prefix: 'DF', name: 'Default layer' },
-    { prefix: 'PDF', name: 'Persistent default' },
-  ] as const
-
   let group = $state<string>('Basic')
   let query = $state('')
   let role = $state<'tap' | 'hold'>('tap')
-  let bank = $state(0)
-  const narrowLayers = new MediaQuery('(max-width: 1040px)')
   let body: HTMLDivElement
 
   const groups = $derived.by(() => pickerGroups(actionCatalog(caps, catalog.hid, keyboardStore.config?.morses.length ?? 0))
@@ -79,11 +66,6 @@
     if (needle) return searchGroups(groups, needle)
     return building ? groups : groups.filter(g => (current as readonly string[]).includes(g.name))
   })
-  const count = $derived(caps?.num_layers ?? 0)
-  const banks = $derived(Array.from({ length: Math.ceil(count / 8) }, (_, i) => {
-    const first = i * 8
-    return { value: i.toString(), label: `${first}–${Math.min(first + 7, count - 1)}` }
-  }))
   const presets = $derived.by(() => {
     const entries = shown.flatMap(g => g.entries)
     if (group !== 'Morse' || !keyboardStore.isDemo) return entries
@@ -96,7 +78,6 @@
     if (!name) return
     group = name
     query = ''
-    bank = 0
     role = 'tap'
     body?.scrollTo(0, 0)
   }
@@ -106,12 +87,12 @@
   }
 </script>
 
-{#snippet key(entry: CatalogEntry, label = pickerLabel(entry), width = pickerWidth(label), height = 32)}
+{#snippet key(entry: CatalogEntry, label = pickerLabel(entry), width = pickerWidth(label))}
   <MiniKey
     {label}
     {width}
-    {height}
-    current={!panel && currentAction === JSON.stringify(entry.action)}
+    height={32}
+    current={currentAction !== undefined && currentAction === JSON.stringify(entry.action)}
     action={entry.action}
     title={entry.title ?? entry.label}
     onpick={() => onpick(entry.action)}
@@ -199,32 +180,7 @@
       </div>
     {:else if group === 'Layer' && !searching}
       <div class='picker-column'>
-        {#if banks.length > 1}
-          <div class='layer-ranges'>
-            Layers
-            <Segmented items={banks} value={String(bank)} height={30} onchange={v => (bank = Number(v))} />
-          </div>
-        {/if}
-        <div class='layer-matrix'>
-          {#each LAYER_ACTIONS as action (action.prefix)}
-            <section class='picker-group'>
-              <h3>{action.name}</h3>
-              <div class='picker-key-row'>
-                {#each layers.filter(e => e.id.startsWith(`${action.prefix} `) && Math.floor(Number(e.id.slice(action.prefix.length + 1)) / 8) === bank) as entry (entry.id)}
-                  {@render key(entry, entry.id.replace('LOFF', 'Off'), narrowLayers.current ? 51 : 56, 28)}
-                {/each}
-              </div>
-            </section>
-          {/each}
-          <section class='picker-group'>
-            <h3>Tri-layer</h3>
-            <div class='picker-key-row'>
-              {#each layers.filter(e => e.id.startsWith('Tri')) as entry (entry.id)}
-                {@render key(entry, entry.id.replace('Tri', 'Tri '), pickerWidth(`${entry.id} `), 28)}
-              {/each}
-            </div>
-          </section>
-        </div>
+        <LayerPicker entries={layers} current={currentAction} draggable onpick={entry => onpick(entry.action)} />
       </div>
     {:else if shown.length === 0}
       <p class='picker-column text-xs text-muted-foreground'>
