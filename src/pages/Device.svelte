@@ -27,7 +27,7 @@
 
   const bluetoothSession = $derived(deviceStore.connectedKind === 'hid' || deviceStore.connectedKind === 'ble')
 
-  type Confirmation = { kind: 'reset' } | { kind: 'pairing' | 'switch', slot: number }
+  type Confirmation = { kind: 'reset' } | { kind: 'pairing' | 'switch' | 'clear', slot: number }
   let confirming = $state<Confirmation | null>(null)
 
   function reboot() {
@@ -188,7 +188,7 @@
             size='sm'
             disabled={locked}
             title={locked ? 'Unlock the keyboard to clear a bond' : 'Forget this bond'}
-            onclick={() => clearProfile(slot)}
+            onclick={() => (confirming = { kind: 'clear', slot })}
           >
             <Icon icon='lucide:trash-2' width={14} height={14} />
             Clear
@@ -208,6 +208,19 @@
   >
     Wipes the keymap, combos, macros, morse keys, and Bluetooth bonds, and
     restores the firmware defaults before restarting the keyboard. This cannot be undone.
+  </ConfirmOverlay>
+{:else if confirming?.kind === 'clear'}
+  {@const { slot } = confirming}
+  <ConfirmOverlay
+    title={slot === caps?.dongle_profile ? 'Clear the dongle pairing?' : `Clear pairing for Profile ${slot}?`}
+    confirmLabel='Clear pairing'
+    onconfirm={() => clearProfile(slot)}
+    onclose={() => (confirming = null)}
+  >
+    The keyboard will forget this pairing and disconnect the profile if it is connected.
+    {#if slot !== caps?.dongle_profile}
+      To pair the same host again, first forget the keyboard in that host's Bluetooth settings.
+    {/if}
   </ConfirmOverlay>
 {:else if confirming?.kind === 'pairing'}
   {@const { slot } = confirming}
