@@ -25,7 +25,7 @@ vi.mock('./keyboard', () => ({
 
 const connection: ConnectedDevice = {
   label: 'keyboard',
-  link: new WebHidLink(new EventTarget() as HIDDevice, 'keyboard'),
+  link: new WebHidLink(new EventTarget() as HIDDevice, 'keyboard', new EventTarget() as HID),
 }
 
 function row(kind: 'usb' | 'hid', id: string, serialNumber?: string, reconnectKey = id): TransportInfo {
@@ -122,7 +122,7 @@ it('lists identical WebHID keyboards as distinct stable rows and opens the selec
   const first = Object.assign(new EventTarget(), keyboard())
   const second = Object.assign(new EventTarget(), keyboard())
   const getDevices = vi.fn().mockResolvedValue([first, second])
-  vi.stubGlobal('navigator', { hid: { getDevices } })
+  vi.stubGlobal('navigator', { hid: Object.assign(new EventTarget(), { getDevices }) })
   const rows = await browser.discover()
   expect(rows).toHaveLength(2)
   expect(rows[0]!.id).not.toBe(rows[1]!.id)
