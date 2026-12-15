@@ -188,24 +188,34 @@
   </ConfirmOverlay>
 {:else if confirming?.kind === 'pairing'}
   {@const { slot } = confirming}
+  {@const dongle = slot === caps?.dongle_profile}
   <ConfirmOverlay
-    title='Re-pair this profile?'
+    title={dongle ? 'Re-pair the dongle?' : 'Re-pair this profile?'}
     confirmLabel='Start pairing'
     onconfirm={() => rePairProfile(slot)}
     onclose={() => (confirming = null)}
   >
-    The current host will disconnect. Pair from the new host's Bluetooth settings,
-    or select this profile on the keyboard to return to the saved pairing before pairing again.
+    {#if dongle}
+      The current dongle will disconnect. Put the new RMK dongle into pairing mode.
+    {:else}
+      The current host will disconnect. Pair from the new host's Bluetooth settings,
+      or select this profile on the keyboard to return to the saved pairing before pairing again.
+    {/if}
   </ConfirmOverlay>
 {:else if confirming?.kind === 'switch'}
   {@const { slot } = confirming}
+  {@const dongle = slot === caps?.dongle_profile}
   <ConfirmOverlay
-    title='Switch to an unpaired profile?'
+    title={dongle ? 'Switch to an unpaired dongle?' : 'Switch to an unpaired profile?'}
     confirmLabel='Switch profile'
     onconfirm={() => switchProfile(slot)}
     onclose={() => (confirming = null)}
   >
-    This closes the current Bluetooth connection. To continue, pair the new
-    profile in your system settings or connect the keyboard over USB.
+    This closes the current Bluetooth connection.
+    {#if dongle}
+      Put your RMK dongle into pairing mode, or connect the keyboard over USB.
+    {:else}
+      To continue, pair the new profile in your system settings or connect the keyboard over USB.
+    {/if}
   </ConfirmOverlay>
 {/if}

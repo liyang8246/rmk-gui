@@ -43,7 +43,7 @@ describe('describeKeyboardError', () => {
 
   it('points a locked rejection at the unlock flow', () => {
     expect(describeKeyboardError({ type: 'rynk', code: 'Locked' }))
-      .toBe('keyboard is locked — unlock it from the top bar')
+      .toBe('Keyboard locked. Select the lock icon in the sidebar to unlock.')
   })
 
   it('describes the non-rynk variants', () => {
