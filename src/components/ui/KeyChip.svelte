@@ -1,8 +1,6 @@
 <script lang='ts'>
   import Icon from '@iconify/svelte'
-  import { aimKey, keySurface } from '../../lib/key-reflection'
-
-  import { theme } from '../../lib/theme.svelte'
+  import { aimKey } from '../../lib/key-reflection'
 
   interface Props {
     /// Legend drawn on the chip; pass '—' for a key not yet picked.
@@ -48,11 +46,7 @@
     aria-disabled={readonly || undefined}
     class={['key-surface rule-key', emphasis && 'rule-output']}
     style:width='{width}px'
-    style:--key-image={keySurface(width, 40, true, 0, state, theme.accent)}
-    data-contour='rule'
     data-legend={text}
-    data-width={width}
-    data-height='40'
     data-side={side}
     data-state={state}
     type='button'
@@ -63,7 +57,6 @@
     {disabled}
     {onclick}
   >
-    <span class='key-glass' aria-hidden='true'></span>
     <span class='key-engraving'>
       <span class='key-letter'>{text}</span>
       {#if detail}<span class='key-detail'>{detail}</span>{/if}

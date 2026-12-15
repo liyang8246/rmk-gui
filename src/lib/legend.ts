@@ -72,6 +72,9 @@ function chordLegend(mods: ModifierCombination): string {
 /// `caps` only names `User` keys: what each id does depends on the device's
 /// `num_ble_profiles`, so without it they stay bare ids rather than guess.
 function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
+  if (typeof action === 'object' && 'Key' in action && 'Hid' in action.Key)
+    return hidCap(action.Key.Hid)
+
   return match(action)
     .with({ LayerOn: P.select() }, l => layerLegend('MO', l))
     .with({ LayerOnWithModifier: P.select() }, ([l]) => layerLegend('MO', l))
@@ -92,7 +95,6 @@ function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
     }))
     .with({ OneShotModifier: P.select() }, m => ({ main: 'OSM', tag: modifierLabel(m), tint: 'mod' as const }))
     .with({ OneShotKey: P.select() }, k => ({ main: 'OSK', tag: hidLabel(k), tint: 'mod' as const }))
-    .with({ Key: { Hid: P.select() } }, hidCap)
     .with({ KeyboardControl: P.select() }, c => ({
       main: ({ ComboToggle: 'Combo', CapsWordToggle: 'Caps Word', ClearEeprom: 'Clear' } as Record<string, string>)[c] ?? humanize(c),
       tag: c === 'ComboToggle' ? 'Toggle' : c === 'ClearEeprom' ? 'EEPROM' : undefined,
@@ -109,11 +111,12 @@ function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
 }
 
 export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLegend {
+  if (typeof action === 'object' && 'Single' in action) return actionLegend(action.Single, caps)
+
   const legend = (a: Action) => actionLegend(a, caps)
   return match(action)
     .with('No', () => ({ main: '—', tint: 'trns' as const }))
     .with('Transparent', () => ({ main: '▽', tint: 'trns' as const }))
-    .with({ Single: P.select() }, legend)
     .with({ Tap: P.select() }, a => ({ ...legend(a), tag: 'tap' }))
     // A hold-tap reads as its tap key, with the hold target underneath — the
     // shape the design gives LT(n, key) and MT(mod, key).

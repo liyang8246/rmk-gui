@@ -54,6 +54,11 @@ describe('actionLabel', () => {
 })
 
 describe('keyActionLabel', () => {
+  it('keeps consumer and system keys on their own usage pages', () => {
+    expect(keyActionLabel({ Single: { Key: { Consumer: 'BrightnessUp' } } })).toEqual({ main: 'BrightnessUp' })
+    expect(keyActionLabel({ Single: { Key: { SystemControl: 'PowerDown' } } })).toEqual({ main: 'PowerDown' })
+  })
+
   it('puts the hold action on the second line', () => {
     expect(keyActionLabel({ TapHold: [{ Key: { Hid: 'A' } }, { LayerOn: 1 }, 200] }))
       .toEqual({ main: 'A', sub: 'MO 1' })

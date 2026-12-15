@@ -335,6 +335,10 @@
   box-shadow: 0 0 0 0.5px rgb(37 54 72 / 18%), 0 1px 3px rgb(19 39 58 / 7.5%),
     0 6px 17px -5px rgb(32 53 75 / 13%), 0 20px 48px -14px rgb(20 42 64 / 25%);
 }
+.dark .dialog-shade { background: rgb(5 10 16 / 24%); }
+.dark .desktop-dialog {
+  box-shadow: 0 0 0 1px var(--panel-edge), 0 12px 28px -8px rgb(0 0 0 / 42%);
+}
 @utility picker-dialog { width: min(1084px, 100% - 48px); height: min(410px, 100% - 44px); }
 @utility dialog-frame {
   position: fixed;
@@ -677,13 +681,14 @@
 .condition-form .settings-row:first-child { border-top: 0; }
 .condition-form .settings-value { justify-content: start; gap: 4px; margin: 0; }
 .condition-form .key-parameter {
+  background: transparent;
   font: 450 11.5px/16px var(--font-sans);
   padding: 4px 8px;
   height: 24px;
   border-radius: 6px;
   box-shadow: 0 0 0 0.5px rgb(41 59 75 / 28%);
 }
-.condition-form .key-parameter::before, .condition-form .key-parameter::after { display: none; }
+.condition-form .key-parameter::before { display: none; }
 .condition-form .key-parameter:hover { background-image: var(--hover-face); }
 .condition-form .auto-advance { width: 30px; padding: 0; }
 .condition-form .key-parameter[aria-pressed=false] { color: var(--label-ink); }

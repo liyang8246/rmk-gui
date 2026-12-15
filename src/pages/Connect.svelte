@@ -7,7 +7,6 @@
   import Button from '../components/ui/Button.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import Segmented from '../components/ui/Segmented.svelte'
-  import WorkspaceEdges from '../components/WorkspaceEdges.svelte'
   import { screens } from '../lib/screens.svelte'
   import { deviceStore, keyboardStore } from '../stores'
 
@@ -82,7 +81,6 @@
 </script>
 
 <div class='connect-shell desktop-shell'>
-  <WorkspaceEdges />
   <div class='connect-chrome'>
     <div class='window-lights' aria-hidden='true'><i></i><i></i><i></i></div>
     {#if onback}
