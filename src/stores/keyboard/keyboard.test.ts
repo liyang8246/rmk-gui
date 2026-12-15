@@ -543,53 +543,25 @@ describe('lock gate', () => {
   })
 })
 
-describe('matrix tester capture', () => {
-  const released = { pressed_bitmap: [0] }
-  const visited = { pressed_bitmap: [2] }
+describe('matrix polling', () => {
+  it('updates the live bitmap on press and release', async () => {
+    const client = await connected()
+    const read = vi.spyOn(client, 'get_matrix_state')
+      .mockResolvedValueOnce({ pressed_bitmap: [2] })
+      .mockResolvedValueOnce({ pressed_bitmap: [0] })
 
-  it('returns released taps from firmware and resets and stops the capture', async () => {
-    const capture = vi.fn()
-      .mockResolvedValueOnce({ pressed: released, tested: released })
-      .mockResolvedValueOnce({ pressed: released, tested: visited })
-      .mockResolvedValue({ pressed: released, tested: released })
-    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
-    const tester = keyboardStore.openMatrixTester()
-    const matrixReads = client.matrixReads
-
-    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: released })
-    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: visited })
-    expect((await tester('Start'))._unsafeUnwrap()?.tested).toEqual(released)
-    await tester('Stop')
-    expect(capture.mock.calls).toEqual([['Start'], ['Sample'], ['Start'], ['Stop']])
-    expect(client.matrixReads).toBe(matrixReads)
+    await keyboardStore.refreshMatrixState()
+    expect(keyboardStore.status?.matrixState?.pressed_bitmap).toEqual([2])
+    await keyboardStore.refreshMatrixState()
+    expect(keyboardStore.status?.matrixState?.pressed_bitmap).toEqual([0])
+    expect(read).toHaveBeenCalledTimes(2)
   })
 
-  it('uses snapshots for older firmware after a single rejected Start', async () => {
-    const capture = vi.fn().mockRejectedValue(rejection('Rejected', 'device rejected UnknownCmd'))
-    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
-    const tester = keyboardStore.openMatrixTester()
-    const matrixReads = client.matrixReads
-
-    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
-    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
-    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
-    expect(capture.mock.calls).toEqual([['Start']])
-    expect(client.matrixReads).toBe(matrixReads + 2)
-  })
-
-  it('preserves Busy and prevents an old capture from reaching a replacement connection', async () => {
-    const capture = vi.fn().mockRejectedValue(rejection('Rejected', 'device rejected Busy'))
-    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
-    const tester = keyboardStore.openMatrixTester()
-    const matrixReads = client.matrixReads
-    expect((await tester('Start'))._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
-    expect(client.matrixReads).toBe(matrixReads)
-
-    await keyboardStore.resetStore()
-    const replacement = vi.fn()
-    await connected(Object.assign(new FakeClient(), { matrix_test: replacement }))
-    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
-    expect(replacement).not.toHaveBeenCalled()
+  it('resumes reading snapshots after a transient rejection', async () => {
+    const client = await connected()
+    vi.spyOn(client, 'get_matrix_state').mockRejectedValueOnce(rejection('Rejected', 'device rejected Busy'))
+    expect((await keyboardStore.refreshMatrixState())._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
+    expect((await keyboardStore.refreshMatrixState())._unsafeUnwrap()).toEqual({ pressed_bitmap: [0] })
   })
 })
 

@@ -11,7 +11,6 @@ import type {
   LockStatus,
   MacroOp,
   MatrixState,
-  MatrixTestMode,
   Morse,
   PeripheralStatus,
   RynkClient,
@@ -551,28 +550,6 @@ class KeyboardStoreClass {
       this.#status.matrixState = state
       return state
     })
-  }
-
-  openMatrixTester() {
-    const client = session.client
-    let snapshotsOnly = false
-    return (mode: MatrixTestMode): ResultAsync<{ pressed: MatrixState, tested: MatrixState | null } | null, KeyboardError> =>
-      runCommand(async (c) => {
-        if (c !== client || this.#status?.lockStatus.locked !== false) return null
-        if (!snapshotsOnly) {
-          try {
-            return await c.matrix_test(mode)
-          }
-          catch (cause) {
-            const error = toKeyboardError(cause)
-            if (mode !== 'Start' || error.type !== 'rynk' || !['UnknownCmd', 'Unimplemented'].includes(error.code))
-              throw cause
-            snapshotsOnly = true
-          }
-        }
-        if (mode === 'Stop') return null
-        return { pressed: await c.get_matrix_state(), tested: null }
-      })
   }
 
   previewImport(backup: KeyboardBackup): Result<string[], string> {
