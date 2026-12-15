@@ -46,7 +46,8 @@
   let role = $state<'tap' | 'hold'>('tap')
   let body: HTMLDivElement
 
-  const groups = $derived.by(() => pickerGroups(actionCatalog(caps, catalog.hid, keyboardStore.config?.morses.length ?? 0))
+  const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
+  const groups = $derived.by(() => pickerGroups(actionCatalog(caps, catalog.hid, morseSlots))
     .map(g => ({ ...g, entries: g.entries.filter((entry) => {
       if (hidOnly) return entry.hid !== undefined
       if (!actionOnly && !macroOnly) return true

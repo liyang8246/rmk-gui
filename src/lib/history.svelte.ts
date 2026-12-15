@@ -19,29 +19,24 @@ const DEPTH = 60
 /// Instantiated per editor, so swapping keyboards cannot leave behind positions
 /// that address a different keymap.
 export class History {
-  #past = $state<KeyEdit[]>([])
-  #future = $state<KeyEdit[]>([])
+  readonly #edits: KeyEdit[] = []
+  #cursor = $state(0)
 
-  get canUndo() { return this.#past.length > 0 }
-  get canRedo() { return this.#future.length > 0 }
+  get canUndo() { return this.#cursor > 0 }
+  get canRedo() { return this.#cursor < this.#edits.length }
 
   record(edit: KeyEdit) {
-    this.#past.push(edit)
-    if (this.#past.length > DEPTH) this.#past.shift()
-    this.#future = []
+    this.#edits.length = this.#cursor
+    this.#edits.push(edit)
+    if (this.#edits.length > DEPTH) this.#edits.shift()
+    this.#cursor = this.#edits.length
   }
 
   undo(): KeyEdit | null {
-    const edit = this.#past.pop()
-    if (!edit) return null
-    this.#future.push(edit)
-    return edit
+    return this.canUndo ? this.#edits[--this.#cursor]! : null
   }
 
   redo(): KeyEdit | null {
-    const edit = this.#future.pop()
-    if (!edit) return null
-    this.#past.push(edit)
-    return edit
+    return this.canRedo ? this.#edits[this.#cursor++]! : null
   }
 }

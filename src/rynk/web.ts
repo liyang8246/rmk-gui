@@ -20,25 +20,16 @@ const RYNK_USB_PROTOCOL = 0x52
 /// moment the device sends a full packet.
 const USB_READ_SIZE = 4096
 
-function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
-  const c = new Uint8Array(a.length + b.length)
-  c.set(a)
-  c.set(b, a.length)
-  return c
-}
-
 /// Buffers device→host bytes and hands them to `recv` a chunk at a time, which
 /// is the shape `connectClient` expects. Shared by both web transports.
 abstract class BufferedLink {
-  protected rx: Uint8Array = new Uint8Array(0)
+  private readonly rx: Uint8Array[] = []
   protected closed = false
   private wake: (() => void) | null = null
 
   protected push(bytes: Uint8Array) {
     if (!bytes.length) return
-    // Each chunk arrives in its own transfer/event buffer, so adopting it
-    // outright is safe — the copy is only needed when a backlog exists.
-    this.rx = this.rx.length === 0 ? bytes : concat(this.rx, bytes)
+    this.rx.push(bytes)
     this.signal()
   }
 
@@ -56,9 +47,16 @@ abstract class BufferedLink {
   async recv(): Promise<Uint8Array> {
     while (this.rx.length === 0 && !this.closed)
       await new Promise<void>((res) => { this.wake = res })
-    const chunk = this.rx
-    this.rx = new Uint8Array(0)
-    return chunk
+    if (this.rx.length <= 1) return this.rx.pop() ?? new Uint8Array(0)
+    // Copy a backlog only once, after all pending transfers have arrived.
+    const bytes = new Uint8Array(this.rx.reduce((total, chunk) => total + chunk.length, 0))
+    let offset = 0
+    for (const chunk of this.rx) {
+      bytes.set(chunk, offset)
+      offset += chunk.length
+    }
+    this.rx.length = 0
+    return bytes
   }
 }
 
@@ -142,11 +140,10 @@ export class WebUsbLink extends BufferedLink {
   }
 
   async send(frame: Uint8Array): Promise<void> {
-    // A fresh buffer, not the caller's view: transferOut wants plain
-    // ArrayBuffer backing, which a view over shared memory cannot promise.
-    const buf = new Uint8Array(frame.length)
-    buf.set(frame)
-    await this.device.transferOut(this.iface.epOut, buf)
+    const data = frame.buffer instanceof ArrayBuffer
+      ? new Uint8Array(frame.buffer, frame.byteOffset, frame.byteLength)
+      : frame.slice()
+    await this.device.transferOut(this.iface.epOut, data)
   }
 
   async close(): Promise<void> {
@@ -173,9 +170,11 @@ export class WebHidLink extends BufferedLink {
     super()
     this.listener = (event) => {
       const { buffer, byteOffset, byteLength } = event.data
-      // Reports are fixed-size and zero-padded. COBS treats those zeros as frame
-      // delimiters, so the padding decodes to empty frames and is discarded.
-      this.push(new Uint8Array(buffer, byteOffset, byteLength))
+      // Preserve the COBS delimiter even when it falls in a report of its own.
+      const bytes = new Uint8Array(buffer, byteOffset, byteLength)
+      let end = byteLength
+      while (end > 1 && bytes[end - 1] === 0 && bytes[end - 2] === 0) end--
+      this.push(end === byteLength ? bytes : bytes.subarray(0, end))
     }
     device.addEventListener('inputreport', this.listener)
     // A disconnected keyboard sends no input report to wake a pending read.
