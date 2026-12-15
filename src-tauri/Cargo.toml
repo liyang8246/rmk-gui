@@ -33,6 +33,12 @@ uuid = { version = "1.24.0", features = [ "v4" ] }
 [lints.clippy]
 all = "warn"
 
+[profile.release]
+opt-level = "s"
+strip = "symbols"
+lto = "thin"
+codegen-units = 1
+
 # Match Rynk's bluest revision for Linux support on Rust 1.100.
 [patch.crates-io]
 bluest = { git = "https://github.com/alexmoon/bluest", rev = "de787d02a45dbc93ef9bbff6e387dc31651ec882" }
