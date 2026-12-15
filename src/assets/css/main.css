@@ -1,30 +1,32 @@
 @import 'tailwindcss';
+@import './desktop.css';
+@import './keys.css';
+@import './picker.css';
+@import './pages.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Neutrals and brand come from design/_ds/…/tokens/colors.css verbatim. Stored
-   as HSL channels so `.dark` can re-point them without touching a utility. */
 :root {
-  --rmk-brand-darker: #ff6900;
-  --rmk-brand-dark: #ff8904;
-  --rmk-brand: #ffb900;
-  --rmk-brand-light: #ffb86a;
-  --rmk-brand-lighter: #ffd6a7;
-
+  --rmk-accent: #406f9b;
+  --rmk-brand-darker: color-mix(in srgb, var(--rmk-accent) 76%, #152739);
+  --rmk-brand-dark: var(--rmk-accent);
+  --rmk-brand: var(--rmk-accent);
+  --rmk-brand-light: color-mix(in srgb, var(--rmk-accent) 13%, white);
+  --surface: #fff;
   --background: 0 0% 100%;
-  --foreground: 240 10% 3.9%;
+  --foreground: 213 22% 16%;
   --card: 0 0% 100%;
   --popover: 0 0% 100%;
   --muted: 240 4.8% 95.9%;
-  --muted-foreground: 240 3.8% 46.1%;
+  --muted-foreground: 213 11% 36%;
   --destructive: 0 84.2% 60.2%;
   --border: 240 5.9% 90%;
   --input: 240 5.9% 90%;
   --ring: 240 10% 3.9%;
 
   --base-100: 0 0% 100%;
-  --base-200: 240 12% 94%;
-  --base-300: 240 5% 84%;
+  --base-200: 210 16% 95%;
+  --base-300: 211 14% 88%;
 
 
   /* Keycap surface — the `warm` tone at the design's shipped defaults. */
@@ -46,6 +48,9 @@
 }
 
 .dark {
+  color-scheme: dark;
+  --surface: #22272c;
+  --rmk-brand-darker: color-mix(in srgb, var(--rmk-accent) 42%, white);
   --background: 240 10% 3.9%;
   --foreground: 0 0% 98%;
   --card: 240 10% 3.9%;
@@ -79,7 +84,7 @@
 }
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
+  --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, 'Segoe UI', Roboto, Helvetica, Arial,
     'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas,
     'Liberation Mono', monospace;
@@ -104,10 +109,10 @@
   /* Primary-action fill: the brand scale's `light` stop — solid in both
      themes. Ink is the light-theme foreground, pinned so it never inverts. */
   --color-brand-fill: var(--rmk-brand-light);
-  --color-brand-fill-fg: hsl(240 10% 3.9%);
+  --color-brand-fill-fg: var(--rmk-brand-darker);
   /* The amber wash behind selected tabs/rows, at the design's three strengths. */
-  --color-brand-tint: rgb(255 185 0 / 0.12);
-  --color-brand-tint-strong: rgb(255 185 0 / 0.16);
+  --color-brand-tint: color-mix(in srgb, var(--rmk-accent) 10%, transparent);
+  --color-brand-tint-strong: color-mix(in srgb, var(--rmk-accent) 16%, transparent);
   --color-ok: hsl(160 70% 34%);
   --color-ok-bright: hsl(160 70% 42%);
   --color-info: hsl(217 80% 52%);
@@ -128,8 +133,8 @@
   --color-kc-blue-fg: var(--kc-blue-fg);
 
   /* The floating panels: warm, wide, low-contrast lift. */
-  --shadow-card: 0 6px 20px -6px rgb(60 50 35 / 0.22), 0 2px 6px -2px rgb(60 50 35 / 0.12);
-  --shadow-bar: 0 3px 10px -3px rgb(60 50 35 / 0.16), 0 1px 3px -1px rgb(60 50 35 / 0.1);
+  --shadow-card: var(--panel-shadow);
+  --shadow-bar: var(--white-lift);
 
   --animate-toast: toast 0.2s ease;
   --animate-fade: fade 0.15s ease;
@@ -154,6 +159,7 @@
 
   body {
     background: hsl(var(--background));
+    font-synthesis: none;
     color: hsl(var(--foreground));
     font-family: var(--font-sans);
   }
@@ -180,24 +186,82 @@
   }
 }
 
-/* The app canvas: a plain surface ruled into 64px boxes. Both colours are
-   theme tokens, so the grid follows light and dark without a second rule. */
-@utility grid-canvas {
-  background-color: hsl(var(--background));
-  /* Ruled off the foreground rather than a surface token, so one alpha reads
-     equally faint on a white canvas and a near-black one. */
-  background-image:
-    linear-gradient(to right, hsl(var(--foreground) / 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, hsl(var(--foreground) / 0.04) 1px, transparent 1px);
-  background-size: 64px 64px;
-}
 
-/* Category rails and layer strips scroll, but a visible bar would cut into the
-   36px control height the design allots them. */
 @utility noscroll {
   scrollbar-width: none;
 
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row, .macro-step-head).rule-head {
+    display: none;
+  }
+
+  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row).rule-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+
+  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row).rule-row > :last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row).rule-row > :not(:first-child, :last-child) {
+    grid-column: 1 / -1;
+  }
+
+  :is(.combo-rule-row, .morse-rule-row).rule-row > svg { display: none; }
+  .macro-step-kind { flex: 1 1 70px; }
+}
+
+@utility settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 3px 2px;
+  border-top: 1px solid var(--panel-edge);
+  color: hsl(var(--foreground));
+  font-size: 13px;
+}
+
+@utility settings-value {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@utility desktop-number {
+  width: 73px;
+  height: 30px;
+  padding-inline: 7px;
+  border-radius: 8px;
+
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+
+.desktop-number:focus-visible { outline: 2px solid var(--rmk-accent); outline-offset: 1px; }
+
+.desktop-number::-webkit-inner-spin-button,
+.desktop-number::-webkit-outer-spin-button { appearance: none; }
+
+@utility profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+
+  @media (min-width: 640px) {
+    grid-template-columns: minmax(94px, 154px) minmax(0, 1fr);
   }
 }

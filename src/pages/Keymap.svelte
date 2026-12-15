@@ -8,40 +8,31 @@
   import Select from '../components/ui/Select.svelte'
   import { drag } from '../lib/drag.svelte'
   import { History } from '../lib/history.svelte'
-  import { renderVariants } from '../lib/layout'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
+  import { demoSelection } from '../stores/keyboard/demo'
 
   interface Props {
     layer: number
+    variantIndex: number
+    variants: Variant[]
+    onvariant: (index: number) => void
     onlayer: (layer: number) => void
   }
 
-  const { layer, onlayer }: Props = $props()
+  const { layer, variants, variantIndex, onlayer, onvariant }: Props = $props()
 
-  let selected = $state<{ row: number, col: number } | null>(null)
+  let selected = $state<{ row: number, col: number } | null>(keyboardStore.isDemo ? demoSelection : null)
   let autoAdvance = $state(false)
-  /// null until the user switches away from the firmware's default variant.
-  let pickedVariant = $state<number | null>(null)
   let editingEncoder = $state<number | null>(null)
 
   const history = new History()
 
   const caps = $derived(keyboardStore.device?.capabilities)
-  const variants = $derived(renderVariants(keyboardStore.device?.layout, caps))
-  const variantIdx = $derived(
-    pickedVariant ?? keyboardStore.device?.layout.default_variant ?? 0,
-  )
-  const variant = $derived<Variant | undefined>(variants[variantIdx] ?? variants[0])
+  const variant = $derived(variants[variantIndex] ?? variants[0])
   const actions = $derived(keyboardStore.config?.keymap[layer] ?? [])
+  const binding = $derived(selected ? actions[selected.row]?.[selected.col] : undefined)
   const hasEncoders = $derived((keyboardStore.config?.encoders.length ?? 0) > 0)
-
-  function setDefaultLayer(next: number) {
-    void keyboardStore.setDefaultLayer(next).match(
-      () => toast.success(`Layer ${next} is now the default`),
-      e => toast.error(describeKeyboardError(e)),
-    )
-  }
 
   function switchLayer(next: number) {
     onlayer(next)
@@ -49,10 +40,11 @@
   }
 
   function write(row: number, col: number, action: KeyAction) {
+    const layerId = layer
     const before = actions[row]?.[col]
     if (before === undefined) return
-    void keyboardStore.setKey(layer, row, col, action).match(
-      () => history.record({ layer, row, col, before, after: action }),
+    void keyboardStore.setKey(layerId, row, col, action).match(
+      () => history.record({ layer: layerId, row, col, before, after: action }),
       e => toast.error(describeKeyboardError(e)),
     )
   }
@@ -67,10 +59,10 @@
     if (next) selected = { row: next.row, col: next.col }
   }
 
-  function assign(action: KeyAction) {
+  function assign(action: KeyAction, step = true) {
     if (!selected) return
     write(selected.row, selected.col, action)
-    if (autoAdvance) advance()
+    if (autoAdvance && step) advance()
   }
 
   function dropOn(row: number, col: number) {
@@ -104,80 +96,56 @@
 
 <svelte:window {onkeydown} />
 
-<div class='flex min-h-0 min-w-0 flex-1 flex-col gap-[14px] p-[14px] pb-4'>
-  <div class='flex flex-none items-center'>
-    <div class='flex flex-1 items-center'>
-      {#if variants.length > 1}
-        <Select
-          items={variants.map((v, i) => ({ value: String(i), label: v.name || `Variant ${i}` }))}
-          value={String(variantIdx)}
-          label='Layout variant'
-          onchange={v => (pickedVariant = Number(v))}
+<div class='desktop-keymap'>
+  <section class='desktop-board-pane desktop-pane' aria-label='Keyboard'>
+    <div class='board-toolbar'>
+      <div class='layer-tools'>
+        <LayerTabs
+          count={caps?.num_layers ?? 1}
+          {layer}
+          defaultLayer={keyboardStore.config?.defaultLayer}
+          onselect={switchLayer}
         />
-      {/if}
-    </div>
-    <LayerTabs
-      count={caps?.num_layers ?? 1}
-      {layer}
-      defaultLayer={keyboardStore.config?.defaultLayer}
-      onselect={switchLayer}
-      onsetdefault={setDefaultLayer}
-    />
-    <div class='flex flex-1 justify-end gap-0.5'>
-      <IconBtn
-        icon='lucide:undo-2'
-        title='Undo (⌘Z)'
-        size={32}
-        disabled={!history.canUndo}
-        onclick={() => step('undo')}
-      />
-      <IconBtn
-        icon='lucide:redo-2'
-        title='Redo (⌘⇧Z)'
-        size={32}
-        disabled={!history.canRedo}
-        onclick={() => step('redo')}
-      />
-    </div>
-  </div>
-
-  {#if variant}
-    <Board
-      {variant}
-      {caps}
-      layer={actions}
-      layerIndex={layer}
-      {selected}
-      onselect={(row, col) => { selected = { row, col } }}
-      onassign={dropOn}
-      onencoder={hasEncoders ? id => (editingEncoder = id) : undefined}
-    />
-  {/if}
-
-  <!-- Fixed height, sized to Basic — the tallest tab — so switching tabs never
-       reflows the board above it. -->
-  <div class='flex h-[380px] min-h-0 justify-center'>
-    <div class='flex min-h-0 w-full max-w-[1200px]'>
-      <KeycodeSelect {caps} panel onpick={assign}>
-        {#snippet rightSlot()}
-          <IconBtn
-            icon='lucide:eraser'
-            title='Clear (transparent)'
-            size={32}
-            disabled={!selected}
-            onclick={() => assign('Transparent')}
+        {#if variants.length > 1}
+          <Select
+            items={variants.map((v, i) => ({ value: String(i), label: v.name || `Variant ${i}` }))}
+            value={String(variantIndex)}
+            label='Layout variant'
+            onchange={v => onvariant(Number(v))}
           />
-          <IconBtn
-            icon='lucide:target'
-            title='Auto-advance to the next key'
-            size={32}
-            active={autoAdvance}
-            onclick={() => (autoAdvance = !autoAdvance)}
-          />
-        {/snippet}
-      </KeycodeSelect>
+        {/if}
+      </div>
+      <div class='history-tools'>
+        <button
+          type='button'
+          class='desktop-hover auto-advance'
+          role='switch'
+          aria-checked={autoAdvance}
+          onclick={() => (autoAdvance = !autoAdvance)}
+        >
+          Auto-advance <span class='desktop-switch' aria-hidden='true'></span>
+        </button>
+        <span class='history-divider' aria-hidden='true'></span>
+        <IconBtn icon='rmk:undo-2' title='Undo' disabled={!history.canUndo} onclick={() => step('undo')} />
+        <IconBtn icon='rmk:redo-2' title='Redo' disabled={!history.canRedo} onclick={() => step('redo')} />
+      </div>
     </div>
-  </div>
+    {#if variant}
+      <Board
+        {variant}
+        {caps}
+        layer={actions}
+        {selected}
+        onselect={(row, col) => { selected = { row, col } }}
+        onassign={dropOn}
+        onencoder={hasEncoders ? id => (editingEncoder = id) : undefined}
+      />
+    {/if}
+  </section>
+
+  <section class='desktop-picker-pane desktop-pane' aria-label='Key Picker'>
+    <KeycodeSelect {caps} {binding} target={selected ? `${layer}:${selected.row}:${selected.col}` : ''} panel onpick={assign} />
+  </section>
 </div>
 
 {#if editingEncoder !== null}

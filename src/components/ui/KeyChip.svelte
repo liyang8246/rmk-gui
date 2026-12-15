@@ -1,5 +1,8 @@
 <script lang='ts'>
   import Icon from '@iconify/svelte'
+  import { aimKey, keySurface } from '../../lib/key-reflection'
+
+  import { theme } from '../../lib/theme.svelte'
 
   interface Props {
     /// Legend drawn on the chip; pass '—' for a key not yet picked.
@@ -7,8 +10,13 @@
     /// Brand outline for the chip holding the item's result (its output).
     emphasis?: boolean
     title?: string
+    side?: string
+    selected?: boolean
+    minimum?: number
+    detail?: string
     disabled?: boolean
-    onclick: () => void
+    readonly?: boolean
+    onclick?: () => void
     /// When set, a small × appears on hover to remove the chip in place.
     onremove?: () => void
     removeTitle?: string
@@ -18,39 +26,49 @@
     label,
     emphasis = false,
     title,
+    side,
+    selected = false,
+    minimum = 0,
+    detail,
     disabled = false,
+    readonly = false,
     onclick,
     onremove,
     removeTitle = 'Remove',
   }: Props = $props()
+  const text = $derived(label === 'Bksp' ? 'Backspace' : label === 'Gui' ? 'GUI' : label)
+  const labelWidth = $derived(side ? (emphasis ? 96 : 46) : text.length * 8 + (emphasis ? 34 : 22))
+  const width = $derived(Math.min(136, Math.max(minimum, emphasis ? 88 : 46, labelWidth, (detail?.length ?? 0) * 6 + 14)))
+  const state = $derived(selected ? 'target' : 'rest')
 </script>
 
-<!-- The one shape for "a key you can click to change", so a keycap chip reads
-     the same on every advanced page. -->
 <span class='group relative inline-flex'>
   <button
-    class={[
-      `
-        inline-flex h-[38px] min-w-10 cursor-pointer items-center justify-center
-        rounded-[7px] px-2 text-sm font-bold transition-colors
-        disabled:cursor-not-allowed disabled:opacity-45
-      `,
-      emphasis
-        ? `
-          border-2 border-brand bg-brand-tint text-brand-darker
-          hover:enabled:bg-brand-tint-strong
-        `
-        : `
-          border border-base-300 bg-base-100 text-foreground
-          hover:enabled:border-brand
-        `,
-    ]}
+    tabindex={readonly ? -1 : undefined}
+    aria-disabled={readonly || undefined}
+    class={['key-surface rule-key', emphasis && 'rule-output']}
+    style:width='{width}px'
+    style:--key-image={keySurface(width, 40, true, 0, state, theme.accent)}
+    data-contour='rule'
+    data-legend={text}
+    data-width={width}
+    data-height='40'
+    data-side={side}
+    data-state={state}
     type='button'
-    {title}
+    aria-label={title ?? label}
+    onpointerenter={aimKey}
+    onpointermove={aimKey}
+    onpointerdown={aimKey}
     {disabled}
     {onclick}
   >
-    {label}
+    <span class='key-glass' aria-hidden='true'></span>
+    <span class='key-engraving'>
+      <span class='key-letter'>{text}</span>
+      {#if detail}<span class='key-detail'>{detail}</span>{/if}
+    </span>
+    {#if side}<span class='key-side' aria-hidden='true'>{side}</span>{/if}
   </button>
   {#if onremove && !disabled}
     <button
@@ -63,7 +81,6 @@
       `}
       type='button'
       aria-label={removeTitle}
-      title={removeTitle}
       onclick={onremove}
     >
       <Icon icon='lucide:x' width={10} height={10} />

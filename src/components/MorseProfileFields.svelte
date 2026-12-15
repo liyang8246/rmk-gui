@@ -1,32 +1,34 @@
 <script lang='ts'>
   import type { MorseMode, MorseProfile } from '../rynk'
+  import Icon from '@iconify/svelte'
   import FieldRow from './ui/FieldRow.svelte'
   import Select from './ui/Select.svelte'
 
   interface Props {
     profile: MorseProfile
+    defaults?: MorseProfile
     onchange: (patch: Partial<MorseProfile>) => void
   }
 
-  const { profile, onchange }: Props = $props()
+  const { profile, defaults, onchange }: Props = $props()
 
   const TRI = [
-    { value: 'default', label: 'default' },
-    { value: 'on', label: 'on' },
-    { value: 'off', label: 'off' },
+    { value: 'default', label: 'Default' },
+    { value: 'on', label: 'On' },
+    { value: 'off', label: 'Off' },
   ]
 
   const MODES = [
-    { value: 'default', label: 'default' },
+    { value: 'default', label: 'Default' },
     { value: 'PermissiveHold', label: 'Permissive hold' },
     { value: 'HoldOnOtherPress', label: 'Hold on other press' },
-    { value: 'Normal', label: 'On timeout' },
+    { value: 'Normal', label: 'Normal' },
   ]
 
   const TIMEOUTS = [
-    { field: 'hold_timeout_ms', label: 'Hold timeout', hint: 'Held longer counts as a hold.' },
-    { field: 'gap_timeout_ms', label: 'Gap timeout', hint: 'A longer pause ends the sequence.' },
-    { field: 'quick_tap_timeout_ms', label: 'Quick tap', hint: 'Retapping within this repeats the tap.' },
+    { field: 'hold_timeout_ms', label: 'Hold timeout' },
+    { field: 'gap_timeout_ms', label: 'Gap timeout' },
+    { field: 'quick_tap_timeout_ms', label: 'Quick tap' },
   ] as const
 
   function triValue(v: boolean | undefined): string {
@@ -42,45 +44,68 @@
   }
 </script>
 
-<FieldRow label='Decision mode' hint='How a press picks tap or hold.'>
-  <Select
-    items={MODES}
-    value={profile.mode ?? 'default'}
-    label='Decision mode'
-    onchange={v => onchange({ mode: v === 'default' ? undefined : v as MorseMode })}
-  />
-</FieldRow>
-{#each TIMEOUTS as t (t.field)}
-  <FieldRow label={t.label} hint={t.hint}>
+{#snippet source(field: keyof MorseProfile, label: string)}
+  {#if defaults}
+    <span class='profile-source'>
+      {#if profile[field] != null}
+        <button
+          type='button'
+          aria-label='Use default for {label}'
+          onclick={() => onchange({ [field]: undefined })}
+        >Use default</button>
+      {:else if defaults[field] != null}
+        Default
+      {/if}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet timing(t: typeof TIMEOUTS[number])}
+  <FieldRow label={t.label}>
+    {@render source(t.field, t.label)}
     <input
-      class={`
-        h-8 w-24 rounded-md border border-input bg-background px-2.5 font-mono
-        text-[12.5px] text-foreground outline-none
-      `}
+      class='desktop-number'
       type='number'
       min='0'
       max='8191'
-      placeholder='default'
+      placeholder='Default'
       aria-label={t.label}
-      value={profile[t.field] ?? ''}
+      value={profile[t.field] ?? defaults?.[t.field] ?? ''}
       onchange={e => timeout(t.field, e.currentTarget.value)}
     />
     <span class='text-xs text-muted-foreground'>ms</span>
   </FieldRow>
-{/each}
-<FieldRow label='Unilateral tap' hint='A same-hand key after this one forces a tap.'>
+{/snippet}
+{@render timing(TIMEOUTS[0])}
+<FieldRow label='Decision mode'>
+  {@render source('mode', 'Decision mode')}
   <Select
-    items={TRI}
-    value={triValue(profile.unilateral_tap)}
-    label='Unilateral tap'
-    onchange={v => onchange({ unilateral_tap: triSet(v) })}
+    items={MODES}
+    value={profile.mode ?? defaults?.mode ?? 'default'}
+    label='Decision mode'
+    onchange={v => onchange({ mode: v === 'default' ? undefined : v as MorseMode })}
   />
 </FieldRow>
-<FieldRow label='Flow tap' hint='Fast typing resolves this key as a tap.'>
-  <Select
-    items={TRI}
-    value={triValue(profile.enable_flow_tap)}
-    label='Flow tap'
-    onchange={v => onchange({ enable_flow_tap: triSet(v) })}
-  />
-</FieldRow>
+{@render timing(TIMEOUTS[1])}
+<details class='profile-advanced'>
+  <summary><Icon icon='rmk:chevron-right' width={13} />Advanced</summary>
+  {@render timing(TIMEOUTS[2])}
+  <FieldRow label='Unilateral tap'>
+    {@render source('unilateral_tap', 'Unilateral tap')}
+    <Select
+      items={TRI}
+      value={triValue(profile.unilateral_tap ?? defaults?.unilateral_tap)}
+      label='Unilateral tap'
+      onchange={v => onchange({ unilateral_tap: triSet(v) })}
+    />
+  </FieldRow>
+  <FieldRow label='Flow tap'>
+    {@render source('enable_flow_tap', 'Flow tap')}
+    <Select
+      items={TRI}
+      value={triValue(profile.enable_flow_tap ?? defaults?.enable_flow_tap)}
+      label='Flow tap'
+      onchange={v => onchange({ enable_flow_tap: triSet(v) })}
+    />
+  </FieldRow>
+</details>

@@ -1,20 +1,20 @@
 <script lang='ts'>
   import type { MorseStep } from '../lib/morse'
-  import type { Action, KeyAction, Morse, MorseProfile } from '../rynk'
+  import type { Action, KeyAction, Morse } from '../rynk'
   import Icon from '@iconify/svelte'
   import KeycodeSelect from '../components/KeycodeSelect.svelte'
-  import MorseProfileFields from '../components/MorseProfileFields.svelte'
-  import AddChip from '../components/ui/AddChip.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import Overlay from '../components/ui/Overlay.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
+  import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
-  import { actionLabel } from '../lib/keycode'
+  import { pickerBindingLabel, ruleLegend } from '../lib/legend'
   import { decodePattern, DOUBLE_TAP, encodePattern, HOLD, HOLD_AFTER_TAP, MAX_PATTERN_STEPS, patternName, TAP } from '../lib/morse'
+  import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import { emptyMorse } from '../stores/keyboard/slots'
@@ -108,35 +108,32 @@
     pickFor(b.slot, pattern)
   }
 
-  function setProfile(slot: number, patch: Partial<MorseProfile>) {
+  function selectProfile(slot: number, value: string) {
     const morse = morses[slot]
     if (!morse) return
-    save(slot, { ...morse, profile: { ...morse.profile, ...patch } })
+    if (value === 'manage') screens.openProfile(`morse:${slot}`)
+    else if (value === 'default') save(slot, { ...morse, profile: emptyMorse().profile })
   }
-
 </script>
 
 {#snippet patternChips(pattern: number)}
-  <span class='inline-flex items-center gap-1' title={patternName(pattern)}>
+  <span class='pattern-marks' aria-hidden='true'>
     {#each decodePattern(pattern) as step, i (i)}
       <span
         class={[
-          'inline-block rounded-full bg-brand-dark',
-          step === 'tap' ? 'size-[7px]' : 'h-[7px] w-4',
+          'inline-block rounded-full bg-foreground',
+          step === 'tap' ? 'size-[5px]' : 'h-[5px] w-3.5',
         ]}
       ></span>
     {/each}
   </span>
 {/snippet}
 
-<ScreenScroll
-  title='Morse'
-  desc='One key, a different action for each tap and hold pattern.'
->
+<ScreenScroll title='Morse'>
   {#snippet actions()}
     {#if morses.length > 0}
-      <span class='self-center text-xs text-muted-foreground'>
-        {usedCount} / {morses.length} used
+      <span class='page-count'>
+        {usedCount} / {morses.length}
       </span>
       <Button
         variant='brand'
@@ -144,7 +141,7 @@
         title={firstFree < 0 ? 'Every slot is in use' : undefined}
         onclick={add}
       >
-        <Icon icon='lucide:plus' width={15} height={15} />
+        <Icon icon='rmk:plus' width={15} height={15} />
         New morse key
       </Button>
     {/if}
@@ -153,34 +150,55 @@
   {#if morses.length === 0}
     <EmptyCard>This firmware was built without morse keys.</EmptyCard>
   {:else}
-    <div class='flex flex-col gap-3'>
+    <div class='rule-list'>
       {#each visible as entry (entry.slot)}
         {@const morse = entry.morse}
         <SlotCard
           label='Morse {entry.slot}'
-          hint='Assign with the Morse {entry.slot} keycode'
           fresh={entry.slot === draft && morse.actions.length === 0}
           deleteTitle='Delete morse key'
-          advancedTitle='Timing profile'
           ondelete={() => remove(entry.slot)}
         >
+          {#snippet actions()}
+            {@const mode = Object.values(morse.profile).some(value => value !== undefined && value !== null) ? 'custom' : 'default'}
+            <Select
+              prefix='Profile'
+              label='Profile for Morse {entry.slot}'
+              value={mode}
+              items={[
+                { value: 'default', label: 'Default' },
+                ...(mode === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
+                { value: 'manage', label: 'Manage Profiles…' },
+              ]}
+              onchange={v => selectProfile(entry.slot, v)}
+            />
+          {/snippet}
           {#if morse.actions.length > 0}
-            <div class='flex flex-col gap-1.5'>
+            <div class='morse-rule-row rule-head'>
+              <span>Pattern</span><span></span><span>Output</span><span></span>
+            </div>
+            <div class='flex flex-col'>
               {#each morse.actions as [pattern, action] (pattern)}
-                <div class='
-                  flex items-center gap-3 rounded-md bg-base-200 px-3 py-1.5
-                '>
-                  {@render patternChips(pattern)}
-                  <span class='w-24 text-xs text-muted-foreground'>{patternName(pattern)}</span>
-                  <Icon class='text-brand' icon='lucide:chevron-right' width={15} height={15} />
-                  <KeyChip
-                    label={actionLabel(action)}
-                    title='Change the {patternName(pattern).toLowerCase()} action'
-                    onclick={() => pickFor(entry.slot, pattern)}
-                  />
-                  <span class='flex-1'></span>
+                <div class='morse-rule-row rule-row'>
+                  <span class='morse-pattern'>
+                    {@render patternChips(pattern)}{patternName(pattern)}
+                  </span>
+                  <Icon icon='rmk:arrow-right' class='text-muted-foreground' width={16} height={16} />
+                  <div>
+                    <span class='
+                      mb-1 block text-xs text-muted-foreground
+                      sm:hidden
+                    '>Output</span>
+                    <KeyChip
+                      emphasis
+                      {...ruleLegend({ Single: action }, caps)}
+                      selected={picking?.slot === entry.slot && picking.pattern === pattern}
+                      title='Change the {patternName(pattern).toLowerCase()} action'
+                      onclick={() => pickFor(entry.slot, pattern)}
+                    />
+                  </div>
                   <IconBtn
-                    icon='lucide:x'
+                    icon='rmk:x'
                     title='Remove pattern'
                     size={28}
                     onclick={() => dropPattern(entry.slot, pattern)}
@@ -190,26 +208,11 @@
             </div>
           {:else}
             <p class='text-xs text-muted-foreground'>
-              No patterns yet — bind one below.
+              No patterns yet.
             </p>
           {/if}
 
-          <div class='flex flex-wrap items-center gap-1.5'>
-            {#each PRESETS as preset (preset)}
-              {@const taken = morse.actions.some(([p]) => p === preset)}
-              {@const capped = !taken && morse.actions.length >= maxPatterns}
-              <AddChip
-                label={patternName(preset)}
-                title={taken
-                  ? `${patternName(preset)} is already bound`
-                  : capped
-                  ? `Limit: ${maxPatterns} patterns per morse key`
-                  : `Bind ${patternName(preset)}`}
-                disabled={taken || capped}
-                onclick={() => pickFor(entry.slot, preset)}
-              />
-            {/each}
-
+          <div class='rule-add flex-wrap gap-1.5'>
             {#if building?.slot === entry.slot}
               {@const b = building}
               <span class='
@@ -238,23 +241,29 @@
                 onclick={confirmBuild}
               />
               <IconBtn
-                icon='lucide:x'
+                icon='rmk:x'
                 title='Cancel'
                 size={28}
                 onclick={() => (building = null)}
               />
-            {:else}
-              <AddChip
-                label='Custom…'
-                title='Build a custom tap/hold pattern'
-                onclick={() => (building = { slot: entry.slot, steps: [] })}
+            {:else if morse.actions.length < maxPatterns}
+              <Select
+                label='Add pattern to Morse {entry.slot}'
+                placeholder='Add pattern'
+                value=''
+                items={[
+                  ...PRESETS.filter(p => !morse.actions.some(([pattern]) => p === pattern))
+                    .map(p => ({ value: String(p), label: patternName(p) })),
+                  { value: 'custom', label: 'Custom…' },
+                ]}
+                onchange={(value) => {
+                  if (value === 'custom') building = { slot: entry.slot, steps: [] }
+                  else pickFor(entry.slot, Number(value))
+                }}
               />
             {/if}
           </div>
 
-          {#snippet advanced()}
-            <MorseProfileFields profile={morse.profile} onchange={patch => setProfile(entry.slot, patch)} />
-          {/snippet}
         </SlotCard>
       {/each}
 
@@ -263,18 +272,18 @@
       {/if}
     </div>
 
-    <p class='mt-3.5 text-xs text-muted-foreground'>
-      Timing left at “default” follows the keyboard-wide profile on the Behavior page.
-    </p>
   {/if}
 </ScreenScroll>
 
 {#if picking}
+  {@const editing = picking}
+  {@const action = morses[editing.slot]?.actions.find(([pattern]) => pattern === editing.pattern)?.[1]}
   <Overlay
     title='{patternName(picking.pattern)} action'
     subtitle='Morse {picking.slot}'
+    current={action ? pickerBindingLabel({ Single: action }, caps) : undefined}
     onclose={() => (picking = null)}
   >
-    <KeycodeSelect {caps} onpick={apply} />
+    <KeycodeSelect {caps} actionOnly binding={action ? { Single: action } : undefined} onpick={apply} />
   </Overlay>
 {/if}

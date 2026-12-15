@@ -1,6 +1,7 @@
 <script lang='ts' generics='T extends string'>
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
+  import { revealActiveTab } from '../../lib/active-tab'
 
   interface Item {
     value: T
@@ -26,39 +27,27 @@
      the pressed segment is whatever `value` confirms, not the last click. -->
 <RadioGroup.Root
   class={[
-    'flex gap-[3px] rounded-md bg-muted p-[3px]',
+    'flex items-center gap-1',
     disabled && 'opacity-45',
     fill && 'w-full',
   ]}
+  onmousedown={event => event.preventDefault()}
   orientation='horizontal'
   bind:value={() => value, v => onchange(v as T)}
   {disabled}
 >
   {#each items as item (item.value)}
-    {@const on = item.value === value}
     <RadioGroup.Item
-      class={[
-        `
-          inline-flex cursor-pointer items-center justify-center gap-1.5
-          rounded-sm px-3 font-sans text-[12.5px] font-bold whitespace-nowrap
-          transition-colors
-          disabled:cursor-not-allowed
-        `,
-        fill && 'flex-1',
-        on
-          ? `
-            bg-card text-brand-darker shadow-xs
-            dark:text-brand-fill
-          `
-          : `text-muted-foreground`,
-      ]}
+      class={[`desktop-tab`, fill && `flex-1`]}
       style='height: {height}px'
       value={item.value}
     >
-      {#if item.icon}
-        <Icon icon={item.icon} width={15} height={15} />
-      {/if}
-      {item.label}
+      <span class='desktop-hover tab-face' {@attach value === item.value ? revealActiveTab : undefined}>
+        {#if item.icon}
+          <Icon icon={item.icon} width={15} height={15} />
+        {/if}
+        <span class='tab-caption' data-caption={item.label}><span>{item.label}</span></span>
+      </span>
     </RadioGroup.Item>
   {/each}
 </RadioGroup.Root>

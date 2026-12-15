@@ -11,6 +11,7 @@ import type {
   LockStatus,
   MacroOp,
   MatrixState,
+  MatrixTestMode,
   Morse,
   PeripheralStatus,
   RynkClient,
@@ -21,6 +22,7 @@ import type { ConnectionState, KeyboardConfig, KeyboardDevice, KeyboardStatus } 
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow'
 import { match, P } from 'ts-pattern'
 import { validateMacro } from '../../lib/macro-editor'
+import { loadTapHoldProfileIds, referencedProfileIds, saveTapHoldProfileIds } from '../../lib/morse-profiles'
 import { prepareRestore } from '../../lib/restore'
 import { toast } from '../../lib/toast.svelte'
 import { connectClient } from '../../rynk'
@@ -32,6 +34,7 @@ const session = {
   connected: null as ConnectedDevice | null,
   chain: Promise.resolve() as Promise<void>,
   topicsReady: false,
+  endingClient: null as RynkClient | null,
   // Held so teardown can await the parked next_topic() before freeing the client.
   topicLoop: null as Promise<void> | null,
   // Set at init so enqueue() can report a dead link without reaching into the store.
@@ -188,15 +191,25 @@ class KeyboardStoreClass {
   #connection = $state<ConnectionState | null>(null)
   #device = $state<KeyboardDevice | null>(null)
   #config = $state<KeyboardConfig | null>(null)
+  #tapHoldProfileIds = $state.raw<number[]>([])
   #status = $state<KeyboardStatus | null>(null)
 
   get connection() { return this.#connection }
   get isDemo() { return this.#connection?.phase === 'demo' }
   get device() { return this.#device }
   get config() { return this.#config }
+  get tapHoldProfileIds(): readonly number[] { return this.#tapHoldProfileIds }
   get status() { return this.#status }
   /// Bytes the macros take of the keyboard's `macro_space_size`.
   get macroBytes() { return this.#config ? macroBytes(this.#config.macros) : 0 }
+
+  private rememberTapHoldProfiles(): void {
+    const ids = [...new Set([...this.#tapHoldProfileIds, ...referencedProfileIds(this.#config)])]
+      .sort((a, b) => a - b)
+    if (ids.length === this.#tapHoldProfileIds.length && ids.every((id, i) => id === this.#tapHoldProfileIds[i])) return
+    this.#tapHoldProfileIds = ids
+    if (this.#device && !this.isDemo) saveTapHoldProfileIds(this.#device, ids)
+  }
 
   private async startTopicLoop(client: RynkClient): Promise<void> {
     try {
@@ -223,7 +236,7 @@ class KeyboardStoreClass {
   /// `fromTopicLoop` marks the caller as the topic loop itself, so teardown
   /// skips awaiting it — awaiting your own promise deadlocks.
   private async handleDeath(client: RynkClient, cause: KeyboardError, fromTopicLoop: boolean): Promise<void> {
-    if (session.client !== client) return
+    if (session.client !== client || session.endingClient === client) return
     // The one death the connect screen cannot report: the session was up and
     // ended on its own, so the user lands back there with no attempt of their
     // own to blame the failure on.
@@ -241,10 +254,12 @@ class KeyboardStoreClass {
     session.topicLoop = null
     session.chain = Promise.resolve()
     session.topicsReady = false
+    session.endingClient = null
     session.onDeath = null
     this.#connection = next
     this.#device = null
     this.#config = null
+    this.#tapHoldProfileIds = []
     this.#status = null
     // Order matters: a parked next_topic() borrows the client, so free() must
     // wait for the link EOF to unwind the topic loop or wasm-bindgen throws.
@@ -285,6 +300,8 @@ class KeyboardStoreClass {
       this.#connection = { phase: 'connected', label: info.product_name.trim() || connected.label }
       this.#device = newDevice
       this.#config = newConfig
+      this.#tapHoldProfileIds = loadTapHoldProfileIds(newDevice)
+      this.rememberTapHoldProfiles()
       this.#status = newStatus
       session.chain = Promise.resolve()
       session.topicsReady = true
@@ -304,6 +321,7 @@ class KeyboardStoreClass {
     this.#connection = { phase: 'demo', label: device.info.product_name }
     this.#device = device
     this.#config = config
+    this.rememberTapHoldProfiles()
   }
 
   /// Hard reset: drops the session and leaves no connection state behind.
@@ -321,6 +339,7 @@ class KeyboardStoreClass {
   private runMutation<T>(m: Mutation<T>): ResultAsync<void, KeyboardError> {
     if (this.isDemo) {
       m.push()
+      this.rememberTapHoldProfiles()
       return okAsync(undefined)
     }
     return enqueue(() => {
@@ -328,6 +347,9 @@ class KeyboardStoreClass {
       if (!client) return notConnected<void>()
       const snapshot = m.push()
       return ResultAsync.fromThrowable(() => m.call(client), toKeyboardError)()
+        .andTee(() => {
+          if (session.client === client) this.rememberTapHoldProfiles()
+        })
         .orTee(() => m.undo(snapshot))
     })
   }
@@ -522,8 +544,6 @@ class KeyboardStoreClass {
     })
   }
 
-  /// Matrix state has no topic: the tester polls this while visible. Gated on
-  /// the cached lock status so a locked device is never asked (it would reject).
   refreshMatrixState(): ResultAsync<MatrixState | null, KeyboardError> {
     return runCommand(async (c) => {
       if (!this.#status || this.#status.lockStatus.locked) return null
@@ -531,6 +551,28 @@ class KeyboardStoreClass {
       this.#status.matrixState = state
       return state
     })
+  }
+
+  openMatrixTester() {
+    const client = session.client
+    let snapshotsOnly = false
+    return (mode: MatrixTestMode): ResultAsync<{ pressed: MatrixState, tested: MatrixState | null } | null, KeyboardError> =>
+      runCommand(async (c) => {
+        if (c !== client || this.#status?.lockStatus.locked !== false) return null
+        if (!snapshotsOnly) {
+          try {
+            return await c.matrix_test(mode)
+          }
+          catch (cause) {
+            const error = toKeyboardError(cause)
+            if (mode !== 'Start' || error.type !== 'rynk' || !['UnknownCmd', 'Unimplemented'].includes(error.code))
+              throw cause
+            snapshotsOnly = true
+          }
+        }
+        if (mode === 'Stop') return null
+        return { pressed: await c.get_matrix_state(), tested: null }
+      })
   }
 
   previewImport(backup: KeyboardBackup): Result<string[], string> {
@@ -562,6 +604,7 @@ class KeyboardStoreClass {
       }
       for (const { index, ops } of config.macroWrites) await c.write_macro(index, ops)
       this.#config = await fetchConfig(c, caps)
+      this.rememberTapHoldProfiles()
       return ok(config.notes)
     })
   }
@@ -599,34 +642,37 @@ class KeyboardStoreClass {
     return this.endSession(c => c.bootloader_jump())
   }
 
-  /// Firmware only implements `Full`; `LayoutOnly` comes back `Unimplemented`.
-  /// The refetch shares this chain slot so nothing reads the wiped config.
+  /// A full wipe reboots the keyboard after erasing storage.
   storageReset(mode: StorageResetMode): ResultAsync<void, KeyboardError> {
     const caps = this.#device?.capabilities
     if (!caps) return notConnected<void>()
+    if (mode === 'Full') return this.endSession(c => c.storage_reset(mode))
     return runCommand(async (c) => {
       await c.storage_reset(mode)
       this.#config = await fetchConfig(c, caps)
+      this.rememberTapHoldProfiles()
     })
   }
 
-  /// Reboot and bootloader jump are fire-and-forget upstream — the device resets
-  /// before it can reply, so the ack may never land. The session is gone either
-  /// way, so the teardown runs on both outcomes and is awaited before we settle:
-  /// a caller that reconnects immediately must not race a half-closed link.
+  /// Restarting commands can drop the link before their reply arrives.
   private endSession(call: (c: RynkClient) => Promise<void>): ResultAsync<void, KeyboardError> {
     const label = this.#connection?.label ?? ''
     // Never rejects: a close() fault must not mask the command's own outcome.
     const close = () => ResultAsync.fromSafePromise(
       this.teardown({ phase: 'disconnected', label }).catch(() => {}),
     )
-    return runCommand(call)
+    return runCommand((client) => {
+      session.endingClient = client
+      return call(client)
+    })
       .andThrough(close)
-      // `invalid` is the not-connected guard: the command never reached the
-      // device, so leave whatever phase the death path already recorded.
-      .orElse(e => (e.type === 'invalid'
-        ? errAsync<void, KeyboardError>(e)
-        : close().andThen(() => errAsync<void, KeyboardError>(e))))
+      .orElse((error) => {
+        if (error.type === 'invalid' || (error.type === 'rynk' && error.code === 'Locked')) {
+          session.endingClient = null
+          return errAsync<void, KeyboardError>(error)
+        }
+        return close().andThen(() => errAsync<void, KeyboardError>(error))
+      })
   }
 }
 

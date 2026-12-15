@@ -213,9 +213,17 @@ export function modifierLabel(mods: ModifierCombination): string {
   return on.length ? on.join('+') : 'none'
 }
 
+function hidText(code: HidKeyCode): string {
+  const { label, qualifier } = hidLegend(code)
+  if (qualifier === 'left' || qualifier === 'right')
+    return `${qualifier === 'left' ? 'Left' : 'Right'} ${label === 'Gui' ? 'GUI' : label}`
+  if (qualifier === 'num') return code === 'KpEqualAs400' ? 'Keypad = AS/400' : `Keypad ${label}`
+  return label
+}
+
 export function keyCodeLabel(code: KeyCode): string {
   return match(code)
-    .with({ Hid: P.select() }, hidLabel)
+    .with({ Hid: P.select() }, hidText)
     .with({ Consumer: P.select() }, c => c)
     .with({ SystemControl: P.select() }, c => c)
     .exhaustive()
@@ -226,7 +234,7 @@ export function actionLabel(action: Action): string {
     .with('No', () => '✕')
     .with({ Key: P.select() }, keyCodeLabel)
     .with({ Modifier: P.select() }, modifierLabel)
-    .with({ KeyWithModifier: P.select() }, ([code, mods]) => `${modifierLabel(mods)}+${hidLabel(code)}`)
+    .with({ KeyWithModifier: P.select() }, ([code, mods]) => `${modifierLabel(mods)}+${hidText(code)}`)
     .with({ LayerOn: P.select() }, l => `MO ${l}`)
     .with({ LayerOnWithModifier: P.select() }, ([l, mods]) => `MO ${l}+${modifierLabel(mods)}`)
     .with({ LayerOff: P.select() }, l => `LOFF ${l}`)
@@ -238,7 +246,7 @@ export function actionLabel(action: Action): string {
     .with({ TriggerMacro: P.select() }, m => `Macro ${m}`)
     .with({ OneShotLayer: P.select() }, l => `OSL ${l}`)
     .with({ OneShotModifier: P.select() }, m => `OSM ${modifierLabel(m)}`)
-    .with({ OneShotKey: P.select() }, k => `OSK ${hidLabel(k)}`)
+    .with({ OneShotKey: P.select() }, k => `OSK ${hidText(k)}`)
     .with({ Light: P.select() }, l => l)
     .with({ KeyboardControl: P.select() }, k => k)
     .with({ Special: P.select() }, s => s)

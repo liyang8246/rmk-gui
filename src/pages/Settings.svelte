@@ -1,22 +1,21 @@
 <script lang='ts'>
   import type { KeyboardBackup } from '../lib/backup'
   import Icon from '@iconify/svelte'
-  import { isTauri } from '@tauri-apps/api/core'
   import logo from '../assets/img/logo.svg'
   import Button from '../components/ui/Button.svelte'
-  import Card from '../components/ui/Card.svelte'
   import ConfirmOverlay from '../components/ui/ConfirmOverlay.svelte'
-  import Pill from '../components/ui/Pill.svelte'
-  import Row from '../components/ui/Row.svelte'
+  import FieldRow from '../components/ui/FieldRow.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
-  import Segmented from '../components/ui/Segmented.svelte'
-  import Unsupported from '../components/ui/Unsupported.svelte'
+  import Select from '../components/ui/Select.svelte'
   import { parseBackup } from '../lib/backup'
-  import { theme } from '../lib/theme.svelte'
+  import { ACCENTS, theme } from '../lib/theme.svelte'
   import { toast } from '../lib/toast.svelte'
-  import { describeKeyboardError, keyboardStore } from '../stores'
+  import { describeKeyboardError, deviceStore, keyboardStore } from '../stores'
 
   let fileInput: HTMLInputElement | undefined
+  let custom = $state(false)
+  let hex = $state(theme.accent)
+  let invalidHex = $state(false)
   let pending = $state.raw<{ fileName: string, backup: KeyboardBackup, notes: string[] } | null>(null)
 
   function exportConfig() {
@@ -63,119 +62,141 @@
       e => toast.error('Restore failed', describeKeyboardError(e)),
     )
   }
+  function chooseAccent(value: string) {
+    custom = value === 'custom'
+    invalidHex = false
+    if (custom) hex = theme.accent
+    else theme.setAccent(value)
+  }
+
+  function applyAccent() {
+    invalidHex = !theme.setAccent(hex.trim())
+    if (!invalidHex) custom = false
+  }
 </script>
 
 <ScreenScroll title='Settings'>
-  <Card class='mb-4' flush>
-    <Row class='border-b border-border'>
-      <div class='text-[13.5px] font-semibold text-foreground'>Appearance</div>
-      <div class='ml-auto'>
-        <Segmented
-          items={[
-            { value: 'light', label: 'Light', icon: 'lucide:sun' },
-            { value: 'dark', label: 'Dark', icon: 'lucide:moon' },
-          ]}
-          value={theme.value}
-          height={32}
-          onchange={v => theme.set(v)}
-        />
-      </div>
-    </Row>
-
-    <Row class='border-b border-border'>
-      <div class='text-[13.5px] font-semibold text-foreground'>Language</div>
-      <span class='ml-auto text-xs text-muted-foreground'>English (US)</span>
-    </Row>
-
-    <Row class='border-b border-border'>
-      <div>
-        <div class='text-[13.5px] font-semibold text-foreground'>
-          Start on last device
-        </div>
-        <div class='text-xs text-muted-foreground'>
-          Reconnect on launch when exactly one keyboard is attached.
-        </div>
-      </div>
-      <span class='ml-auto'>
-        {#if isTauri()}
-          <Pill tone='ok'>On</Pill>
-        {:else}
-          <Pill tone='muted'>Unavailable in the browser</Pill>
+  <section class='mb-6'>
+    <h2 class='mb-2 text-sm font-medium'>Appearance</h2>
+    <FieldRow label='Color scheme'>
+      <Select
+        plain
+        label='Color scheme'
+        items={[
+          { value: 'light', label: 'Light' },
+          { value: 'dark', label: 'Dark' },
+        ]}
+        value={theme.value}
+        onchange={v => theme.set(v === 'dark' ? 'dark' : 'light')}
+      />
+    </FieldRow>
+    <FieldRow label='Accent color'>
+      <Select
+        label='Accent color'
+        swatch={theme.accent}
+        items={[...ACCENTS, { value: 'custom', label: 'Custom…' }]}
+        value={ACCENTS.some(option => option.value === theme.accent) ? theme.accent : 'custom'}
+        onchange={chooseAccent}
+      />
+    </FieldRow>
+    {#if custom || !ACCENTS.some(option => option.value === theme.accent)}
+      <form onsubmit={(event) => {
+        event.preventDefault()
+        applyAccent()
+      }}>
+        <FieldRow label='Hex color'>
+          <input
+            class='desktop-number accent-well'
+            type='color'
+            aria-label='Choose a custom color'
+            value={/^#[\da-f]{6}$/i.test(hex) ? hex : theme.accent}
+            oninput={(event) => {
+              hex = event.currentTarget.value
+              invalidHex = false
+            }}
+          />
+          <input
+            class='desktop-number accent-hex'
+            aria-label='Hex color'
+            autocomplete='off'
+            spellcheck={false}
+            aria-invalid={invalidHex}
+            aria-describedby={invalidHex ? 'color-error' : undefined}
+            oninput={() => (invalidHex = false)}
+            placeholder='#406F9B'
+            maxlength={7}
+            bind:value={hex}
+          />
+          <Button onclick={applyAccent}>Apply</Button>
+        </FieldRow>
+        {#if invalidHex}
+          <p id='color-error' role='status' class='
+            text-right text-xs text-destructive
+          '>
+            Enter a six-digit hex color with enough contrast on white.
+          </p>
         {/if}
-      </span>
-    </Row>
+      </form>
+    {/if}
+  </section>
 
-    <Row>
-      <div>
-        <div class='text-[13.5px] font-semibold text-foreground'>Backup keymap</div>
-        <div class='text-xs text-muted-foreground'>
-          Save the keyboard's configuration to a file, or restore one.
-        </div>
-      </div>
-      <div class='ml-auto flex gap-2'>
-        <input
-          class='hidden'
-          type='file'
-          accept='.json,application/json'
-          {@attach (node) => { fileInput = node }}
-          onchange={(e) => {
-            const file = e.currentTarget.files?.[0]
-            e.currentTarget.value = ''
-            if (file) void readBackup(file)
-          }}
-        />
-        <Button
-          title={keyboardStore.isDemo ? 'Connect a keyboard to restore a configuration backup' : undefined}
-          disabled={!keyboardStore.config || keyboardStore.isDemo}
-          onclick={() => fileInput?.click()}
-        >
-          <Icon icon='lucide:folder-open' width={15} height={15} />
-          Import
-        </Button>
-        <Button
-          disabled={!keyboardStore.config}
-          onclick={exportConfig}
-        >
-          <Icon icon='lucide:save' width={15} height={15} />
-          Export
-        </Button>
-      </div>
-    </Row>
-  </Card>
+  <section class='mb-6'>
+    <h2 class='mb-2 text-sm font-medium'>Startup</h2>
+    <FieldRow label='Language'><span class='readout'>English (US)</span></FieldRow>
+    <FieldRow label='Start on last device'>
+      <button
+        class='desktop-hover startup-status'
+        type='button'
+        role='switch'
+        aria-label='Connect on launch'
+        aria-checked={deviceStore.autoConnect}
+        onclick={() => deviceStore.setAutoConnect(!deviceStore.autoConnect)}
+      >
+        {#if deviceStore.autoConnect}<Icon icon='rmk:check' width={13} />On{:else}Off{/if}
+      </button>
+    </FieldRow>
+  </section>
 
-  <Card class='mb-4'>
-    <Unsupported>
-      Export writes the protocol's own JSON, not a keyboard.toml.
-    </Unsupported>
-  </Card>
-
-  <Card class='flex items-center gap-3.5'>
-    <img class='h-7 w-auto shrink-0' src={logo} alt='RMK' />
-    <div>
-      <div class='text-[13.5px] font-semibold text-foreground'>
-        Rynk — a friendlier RMK configurator
-      </div>
-      <div class='text-xs text-muted-foreground'>
-        Built on RMK · Rust keyboard firmware · rmk.rs
-      </div>
+  <section>
+    <h2 class='mb-2 text-sm font-medium'>Backup</h2>
+    <FieldRow label='Keymap and keyboard configuration'>
+      <input
+        class='hidden'
+        type='file'
+        accept='.json,application/json'
+        {@attach (node) => { fileInput = node }}
+        onchange={(e) => {
+          const file = e.currentTarget.files?.[0]
+          e.currentTarget.value = ''
+          if (file) void readBackup(file)
+        }}
+      />
+      <Button disabled={!keyboardStore.config || keyboardStore.isDemo} onclick={() => fileInput?.click()}>
+        Import
+      </Button>
+      <Button disabled={!keyboardStore.config} onclick={exportConfig}>
+        Export
+      </Button>
+    </FieldRow>
+  </section>
+  <section>
+    <h2>About</h2>
+    <div class='about-app'>
+      <img src={logo} alt='' width={54} height={27} />
+      <div><b>RMK GUI</b><p>Rynk protocol · RMK keyboard firmware</p></div>
     </div>
-  </Card>
+  </section>
 </ScreenScroll>
 
 {#if pending && keyboardStore.device}
   <ConfirmOverlay
-    title='Restore this backup?'
-    confirmLabel='Overwrite keyboard'
+    title='Restore backup?'
+    confirmLabel='Restore backup'
     onconfirm={applyImport}
     onclose={() => (pending = null)}
   >
-    <dl class='mb-3 grid gap-1'>
-      <dt class='font-semibold text-foreground'>Backup file</dt>
-      <dd class='wrap-anywhere'>{pending.fileName}</dd>
-      <dt class='mt-1 font-semibold text-foreground'>Connected keyboard</dt>
-      <dd>{keyboardStore.connection?.label}</dd>
-    </dl>
-    The layouts match. Restoring will replace the keymap and apply the backup’s settings to supported slots.
+    <div class='backup-file'><Icon icon='lucide:folder-open' width={17} /><b>{pending.fileName}</b></div>
+    Replace the keyboard’s keymap, combos, macros, morse keys and timing with this backup.
     {#if pending.notes.length}
       <ul class='mt-2 max-h-[30vh] list-disc space-y-1 overflow-y-auto pl-5'>
         {#each pending.notes as note (note)}

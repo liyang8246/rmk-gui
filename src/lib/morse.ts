@@ -31,7 +31,7 @@ const NAMED: Record<number, string> = {
   [TAP]: 'Tap',
   [HOLD]: 'Hold',
   [DOUBLE_TAP]: 'Double tap',
-  [HOLD_AFTER_TAP]: 'Tap, hold',
+  [HOLD_AFTER_TAP]: 'Tap, Hold',
 }
 
 export function patternName(pattern: number): string {

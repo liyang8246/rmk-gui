@@ -1,5 +1,5 @@
 import type { BatteryStatus, Combo, ConnectedDevice, ConnectionStatus, DeviceCapabilities, EncoderAction, Fork, KeyAction, LayoutInfo, MacroOp, Morse, RynkClient, StorageResetMode, TopicEvent } from '../../rynk'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseBackup } from '../../lib/backup'
 import { describeKeyboardError } from './errors'
 import { emptyFork, emptyMorse } from './slots'
@@ -54,6 +54,7 @@ class FakeClient {
   /// Deliberately unlike the transport label, so tests show which one the
   /// connection state picks up.
   productName = 'Fake60'
+  serialNumber = 'x'
   layout: LayoutInfo = {
     default_variant: 0,
     variants: [{
@@ -119,7 +120,7 @@ class FakeClient {
       product_id: 2,
       manufacturer: 'test',
       product_name: this.productName,
-      serial_number: 'x',
+      serial_number: this.serialNumber,
     })
   }
 
@@ -248,6 +249,7 @@ class FakeClient {
 
   async storage_reset(mode: StorageResetMode) {
     this.calls.push(`storage_reset:${mode}`)
+    if (this.locked) throw rejection('Rejected', 'device rejected Locked')
     if (mode === 'LayoutOnly') throw rejection('Rejected', 'device rejected Unimplemented')
     this.keymap = ['No', 'No']
   }
@@ -296,6 +298,48 @@ async function connected(client = new FakeClient()): Promise<FakeClient> {
 beforeEach(async () => {
   await keyboardStore.resetStore()
   connectClient.mockReset()
+})
+
+describe('known Tap & Hold profiles', () => {
+  const custom: KeyAction = { TapHold: [{ Key: { Hid: 'A' } }, { Key: { Hid: 'LShift' } }, 0] }
+
+  beforeEach(() => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => { storage.set(key, value) },
+      },
+    })
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('can reselect a profile after the last reference is replaced and the device reconnects', async () => {
+    const client = Object.assign(new FakeClient(), { keymap: [custom, 'No'] satisfies KeyAction[] })
+    await connected(client)
+    expect((await keyboardStore.setKey(0, 0, 0, 'No')).isOk()).toBe(true)
+    expect(keyboardStore.tapHoldProfileIds).toEqual([0])
+
+    await keyboardStore.resetStore()
+    await connected(client)
+    expect(keyboardStore.tapHoldProfileIds).toEqual([0])
+
+    await keyboardStore.resetStore()
+    await connected(Object.assign(new FakeClient(), { serialNumber: 'other' }))
+    expect(keyboardStore.tapHoldProfileIds).toEqual([])
+  })
+
+  it('keeps newly written profile IDs and ignores rejected writes', async () => {
+    const client = await connected()
+    client.failSetKey = rejection('Rejected', 'device rejected Invalid')
+    expect((await keyboardStore.setKey(0, 0, 0, custom)).isErr()).toBe(true)
+    expect(keyboardStore.tapHoldProfileIds).toEqual([])
+
+    expect((await keyboardStore.setKey(0, 0, 0, custom)).isOk()).toBe(true)
+    expect((await keyboardStore.setKey(0, 0, 0, 'No')).isOk()).toBe(true)
+    expect(keyboardStore.tapHoldProfileIds).toEqual([0])
+  })
 })
 
 describe('demo keyboard', () => {
@@ -496,6 +540,56 @@ describe('lock gate', () => {
     const result = await keyboardStore.refreshMatrixState()
     expect(result._unsafeUnwrap()).toEqual({ pressed_bitmap: [0] })
     expect(client.matrixReads).toBe(before + 1)
+  })
+})
+
+describe('matrix tester capture', () => {
+  const released = { pressed_bitmap: [0] }
+  const visited = { pressed_bitmap: [2] }
+
+  it('returns released taps from firmware and resets and stops the capture', async () => {
+    const capture = vi.fn()
+      .mockResolvedValueOnce({ pressed: released, tested: released })
+      .mockResolvedValueOnce({ pressed: released, tested: visited })
+      .mockResolvedValue({ pressed: released, tested: released })
+    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
+    const tester = keyboardStore.openMatrixTester()
+    const matrixReads = client.matrixReads
+
+    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: released })
+    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: visited })
+    expect((await tester('Start'))._unsafeUnwrap()?.tested).toEqual(released)
+    await tester('Stop')
+    expect(capture.mock.calls).toEqual([['Start'], ['Sample'], ['Start'], ['Stop']])
+    expect(client.matrixReads).toBe(matrixReads)
+  })
+
+  it('uses snapshots for older firmware after a single rejected Start', async () => {
+    const capture = vi.fn().mockRejectedValue(rejection('Rejected', 'device rejected UnknownCmd'))
+    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
+    const tester = keyboardStore.openMatrixTester()
+    const matrixReads = client.matrixReads
+
+    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
+    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
+    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
+    expect(capture.mock.calls).toEqual([['Start']])
+    expect(client.matrixReads).toBe(matrixReads + 2)
+  })
+
+  it('preserves Busy and prevents an old capture from reaching a replacement connection', async () => {
+    const capture = vi.fn().mockRejectedValue(rejection('Rejected', 'device rejected Busy'))
+    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
+    const tester = keyboardStore.openMatrixTester()
+    const matrixReads = client.matrixReads
+    expect((await tester('Start'))._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
+    expect(client.matrixReads).toBe(matrixReads)
+
+    await keyboardStore.resetStore()
+    const replacement = vi.fn()
+    await connected(Object.assign(new FakeClient(), { matrix_test: replacement }))
+    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
+    expect(replacement).not.toHaveBeenCalled()
   })
 })
 
@@ -955,15 +1049,28 @@ describe('ble', () => {
 })
 
 describe('storage reset', () => {
-  it('refetches the wiped config in the same chain slot', async () => {
+  it('closes the session after a full reset instead of reading during reboot', async () => {
     const client = await connected()
     await keyboardStore.setKey(0, 0, 1, 'Transparent')
     expect(keyboardStore.config?.keymap[0]![0]![1]).toBe('Transparent')
 
     const result = await keyboardStore.storageReset('Full')
     expect(result.isOk()).toBe(true)
-    expect(client.calls).toContain('storage_reset:Full')
-    expect(keyboardStore.config?.keymap[0]![0]![1]).toBe('No')
+    expect(client.calls[client.calls.length - 1]).toBe('storage_reset:Full')
+    expect(client.keymap).toEqual(['No', 'No'])
+    expect(keyboardStore.connection?.phase).toBe('disconnected')
+    expect(keyboardStore.config).toBeNull()
+    expect(client.freed).toBe(true)
+  })
+
+  it('keeps the session if a full reset is rejected while locked', async () => {
+    const client = await connected()
+    await keyboardStore.lock()
+
+    const result = await keyboardStore.storageReset('Full')
+    expect(result._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Locked' })
+    expect(keyboardStore.connection?.phase).toBe('connected')
+    expect(client.freed).toBe(false)
   })
 
   it('surfaces Unimplemented and leaves the session alone', async () => {

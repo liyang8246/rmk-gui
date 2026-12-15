@@ -28,7 +28,7 @@ describe('morse pattern codec', () => {
 
   it('names the common patterns, spells out the rest', () => {
     expect(patternName(TAP)).toBe('Tap')
-    expect(patternName(HOLD_AFTER_TAP)).toBe('Tap, hold')
+    expect(patternName(HOLD_AFTER_TAP)).toBe('Tap, Hold')
     expect(patternName(0b110)).toBe('hold, tap')
   })
 })

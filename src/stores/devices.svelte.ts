@@ -9,11 +9,14 @@ import { explainKeyboardError, keyboardStore, toKeyboardError } from './keyboard
 /// not silently re-adopt the keyboard the user just left. Any deliberate
 /// connect clears it.
 const STAY_DISCONNECTED_KEY = 'rmk-stay-disconnected'
+const AUTO_CONNECT_KEY = 'rmk-auto-connect'
 
 /// Opening can park forever, not just fail — a wedged device, a BLE link that
 /// never completes. Generous enough for a slow radio, but bounded, so the
 /// store always gets its `connecting` state back.
 const OPEN_TIMEOUT_MS = 15_000
+const REENUMERATION_TIMEOUT_MS = 15_000
+const REENUMERATION_POLL_MS = 300
 
 async function connectWithDeadline(info: TransportInfo): Promise<ConnectedDevice> {
   const opening = info.connect()
@@ -29,7 +32,7 @@ async function connectWithDeadline(info: TransportInfo): Promise<ConnectedDevice
 }
 
 class DeviceStoreClass {
-  #devices = $state<TransportInfo[]>([])
+  #devices = $state.raw<TransportInfo[]>([])
   #scanning = $state(false)
   /// Transport id being connected, so only that row shows a spinner.
   #connecting = $state<string | null>(null)
@@ -39,9 +42,18 @@ class DeviceStoreClass {
   #failed = $state<string[]>([])
   #connectedId = $state<string | null>(null)
   #connectedKind = $state<TransportInfo['kind'] | null>(null)
+  #rebootedDevice: TransportInfo | undefined
   #booted = false
+  #autoConnect = $state(true)
 
   get devices() { return this.#devices }
+  get autoConnect() { return this.#autoConnect }
+
+  setAutoConnect(enabled: boolean) {
+    this.#autoConnect = enabled
+    localStorage.setItem(AUTO_CONNECT_KEY, String(enabled))
+  }
+
   get scanning() { return this.#scanning }
   get connecting() { return this.#connecting }
 
@@ -57,12 +69,14 @@ class DeviceStoreClass {
     return keyboardStore.connection?.phase === 'connected' ? this.#connectedKind : null
   }
 
-  async scan(): Promise<void> {
+  async scan(): Promise<TransportInfo[] | undefined> {
     this.#scanning = true
     try {
-      this.#devices = await discover()
+      const devices = await discover()
+      this.#devices = devices
       // Marks are per-row; a row that vanished takes its mark with it.
-      this.#failed = this.#failed.filter(id => this.#devices.some(d => d.id === id))
+      this.#failed = this.#failed.filter(id => devices.some(d => d.id === id))
+      return devices
     }
     catch (e) {
       this.fail(toKeyboardError(e))
@@ -77,12 +91,48 @@ class DeviceStoreClass {
   async boot(): Promise<void> {
     if (this.#booted) return
     this.#booted = true
+    this.#autoConnect = localStorage.getItem(AUTO_CONNECT_KEY) !== 'false'
     // Native only: a reloaded frontend leaves the Rust side holding the port.
     if (isTauri()) await closeAllSessions().catch(() => {})
     await this.scan()
-    if (localStorage.getItem(STAY_DISCONNECTED_KEY) !== null) return
+    if (!this.#autoConnect || localStorage.getItem(STAY_DISCONNECTED_KEY) !== null) return
     const only = this.#devices.length === 1 ? this.#devices[0] : undefined
     if (only && !keyboardStore.connection) await this.connect(only)
+  }
+
+  reboot(): ReturnType<typeof keyboardStore.reboot> {
+    const connected = this.#devices.find(device => device.id === this.connectedId)
+    this.#rebootedDevice = connected?.handle ? connected : undefined
+    return keyboardStore.reboot().orTee((error) => {
+      if (this.#rebootedDevice === connected && (error.type === 'rynk' || error.type === 'invalid'))
+        this.#rebootedDevice = undefined
+    })
+  }
+
+  private async refreshWebDevice(info: TransportInfo): Promise<TransportInfo | undefined> {
+    const { reconnectKey } = info
+    const matching = (device: TransportInfo) => reconnectKey !== undefined && device.reconnectKey === reconnectKey
+    const previous = this.#devices.filter(matching)
+    const wasUnique = previous.length === 1 && previous[0]?.handle === info.handle
+    const rebooted = this.#rebootedDevice?.id === info.id ? this.#rebootedDevice : undefined
+    const deadline = Date.now() + REENUMERATION_TIMEOUT_MS
+    let detached = false
+    for (;;) {
+      const devices = await this.scan()
+      if (!devices) return
+      const replacements = devices.filter(matching)
+      const live = devices.find(device => device.handle === info.handle)
+        ?? (wasUnique && replacements.length === 1 ? replacements[0] : undefined)
+      // macOS can list a Bluetooth HID handle for several seconds after Reboot.
+      detached ||= rebooted !== undefined && !devices.some(device => device.handle === rebooted.handle)
+      if (live && (!rebooted || detached || live.handle !== rebooted.handle)) {
+        if (rebooted) this.#rebootedDevice = undefined
+        return live
+      }
+      if (!rebooted || Date.now() >= deadline) break
+      await new Promise<void>(resolve => setTimeout(resolve, REENUMERATION_POLL_MS))
+    }
+    toast.error('Keyboard unavailable', 'Choose the keyboard again once it is connected.')
   }
 
   async connect(info: TransportInfo): Promise<void> {
@@ -90,6 +140,12 @@ class DeviceStoreClass {
     localStorage.removeItem(STAY_DISCONNECTED_KEY)
     this.#connecting = info.id
     try {
+      if (info.handle) {
+        const live = await this.refreshWebDevice(info)
+        if (!live) return
+        info = live
+        this.#connecting = live.id
+      }
       if (keyboardStore.connection) await keyboardStore.resetStore()
       await this.open(info)
     }
@@ -110,6 +166,7 @@ class DeviceStoreClass {
       }
       this.#connectedId = info.id
       this.#connectedKind = info.kind
+      this.#rebootedDevice = undefined
     }
     catch (e) {
       this.fail(toKeyboardError(e), info.id)
@@ -135,12 +192,12 @@ class DeviceStoreClass {
   /// would demand a second pairing and cannot see an established one.
   async pick(kind: 'usb' | 'hid'): Promise<void> {
     if (this.#connecting) return
-    localStorage.removeItem(STAY_DISCONNECTED_KEY)
     this.#connecting = `web-${kind}`
     try {
       // The picker only grants access; the grant then joins the same list every
       // other device comes from, so one device never has two identities.
       const handle = kind === 'hid' ? await requestHidDevice() : await requestUsbDevice()
+      localStorage.removeItem(STAY_DISCONNECTED_KEY)
       if (keyboardStore.connection) await keyboardStore.resetStore()
       await this.scan()
       const listed = this.#devices.find(d => d.handle === handle)
@@ -172,6 +229,7 @@ class DeviceStoreClass {
     localStorage.setItem(STAY_DISCONNECTED_KEY, '1')
     this.#connectedId = null
     this.#connectedKind = null
+    this.#rebootedDevice = undefined
     await keyboardStore.disconnect()
   }
 }

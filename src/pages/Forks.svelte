@@ -1,38 +1,46 @@
 <script lang='ts'>
   import type { Fork, KeyAction, ModifierCombination } from '../rynk'
   import Icon from '@iconify/svelte'
+  import { Popover } from 'bits-ui'
   import KeycodeSelect from '../components/KeycodeSelect.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
+  import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import Overlay from '../components/ui/Overlay.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
-  import SlotCard from '../components/ui/SlotCard.svelte'
   import ToggleChip from '../components/ui/ToggleChip.svelte'
-  import { capLegend } from '../lib/legend'
+  import { pickerBindingLabel, ruleLegend } from '../lib/legend'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import { ALL_LAYERS, emptyFork } from '../stores/keyboard/slots'
 
   const MODS = [
-    ['left_ctrl', 'LCtl'],
-    ['left_shift', 'LSft'],
-    ['left_alt', 'LAlt'],
-    ['left_gui', 'LGui'],
-    ['right_ctrl', 'RCtl'],
-    ['right_shift', 'RSft'],
-    ['right_alt', 'RAlt'],
-    ['right_gui', 'RGui'],
+    ['left_ctrl', 'Ctrl L'],
+    ['right_ctrl', 'Ctrl R'],
+    ['left_shift', 'Shift L'],
+    ['right_shift', 'Shift R'],
+    ['left_alt', 'Alt L'],
+    ['right_alt', 'Alt R'],
+    ['left_gui', 'GUI L'],
+    ['right_gui', 'GUI R'],
   ] as const satisfies readonly (readonly [keyof ModifierCombination, string])[]
+
+  function modName(flag: keyof ModifierCombination) {
+    const name = flag.split('_')[1]!
+    return name === 'gui' ? 'GUI' : name[0]!.toUpperCase() + name.slice(1)
+  }
 
   type Field = 'trigger' | 'positive_output' | 'negative_output'
 
   let picking = $state<{ slot: number, field: Field } | null>(null)
-  /// Slot drafted by "New override": shown as a card so the override is built
+  /// Slot drafted by "New fork": shown as a card so the override is built
   /// in place. Nothing is written until the first edit; deleting a still-blank
   /// draft touches no storage.
   let draft = $state<number | null>(null)
+
+  let conditions = $state<number | null>(null)
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const forks = $derived(keyboardStore.config?.forks ?? [])
@@ -46,12 +54,12 @@
   const firstFree = $derived(forks.findIndex(f => f.trigger === 'No'))
 
   const FIELD_TITLES: Record<Field, string> = {
-    trigger: 'Trigger key',
+    trigger: 'Trigger',
     positive_output: 'Matched output',
-    negative_output: 'Fallback output',
+    negative_output: 'Otherwise',
   }
 
-  const pickSubtitle = $derived(picking ? `Override ${picking.slot}` : '')
+  const pickSubtitle = $derived(picking ? `Fork ${picking.slot}` : '')
 
   function save(slot: number, fork: Fork) {
     void keyboardStore.setFork(slot, fork).mapErr(e => toast.error(describeKeyboardError(e)))
@@ -116,7 +124,8 @@
 {#snippet keyChip(slot: number, field: Field, action: KeyAction, emphasis: boolean)}
   <KeyChip
     {emphasis}
-    label={action === 'No' ? '—' : capLegend(action, caps).main}
+    {...ruleLegend(action, caps)}
+    selected={picking?.slot === slot && picking.field === field}
     title={FIELD_TITLES[field]}
     onclick={() => (picking = { slot, field })}
   />
@@ -125,21 +134,18 @@
 {#snippet modChips(slot: number, side: 'match_any' | 'match_none' | 'kept', mods: ModifierCombination)}
   <span class='inline-flex flex-wrap gap-1'>
     {#each MODS as [flag, label] (flag)}
-      <ToggleChip mono pressed={mods[flag]} onclick={() => toggleMod(slot, side, flag)}>
+      <ToggleChip pressed={mods[flag]} onclick={() => toggleMod(slot, side, flag)}>
         {label}
       </ToggleChip>
     {/each}
   </span>
 {/snippet}
 
-<ScreenScroll
-  title='Key overrides'
-  desc='Send one of two actions, decided by which modifiers are held.'
->
+<ScreenScroll title='Fork'>
   {#snippet actions()}
     {#if forks.length > 0}
-      <span class='self-center text-xs text-muted-foreground'>
-        {usedCount} / {forks.length} used
+      <span class='page-count'>
+        {usedCount} / {forks.length}
       </span>
       <Button
         variant='brand'
@@ -147,100 +153,140 @@
         title={firstFree < 0 ? 'Every slot is in use' : undefined}
         onclick={add}
       >
-        <Icon icon='lucide:plus' width={15} height={15} />
-        New override
+        <Icon icon='rmk:plus' width={15} height={15} />
+        New fork
       </Button>
     {/if}
   {/snippet}
 
   {#if forks.length === 0}
-    <EmptyCard>This firmware was built without key overrides.</EmptyCard>
+    <EmptyCard>This firmware was built without forks.</EmptyCard>
   {:else}
-    <div class='flex flex-col gap-3'>
-      {#each visible as entry (entry.slot)}
-        {@const fork = entry.fork}
-        <SlotCard
-          label='Override {entry.slot}'
-          fresh={entry.slot === draft && fork.trigger === 'No'}
-          deleteTitle='Delete override'
-          advancedTitle='Advanced conditions'
-          ondelete={() => remove(entry.slot)}
-        >
-          <div class='flex flex-wrap items-center gap-2.5'>
-            <span class='text-xs text-muted-foreground'>When</span>
-            {@render keyChip(entry.slot, 'trigger', fork.trigger, false)}
-            <span class='text-xs text-muted-foreground'>is pressed with</span>
-            {@render modChips(entry.slot, 'match_any', fork.match_any.modifiers)}
-            <ToggleChip
-              pressed={fork.match_any.leds.caps_lock}
-              title='Also match while Caps Lock is on'
-              onclick={() => toggleCaps(entry.slot, 'match_any')}
-            >
-              <Icon icon='lucide:lightbulb' width={11} height={11} />
-              Caps
-            </ToggleChip>
+    {#if visible.length === 0}
+      <EmptyCard>No forks yet.</EmptyCard>
+    {:else}
+      <div class='fork-rule-row rule-head'>
+        <span>Rule</span><span>Trigger</span><span>Conditions</span><span>If matched</span><span>Otherwise</span><span></span>
+      </div>
+      {#each visible as { fork, slot } (slot)}
+        <div class='fork-rule-row rule-row'>
+          <span class='rule-id'>#{slot}</span>
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>Trigger</span>
+            {@render keyChip(slot, 'trigger', fork.trigger, false)}
           </div>
-
-          <div class='flex flex-wrap items-center gap-2.5'>
-            <span class='text-xs text-muted-foreground'>matched</span>
-            <Icon class='text-brand' icon='lucide:chevron-right' width={16} height={16} />
-            {@render keyChip(entry.slot, 'positive_output', fork.positive_output, true)}
-            <span class='ml-3 text-xs text-muted-foreground'>otherwise</span>
-            <Icon class='text-muted-foreground' icon='lucide:chevron-right' width={16} height={16} />
-            {@render keyChip(entry.slot, 'negative_output', fork.negative_output, false)}
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>When</span>
+            <button type='button' class='desktop-hover condition-select' onclick={() => (conditions = slot)}>
+              {#each MODS.filter(([flag]) => fork.match_any.modifiers[flag]) as [flag] (flag)}
+                <span>{modName(flag)} <small>{flag.startsWith('left') ? 'L' : 'R'}</small></span>
+              {:else}
+                {#if !fork.match_any.leds.caps_lock}Any state{/if}
+              {/each}
+              {#if fork.match_any.leds.caps_lock}Caps Lock{/if}
+              <Icon icon='rmk:chevron-down' width={13} height={13} />
+            </button>
           </div>
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>If matched</span>
+            {@render keyChip(slot, 'positive_output', fork.positive_output, true)}
+          </div>
+          <div>
+            <span class='
+              mb-1 block text-xs text-muted-foreground
+              sm:hidden
+            '>Otherwise</span>
+            {@render keyChip(slot, 'negative_output', fork.negative_output, true)}
+          </div>
+          <IconBtn icon='rmk:trash-2' title='Delete fork {slot}' onclick={() => remove(slot)} />
+        </div>
+      {/each}
+    {/if}
+  {/if}
 
-          {#snippet advanced()}
-            <FieldRow label='Trigger layers'>
-              <span class='inline-flex flex-wrap gap-1'>
-                <ToggleChip pressed={fork.layers === ALL_LAYERS} onclick={() => save(entry.slot, { ...fork, layers: ALL_LAYERS })}>
+</ScreenScroll>
+
+{#if conditions !== null}
+  {@const slot = conditions}
+  {@const fork = forks[slot]}
+  {#if fork}
+    <Overlay title='Fork {slot} conditions' slim onclose={() => (conditions = null)}>
+      {#snippet tools()}
+        <Popover.Root>
+          <Popover.Trigger
+            class='
+              desktop-hover desktop-action layer-options-trigger desktop-icon
+            '
+            aria-label='Trigger layers'
+            data-filtered={fork.layers !== ALL_LAYERS || undefined}
+          >
+            <Icon icon='lucide:layers' width={15} />
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content class='select-menu layer-options' align='end' sideOffset={7} collisionPadding={20} aria-label='Trigger layers'>
+              <h3>Trigger layers</h3>
+              <div class='layer-options-grid'>
+                <ToggleChip pressed={fork.layers === ALL_LAYERS} onclick={() => save(slot, { ...fork, layers: ALL_LAYERS })}>
                   All
                 </ToggleChip>
                 {#each layers as layer (layer)}
                   <ToggleChip
-                    mono
                     pressed={fork.layers !== ALL_LAYERS && (fork.layers & (1 << layer)) !== 0}
-                    onclick={() => toggleLayer(entry.slot, fork, layer)}
+                    onclick={() => toggleLayer(slot, fork, layer)}
                   >
                     {layer}
                   </ToggleChip>
                 {/each}
-              </span>
-            </FieldRow>
-            <FieldRow label='Suppress when' hint='Any of these held keeps the override off.'>
-              {@render modChips(entry.slot, 'match_none', fork.match_none.modifiers)}
-            </FieldRow>
-            <FieldRow label='Keep modifiers' hint='Matched modifiers are swallowed unless kept here.'>
-              {@render modChips(entry.slot, 'kept', fork.kept_modifiers)}
-            </FieldRow>
-            <FieldRow label='Chainable' hint="Lets this override's output trigger other overrides.">
-              <ToggleChip
-                pressed={fork.bindable}
-                onclick={() => save(entry.slot, { ...fork, bindable: !fork.bindable })}
-              >
-                {fork.bindable ? 'on' : 'off'}
-              </ToggleChip>
-            </FieldRow>
-          {/snippet}
-        </SlotCard>
-      {/each}
-
-      {#if visible.length === 0}
-        <EmptyCard>
-          No overrides yet — Shift+Backspace → Delete is the classic one.
-        </EmptyCard>
-      {/if}
-    </div>
-
+              </div>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+      {/snippet}
+      <div class='condition-form'>
+        <FieldRow label='Match any'>
+          {@render modChips(slot, 'match_any', fork.match_any.modifiers)}
+          <ToggleChip pressed={fork.match_any.leds.caps_lock} onclick={() => toggleCaps(slot, 'match_any')}>Caps Lock</ToggleChip>
+        </FieldRow>
+        <FieldRow label='Suppress when'>
+          {@render modChips(slot, 'match_none', fork.match_none.modifiers)}
+          <ToggleChip pressed={fork.match_none.leds.caps_lock} onclick={() => toggleCaps(slot, 'match_none')}>Caps Lock</ToggleChip>
+        </FieldRow>
+        <FieldRow label='Keep modifiers'>
+          {@render modChips(slot, 'kept', fork.kept_modifiers)}
+        </FieldRow>
+        <FieldRow label='Chainable'>
+          <button
+            type='button'
+            class='desktop-hover auto-advance'
+            aria-label='Chainable'
+            role='switch'
+            aria-checked={fork.bindable}
+            onclick={() => save(slot, { ...fork, bindable: !fork.bindable })}
+          >
+            <span class='desktop-switch' aria-hidden='true'></span>
+          </button>
+        </FieldRow>
+      </div>
+    </Overlay>
   {/if}
-</ScreenScroll>
+{/if}
 
 {#if picking}
   <Overlay
     title={FIELD_TITLES[picking.field]}
     subtitle={pickSubtitle}
+    current={pickerBindingLabel(forks[picking.slot]?.[picking.field] ?? 'No', caps)}
     onclose={() => (picking = null)}
   >
-    <KeycodeSelect {caps} onpick={apply} />
+    <KeycodeSelect {caps} binding={forks[picking.slot]?.[picking.field]} onpick={apply} />
   </Overlay>
 {/if}

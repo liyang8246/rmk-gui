@@ -1,69 +1,93 @@
 <script lang='ts'>
   import type { Snippet } from 'svelte'
+  import Icon from '@iconify/svelte'
   import { Dialog } from 'bits-ui'
   import IconBtn from './IconBtn.svelte'
 
   interface Props {
     title: string
     subtitle?: string
-    /// Compact dialog for confirmations; the default fits the keycode picker.
     slim?: boolean
+    current?: string
+    tools?: Snippet
+    onremove?: () => void
     onclose: () => void
-    children: Snippet
+    children: Snippet<[close: () => void]>
   }
 
-  const { title, subtitle, slim = false, onclose, children }: Props = $props()
+  const { title, subtitle, current, tools, onremove, slim = false, onclose, children }: Props = $props()
+  let open = $state(true)
+
+  function close() {
+    open = false
+  }
+
+  function position(node: HTMLElement) {
+    const workspace = document.querySelector('.desktop-content')
+    if (!workspace) return
+    const update = () => {
+      const style = getComputedStyle(workspace)
+      if (slim) {
+        node.parentElement?.style.setProperty('--rail-width', style.getPropertyValue('--sidebar-width'))
+        return
+      }
+      const area = workspace.getBoundingClientRect()
+      const width = node.offsetWidth
+      const height = node.offsetHeight
+      const edge = Math.min(36, (window.innerWidth - width) / 2)
+      const origin = area.left - Number.parseFloat(style.marginLeft)
+      const left = Math.min((origin + window.innerWidth - width) / 2, window.innerWidth - width - edge)
+      const target = workspace.querySelector('.combo-rule-row [data-state="target"]')?.getBoundingClientRect()
+      let top = (window.innerHeight - height) / 2
+      if (target) {
+        const below = target.bottom + 14
+        const above = target.top - height - 14
+        if (below + height <= window.innerHeight - 15) top = Math.max(top, below)
+        else if (above >= 15) top = Math.min(top, above)
+      }
+      node.style.left = `${Math.round(left)}px`
+      node.style.top = `${Math.round(Math.max(20, Math.min(top, window.innerHeight - height - 22)))}px`
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    observer.observe(workspace)
+    update()
+    return () => observer.disconnect()
+  }
 </script>
 
-<!-- The parent mounts this only while open, so the dialog is always open and
-     every way out — Escape, the backdrop, the close button — funnels through
-     `onclose`. Focus trapping and scroll lock come with Dialog. -->
-<Dialog.Root open onOpenChange={(open) => { if (!open) onclose() }}>
+<Dialog.Root bind:open onOpenChangeComplete={(value) => { if (!value) onclose() }}>
   <Dialog.Portal>
-    <Dialog.Overlay
-      class={`
-        fixed inset-0 z-90 animate-fade bg-[rgb(15_12_8/0.42)]
-        backdrop-blur-[3px]
-      `}
-    />
-    <Dialog.Content
-      class={[
-        `
-          fixed top-1/2 left-1/2 z-90 flex -translate-1/2 flex-col
-          overflow-hidden rounded-lg border border-border bg-background
-          shadow-lg
-        `,
-        slim
-          ? 'max-h-[86%] w-[min(440px,92%)]'
-          : 'h-[min(560px,86%)] w-[min(900px,92%)]',
-      ]}
-    >
-      <div class='
-        flex items-center gap-3 border-b border-border px-[18px] py-3.5
-      '>
-        <div>
-          <Dialog.Title class='
-            text-base font-extrabold tracking-tight text-foreground
-          '>
+    <Dialog.Overlay class='dialog-shade' />
+    <div class={slim ? 'dialog-frame' : 'contents'}>
+      <Dialog.Content class={['desktop-dialog', slim
+        ? 'compact-dialog'
+        : `picker-dialog`]} {@attach position}>
+        <div class='dialog-header'>
+          <Dialog.Title class='dialog-title'>
+            {#if !slim}<Icon icon='rmk:keyboard' width={18} />{/if}
             {title}
           </Dialog.Title>
           {#if subtitle}
-            <Dialog.Description class='mt-0.5 text-xs text-muted-foreground'>
-              {subtitle}
+            <Dialog.Description class='dialog-subtitle'>
+              <span>{subtitle}</span>
+              {#if current}<span>·</span><span>{current}</span>{/if}
             </Dialog.Description>
           {/if}
+          <div class='dialog-tools'>
+            {@render tools?.()}
+            {#if onremove}
+              <button type='button' class='desktop-hover desktop-action' onclick={onremove}>
+                <Icon icon='lucide:minus' width={13} />Remove trigger
+              </button>
+            {/if}
+            <IconBtn icon='rmk:x' title='Close' onclick={close} />
+          </div>
         </div>
-        <IconBtn
-          class='ml-auto'
-          icon='lucide:x'
-          title='Close'
-          size={34}
-          onclick={onclose}
-        />
-      </div>
-      <div class='flex min-h-0 flex-1 px-4 pt-3.5 pb-4'>
-        {@render children()}
-      </div>
-    </Dialog.Content>
+        <div class='dialog-content'>
+          {@render children(close)}
+        </div>
+      </Dialog.Content>
+    </div>
   </Dialog.Portal>
 </Dialog.Root>

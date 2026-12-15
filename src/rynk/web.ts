@@ -165,8 +165,11 @@ export class WebUsbLink extends BufferedLink {
 /// which would demand its own pairing the OS has already done.
 export class WebHidLink extends BufferedLink {
   private listener: (event: HIDInputReportEvent) => void
+  private onDisconnect = (event: HIDConnectionEvent) => {
+    if (event.device === this.device) this.end()
+  }
 
-  constructor(private device: HIDDevice, readonly label: string) {
+  constructor(private device: HIDDevice, readonly label: string, private hid: HID = navigator.hid) {
     super()
     this.listener = (event) => {
       const { buffer, byteOffset, byteLength } = event.data
@@ -175,6 +178,8 @@ export class WebHidLink extends BufferedLink {
       this.push(new Uint8Array(buffer, byteOffset, byteLength))
     }
     device.addEventListener('inputreport', this.listener)
+    // A disconnected keyboard sends no input report to wake a pending read.
+    hid.addEventListener('disconnect', this.onDisconnect)
   }
 
   async send(frame: Uint8Array): Promise<void> {
@@ -186,6 +191,7 @@ export class WebHidLink extends BufferedLink {
   }
 
   async close(): Promise<void> {
+    this.hid.removeEventListener('disconnect', this.onDisconnect)
     this.device.removeEventListener('inputreport', this.listener)
     this.end()
     await boundedClose(this.device.close())
@@ -268,7 +274,7 @@ export async function requestHidDevice(): Promise<HIDDevice> {
     filters: [{ usagePage: RYNK_HID_USAGE_PAGE, usage: RYNK_HID_USAGE }],
   })
   const device = devices[0]
-  if (!device) throw new Error('no keyboard chosen')
+  if (!device) throw new DOMException('No keyboard chosen', 'NotFoundError')
   return device
 }
 
