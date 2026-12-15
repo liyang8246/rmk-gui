@@ -12,7 +12,6 @@ import type {
   MacroOp,
   MatrixState,
   Morse,
-  PeripheralStatus,
   RynkClient,
   StorageResetMode,
 } from '../../rynk'
@@ -21,7 +20,7 @@ import type { ConnectionState, KeyboardConfig, KeyboardDevice, KeyboardStatus } 
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow'
 import { match, P } from 'ts-pattern'
 import { validateMacro } from '../../lib/macro-editor'
-import { loadTapHoldProfileIds, referencedProfileIds, saveTapHoldProfileIds } from '../../lib/morse-profiles'
+import { loadTapHoldProfileIds, referencedProfileIds, saveTapHoldProfileIds, tapHoldProfileId } from '../../lib/morse-profiles'
 import { prepareRestore } from '../../lib/restore'
 import { toast } from '../../lib/toast.svelte'
 import { connectClient } from '../../rynk'
@@ -76,10 +75,59 @@ function runCommand<T>(call: (c: RynkClient) => Promise<T>): ResultAsync<T, Keyb
   })
 }
 
-interface Mutation<T> {
-  push: () => T
+interface Mutation {
+  update: (current: KeyboardConfig) => Partial<KeyboardConfig>
   call: (c: RynkClient) => Promise<void>
-  undo: (snapshot: T) => void
+  bindings?: KeyAction[]
+}
+
+function replaceAt<T>(items: T[], index: number, value: T): T[] {
+  const next = items.slice()
+  next[index] = value
+  return next
+}
+
+// Older WASM drivers share one waiter between all pending JavaScript requests.
+function readWindow(client: RynkClient & { readonly max_in_flight?: number }): number {
+  return client.max_in_flight ?? 1
+}
+
+async function readGroup<T extends unknown[]>(
+  client: RynkClient,
+  ...reads: { [K in keyof T]: () => Promise<T[K]> }
+): Promise<T> {
+  const window = readWindow(client)
+  const values = []
+  for (let start = 0; start < reads.length; start += window) {
+    const batch = reads.slice(start, start + window)
+    // Every pending read borrows the WASM client until it settles.
+    const results = await Promise.allSettled(batch.map(read => read()))
+    for (const [i, result] of results.entries()) {
+      if (result.status === 'fulfilled') {
+        values.push(result.value)
+        continue
+      }
+      const error = toKeyboardError(result.reason)
+      if (batch.length === 1 || error.type !== 'rynk' || error.code !== 'Busy') throw result.reason
+      // A pipelined request can leave too little space for this reply. Retry it alone.
+      values.push(await batch[i]!())
+    }
+  }
+  return values as T
+}
+
+async function readSlots<T>(client: RynkClient, count: number, read: (index: number) => Promise<T | undefined>): Promise<T[]> {
+  const slots: T[] = []
+  const window = readWindow(client)
+  for (let start = 0; start < count; start += window) {
+    const size = Math.min(window, count - start)
+    const batch = await readGroup(client, ...Array.from({ length: size }, (_, i) => () => read(start + i)))
+    for (const slot of batch) {
+      if (slot === undefined) return slots
+      slots.push(slot)
+    }
+  }
+  return slots
 }
 
 async function fetchKeymap(client: RynkClient, caps: DeviceCapabilities): Promise<KeyAction[][][]> {
@@ -104,30 +152,9 @@ async function fetchKeymap(client: RynkClient, caps: DeviceCapabilities): Promis
 async function fetchEncoders(client: RynkClient, caps: DeviceCapabilities): Promise<EncoderAction[][]> {
   const encoders: EncoderAction[][] = []
   for (let e = 0; e < caps.num_encoders; e++) {
-    const layers: EncoderAction[] = []
-    for (let l = 0; l < caps.num_layers; l++) {
-      layers.push(await client.get_encoder(e, l))
-    }
-    encoders.push(layers)
+    encoders.push(await readSlots(client, caps.num_layers, l => client.get_encoder(e, l)))
   }
   return encoders
-}
-
-async function fetchForks(client: RynkClient, caps: DeviceCapabilities): Promise<Fork[]> {
-  const forks: Fork[] = []
-  // max_forks is the table's build-time capacity; the live table can be
-  // shorter, and the firmware answers a past-the-end read with Invalid.
-  for (let i = 0; i < caps.max_forks; i++) {
-    try {
-      forks.push(await client.get_fork(i))
-    }
-    catch (e) {
-      const err = toKeyboardError(e)
-      if (err.type === 'rynk' && err.code === 'Invalid') break
-      throw e
-    }
-  }
-  return forks
 }
 
 /// Bytes of the keyboard's macro memory `macros` take; the slots share `macro_space_size`.
@@ -138,40 +165,47 @@ function macroBytes(macros: readonly MacroOp[][]): number {
 
 const MACRO_MEMORY_FULL = 'Not enough macro memory on this keyboard'
 
-async function fetchMacros(client: RynkClient, caps: DeviceCapabilities): Promise<MacroOp[][]> {
-  const macros: MacroOp[][] = []
-  for (let index = 0; index < caps.max_macros; index++) macros.push(await client.read_macro(index))
-  return macros
-}
-
 async function fetchConfig(client: RynkClient, caps: DeviceCapabilities): Promise<KeyboardConfig> {
-  const behavior = await client.get_behavior()
-  const defaultLayer = await client.get_default_layer()
+  const [behavior, defaultLayer] = await readGroup(client, () => client.get_behavior(), () => client.get_default_layer())
   const keymap = await fetchKeymap(client, caps)
   const encoders = await fetchEncoders(client, caps)
   const combos = await client.read_all_combos()
   const morses = await client.read_all_morses()
-  const forks = await fetchForks(client, caps)
-  const macros = await fetchMacros(client, caps)
+  const forks = await readSlots(client, caps.max_forks, async (i) => {
+    try {
+      return await client.get_fork(i)
+    }
+    catch (cause) {
+      // The live table can be shorter than its advertised capacity.
+      const error = toKeyboardError(cause)
+      if (error.type === 'rynk' && error.code === 'Invalid') return undefined
+      throw cause
+    }
+  })
+  const macros = await readSlots(client, caps.max_macros, i => client.read_macro(i))
   return { behavior, combos, defaultLayer, encoders, forks, keymap, macros, morses }
 }
 
 async function fetchStatus(client: RynkClient, caps: DeviceCapabilities): Promise<KeyboardStatus> {
-  const lockStatus = await client.get_lock_status()
-  const batteryStatus = await client.get_battery_status()
-  const currentLayer = await client.get_current_layer()
-  const ledIndicator = await client.get_led_indicator()
-  // GetMatrixState is unlock-gated upstream; asking while locked fails connect.
-  const matrixState = lockStatus.locked ? null : await client.get_matrix_state()
-  const sleepState = await client.get_sleep_state()
-  const wpm = await client.get_wpm()
-  const peripheralStatus: PeripheralStatus[] = []
-  for (let i = 0; i < caps.num_split_peripherals; i++) {
-    peripheralStatus.push(await client.get_peripheral_status(i))
-  }
+  const [lockStatus, batteryStatus, currentLayer, ledIndicator] = await readGroup(
+    client,
+    () => client.get_lock_status(),
+    () => client.get_battery_status(),
+    () => client.get_current_layer(),
+    () => client.get_led_indicator(),
+  )
+  // The firmware rejects matrix reads while locked.
+  const [matrixState, sleepState, wpm, connectionStatus] = await readGroup(
+    client,
+    () => lockStatus.locked ? Promise.resolve(null) : client.get_matrix_state(),
+    () => client.get_sleep_state(),
+    () => client.get_wpm(),
+    () => client.get_connection_status(),
+  )
+  const peripheralStatus = await readSlots(client, caps.num_split_peripherals, i => client.get_peripheral_status(i))
   return {
     batteryStatus,
-    connectionStatus: await client.get_connection_status(),
+    connectionStatus,
     currentLayer,
     ledIndicator,
     lockStatus,
@@ -187,9 +221,9 @@ function invalid(cause: string): ResultAsync<void, KeyboardError> {
 }
 
 class KeyboardStoreClass {
-  #connection = $state<ConnectionState | null>(null)
-  #device = $state<KeyboardDevice | null>(null)
-  #config = $state<KeyboardConfig | null>(null)
+  #connection = $state.raw<ConnectionState | null>(null)
+  #device = $state.raw<KeyboardDevice | null>(null)
+  #config = $state.raw<KeyboardConfig | null>(null)
   #tapHoldProfileIds = $state.raw<number[]>([])
   #status = $state<KeyboardStatus | null>(null)
 
@@ -202,8 +236,12 @@ class KeyboardStoreClass {
   /// Bytes the macros take of the keyboard's `macro_space_size`.
   get macroBytes() { return this.#config ? macroBytes(this.#config.macros) : 0 }
 
-  private rememberTapHoldProfiles(): void {
-    const ids = [...new Set([...this.#tapHoldProfileIds, ...referencedProfileIds(this.#config)])]
+  private rememberTapHoldProfiles(bindings?: KeyAction[]): void {
+    const added = bindings
+      ? bindings.map(tapHoldProfileId).filter(id => id !== undefined)
+      : referencedProfileIds(this.#config)
+    if (!added.length) return
+    const ids = [...new Set([...this.#tapHoldProfileIds, ...added])]
       .sort((a, b) => a - b)
     if (ids.length === this.#tapHoldProfileIds.length && ids.every((id, i) => id === this.#tapHoldProfileIds[i])) return
     this.#tapHoldProfileIds = ids
@@ -272,14 +310,13 @@ class KeyboardStoreClass {
     try {
       this.#connection = { phase: 'connecting', label: connected.label }
 
-      const { client } = await connectClient(connected.link)
+      const { client, major, minor } = await connectClient(connected.link)
       session.client = client
       session.onDeath = (cause) => {
         void this.handleDeath(client, cause, false)
       }
       session.topicLoop = this.startTopicLoop(client)
 
-      const version = await client.get_version()
       const info = await client.get_device_info()
       const capabilities = await client.get_capabilities()
       const layout = await client.get_layout()
@@ -289,7 +326,7 @@ class KeyboardStoreClass {
       const newDevice: KeyboardDevice = {
         capabilities,
         info,
-        version,
+        version: { major, minor },
         layout,
       }
       // Prefer the name the keyboard reports over the transport label: the
@@ -335,21 +372,24 @@ class KeyboardStoreClass {
     )
   }
 
-  private runMutation<T>(m: Mutation<T>): ResultAsync<void, KeyboardError> {
+  private runMutation(m: Mutation): ResultAsync<void, KeyboardError> {
     if (this.isDemo) {
-      m.push()
-      this.rememberTapHoldProfiles()
+      this.#config = { ...this.#config!, ...m.update(this.#config!) }
+      if (m.bindings) this.rememberTapHoldProfiles(m.bindings)
       return okAsync(undefined)
     }
     return enqueue(() => {
       const client = session.client
-      if (!client) return notConnected<void>()
-      const snapshot = m.push()
+      const snapshot = this.#config
+      if (!client || !snapshot) return notConnected<void>()
+      this.#config = { ...snapshot, ...m.update(snapshot) }
       return ResultAsync.fromThrowable(() => m.call(client), toKeyboardError)()
         .andTee(() => {
-          if (session.client === client) this.rememberTapHoldProfiles()
+          if (session.client === client && m.bindings) this.rememberTapHoldProfiles(m.bindings)
         })
-        .orTee(() => m.undo(snapshot))
+        .orTee(() => {
+          if (session.client === client) this.#config = snapshot
+        })
     })
   }
 
@@ -367,13 +407,13 @@ class KeyboardStoreClass {
     if (col < 0 || col >= rowArr.length) return invalid(`col ${col} out of range`)
 
     return this.runMutation({
-      push: () => {
-        const snapshot = this.#config!.keymap[layer]![row]![col]!
-        this.#config!.keymap[layer]![row]![col] = action
-        return snapshot
+      update: ({ keymap }) => {
+        const rows = keymap[layer]!
+        const cells = replaceAt(rows[row]!, col, action)
+        return { keymap: replaceAt(keymap, layer, replaceAt(rows, row, cells)) }
       },
+      bindings: [action],
       call: c => c.set_key(layer, row, col, action),
-      undo: (snapshot) => { if (this.#config) this.#config.keymap[layer]![row]![col] = snapshot },
     })
   }
 
@@ -393,16 +433,12 @@ class KeyboardStoreClass {
       }
     }
     // Layer-major, row-major — the order read_all_keymap returns.
-    const flat = keymap.flat().flat()
+    const flat = keymap.flat(2)
 
     return this.runMutation({
-      push: () => {
-        const snapshot = this.#config!.keymap
-        this.#config!.keymap = keymap
-        return snapshot
-      },
+      update: () => ({ keymap }),
+      bindings: flat,
       call: c => c.write_all_keymap(flat),
-      undo: (snapshot) => { if (this.#config) this.#config.keymap = snapshot },
     })
   }
 
@@ -411,13 +447,9 @@ class KeyboardStoreClass {
     if (index < 0 || index >= this.#config.combos.length) return invalid(`combo ${index} out of range`)
 
     return this.runMutation({
-      push: () => {
-        const snapshot = this.#config!.combos[index]!
-        this.#config!.combos[index] = combo
-        return snapshot
-      },
+      update: ({ combos }) => ({ combos: replaceAt(combos, index, combo) }),
+      bindings: [...combo.actions, combo.output],
       call: c => c.set_combo(index, combo),
-      undo: (snapshot) => { if (this.#config) this.#config.combos[index] = snapshot },
     })
   }
 
@@ -426,13 +458,8 @@ class KeyboardStoreClass {
     if (index < 0 || index >= this.#config.morses.length) return invalid(`morse ${index} out of range`)
 
     return this.runMutation({
-      push: () => {
-        const snapshot = this.#config!.morses[index]!
-        this.#config!.morses[index] = morse
-        return snapshot
-      },
+      update: ({ morses }) => ({ morses: replaceAt(morses, index, morse) }),
       call: c => c.set_morse(index, morse),
-      undo: (snapshot) => { if (this.#config) this.#config.morses[index] = snapshot },
     })
   }
 
@@ -441,13 +468,9 @@ class KeyboardStoreClass {
     if (index < 0 || index >= this.#config.forks.length) return invalid(`fork ${index} out of range`)
 
     return this.runMutation({
-      push: () => {
-        const snapshot = this.#config!.forks[index]!
-        this.#config!.forks[index] = fork
-        return snapshot
-      },
+      update: ({ forks }) => ({ forks: replaceAt(forks, index, fork) }),
+      bindings: [fork.trigger, fork.positive_output, fork.negative_output],
       call: c => c.set_fork(index, fork),
-      undo: (snapshot) => { if (this.#config) this.#config.forks[index] = snapshot },
     })
   }
 
@@ -458,13 +481,11 @@ class KeyboardStoreClass {
     if (layer < 0 || layer >= layers.length) return invalid(`layer ${layer} out of range`)
 
     return this.runMutation({
-      push: () => {
-        const snapshot = this.#config!.encoders[encoder]![layer]!
-        this.#config!.encoders[encoder]![layer] = action
-        return snapshot
-      },
+      update: ({ encoders }) => ({
+        encoders: replaceAt(encoders, encoder, replaceAt(encoders[encoder]!, layer, action)),
+      }),
+      bindings: [action.clockwise, action.counter_clockwise],
       call: c => c.set_encoder(encoder, layer, action),
-      undo: (snapshot) => { if (this.#config) this.#config.encoders[encoder]![layer] = snapshot },
     })
   }
 
@@ -474,13 +495,8 @@ class KeyboardStoreClass {
     if (layer < 0 || layer >= caps.num_layers) return invalid(`layer ${layer} out of range`)
 
     return this.runMutation({
-      push: () => {
-        const snapshot = this.#config!.defaultLayer
-        this.#config!.defaultLayer = layer
-        return snapshot
-      },
+      update: () => ({ defaultLayer: layer }),
       call: c => c.set_default_layer(layer),
-      undo: (snapshot) => { if (this.#config) this.#config.defaultLayer = snapshot },
     })
   }
 
@@ -494,13 +510,8 @@ class KeyboardStoreClass {
     if (macroBytes(this.#config.macros.map((m, i) => (i === index ? ops : m))) > caps.macro_space_size)
       return invalid(MACRO_MEMORY_FULL)
     return this.runMutation({
-      push: () => {
-        const snapshot = this.#config!.macros[index]!
-        this.#config!.macros[index] = ops
-        return snapshot
-      },
+      update: ({ macros }) => ({ macros: replaceAt(macros, index, ops) }),
       call: c => c.write_macro(index, ops),
-      undo: (snapshot) => { if (this.#config) this.#config.macros[index] = snapshot },
     })
   }
 
@@ -508,13 +519,8 @@ class KeyboardStoreClass {
     if (!this.#config) return invalid('not connected')
 
     return this.runMutation({
-      push: () => {
-        const snapshot = this.#config!.behavior
-        this.#config!.behavior = behavior
-        return snapshot
-      },
+      update: () => ({ behavior }),
       call: c => c.set_behavior(behavior),
-      undo: (snapshot) => { if (this.#config) this.#config.behavior = snapshot },
     })
   }
 
@@ -572,7 +578,7 @@ class KeyboardStoreClass {
 
       await c.set_behavior(config.behavior)
       await c.set_default_layer(config.defaultLayer)
-      await c.write_all_keymap(config.keymap.flat().flat())
+      await c.write_all_keymap(config.keymap.flat(2))
       await c.write_all_combos(config.combos)
       await c.write_all_morses(config.morses)
       for (const [i, fork] of config.forks.entries()) await c.set_fork(i, fork)

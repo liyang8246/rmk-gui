@@ -50,6 +50,7 @@ function rejection(name: string, message: string): Error {
 /// Stands in for the wasm RynkClient. Only the methods the store actually
 /// reaches are implemented; the cast keeps the other ~40 off the fake.
 class FakeClient {
+  max_in_flight: number | undefined = 4
   caps: DeviceCapabilities = CAPS
   /// Deliberately unlike the transport label, so tests show which one the
   /// connection state picks up.
@@ -181,6 +182,11 @@ class FakeClient {
     this.failSetKey = null
     if (fail) throw fail
     this.keymap[row * CAPS.num_cols + col] = action
+  }
+
+  async set_combo(i: number, config: Combo) {
+    this.calls.push(`set_combo:${i}`)
+    this.combos[i] = config
   }
 
   async set_morse(i: number, config: Morse) {
@@ -330,6 +336,21 @@ describe('known Tap & Hold profiles', () => {
     expect(keyboardStore.tapHoldProfileIds).toEqual([])
   })
 
+  it('collects newly referenced profiles from every binding type', async () => {
+    const client = new FakeClient()
+    client.caps = { ...FULL_CAPS, max_combos: 1 }
+    client.combos = [{ actions: [], output: 'No', layer: undefined }]
+    client.encoders = [{ clockwise: 'No', counter_clockwise: 'No' }]
+    client.forks = [emptyFork()]
+    await connected(client)
+    const key = (id: number): KeyAction => ({ TapHold: ['No', 'No', id] })
+    await keyboardStore.setCombo(0, { actions: [key(3)], output: key(5), layer: undefined })
+    await keyboardStore.setFork(0, { ...emptyFork(), trigger: key(2), negative_output: key(6), positive_output: key(4) })
+    await keyboardStore.setEncoder(0, 0, { clockwise: key(7), counter_clockwise: key(0) })
+    await keyboardStore.setKeymap([[[key(1), key(255)]]])
+    expect(keyboardStore.tapHoldProfileIds).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+  })
+
   it('keeps newly written profile IDs and ignores rejected writes', async () => {
     const client = await connected()
     client.failSetKey = rejection('Rejected', 'device rejected Invalid')
@@ -400,6 +421,72 @@ describe('demo keyboard', () => {
 })
 
 describe('connect', () => {
+  it('uses the probed version and reads at most four macro slots at once, in slot order', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_macros: 9 }
+    let active = 0
+    let peak = 0
+    client.read_macro = async (i) => {
+      peak = Math.max(peak, ++active)
+      await new Promise(resolve => setTimeout(resolve, i % 2 ? 1 : 6))
+      active--
+      return [{ Char: 65 + i }]
+    }
+    await connected(client)
+    expect(client.calls).not.toContain('get_version')
+    expect(keyboardStore.device?.version).toEqual({ major: 1, minor: 0 })
+    expect(peak).toBe(4)
+    expect(keyboardStore.config?.macros).toEqual(Array.from({ length: 9 }, (_, i) => [{ Char: 65 + i }]))
+  })
+
+  it('reads serially with older WASM clients', async () => {
+    const client = new FakeClient()
+    client.max_in_flight = undefined
+    client.caps = { ...CAPS, max_macros: 5 }
+    let active = 0
+    client.read_macro = async () => {
+      expect(++active).toBe(1)
+      await Promise.resolve()
+      active--
+      return []
+    }
+    await connected(client)
+    expect(keyboardStore.config?.macros).toHaveLength(5)
+  })
+
+  it('retries only a squeezed reply after the other reads finish', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_macros: 4 }
+    const reads: number[] = []
+    let completed = 0
+    client.read_macro = async (i) => {
+      reads.push(i)
+      if (i === 0 && completed !== 3) throw rejection('Rejected', 'device rejected Busy')
+      await Promise.resolve()
+      completed++
+      return [{ Char: i + 65 }]
+    }
+    await connected(client)
+    expect(reads).toEqual([0, 1, 2, 3, 0])
+    expect(keyboardStore.config?.macros[0]).toEqual([{ Char: 65 }])
+  })
+
+  it('settles pending reads before freeing a client when one slot fails', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_macros: 9 }
+    const completed: number[] = []
+    client.read_macro = async (i) => {
+      if (i === 1) throw rejection('Rejected', 'device rejected Invalid')
+      await new Promise(resolve => setTimeout(resolve, 3))
+      if (!client.freed) completed.push(i)
+      return []
+    }
+    expect((await keyboardStore.initStore(connect(client))).isErr()).toBe(true)
+    expect(completed).toEqual([0, 2, 3])
+    expect(client.freed).toBe(true)
+    expect(keyboardStore.config).toBeNull()
+  })
+
   it('populates device, config and status', async () => {
     const client = await connected()
     expect(keyboardStore.connection).toMatchObject({ phase: 'connected' })
@@ -464,6 +551,33 @@ describe('connect', () => {
 })
 
 describe('mutations', () => {
+  it('preserves the previous snapshot and shares untouched rows when editing a key', async () => {
+    keyboardStore.startDemo()
+    const before = keyboardStore.config!
+    const initial = before.keymap[0]![0]![0]
+    await keyboardStore.setKey(0, 0, 0, 'No')
+    const after = keyboardStore.config!
+    expect(before.keymap[0]![0]![0]).toBe(initial)
+    expect(after.keymap[0]![0]![0]).toBe('No')
+    expect(after.keymap[0]![1]).toBe(before.keymap[0]![1])
+    expect(after.keymap[1]).toBe(before.keymap[1])
+    expect(after.combos).toBe(before.combos)
+  })
+
+  it('keeps the first edit when a queued second edit rolls back', async () => {
+    const client = await connected()
+    const send = client.set_key.bind(client)
+    client.set_key = async (l, r, c, action) => {
+      if (c === 1) throw rejection('Rejected', 'device rejected Locked')
+      await send(l, r, c, action)
+    }
+    const first = keyboardStore.setKey(0, 0, 0, 'Transparent')
+    const second = keyboardStore.setKey(0, 0, 1, 'Transparent')
+    expect((await first).isOk()).toBe(true)
+    expect((await second).isErr()).toBe(true)
+    expect(keyboardStore.config?.keymap).toEqual([[['Transparent', 'No']]])
+  })
+
   it('applies optimistically and keeps the value on success', async () => {
     await connected()
     const result = await keyboardStore.setKey(0, 0, 1, 'Transparent')
