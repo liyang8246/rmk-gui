@@ -6,6 +6,18 @@ import { capLegend, pickerBindingLabel, ruleLegend } from './legend'
 const CAPS = { ble_enabled: true, num_ble_profiles: 3, dongle_profile: 3, is_split: false } as DeviceCapabilities
 
 describe('capLegend', () => {
+  it('uses the same HID icon for single and tap actions and marks only the tap', () => {
+    const key = { Key: { Hid: 'RShift' } } as const
+    const shift = { main: 'Shift', icon: 'rmk:key-shift', side: 'R', tint: 'mod' }
+    expect(capLegend({ Single: key })).toEqual(shift)
+    expect(capLegend({ Tap: key })).toEqual({ ...shift, tag: 'tap' })
+  })
+
+  it('spells out non-HID key legends', () => {
+    expect(capLegend({ Single: { Key: { Consumer: 'BrightnessUp' } } }).main).toBe('Brightness Up')
+    expect(capLegend({ Single: { Key: { SystemControl: 'PowerDown' } } }).main).toBe('Power Down')
+  })
+
   it('names a User key from the device that gave it its meaning', () => {
     expect(capLegend({ Single: { User: 8 } }, CAPS)).toEqual({ main: 'Dongle', tint: 'wireless' })
     expect(capLegend({ Single: { User: 0 } }, CAPS)).toEqual({ main: 'BT 0', tint: 'wireless' })

@@ -46,7 +46,13 @@
 
 <div class='board-space' bind:clientWidth={boxWidth} bind:clientHeight={boxHeight}>
   {#if unit > 0}
-    <div class='relative shrink-0' style:width='{bounds.w * unit}px' style:height='{height * unit}px'>
+    <div
+      class='relative shrink-0'
+      style:width='{bounds.w * unit}px'
+      style:height='{height * unit}px'
+      style:--unit={unit}
+      style:--key-gap={Math.min(gap, unit / 4)}
+    >
       {#each variant.keys as key (cell(key.row, key.col))}
         {@const action = layer[key.row]?.[key.col] ?? 'Transparent'}
         <Keycap
@@ -57,7 +63,6 @@
           rotation={key.r}
           {originX}
           {originY}
-          {unit}
           selected={selected?.row === key.row && selected?.col === key.col}
           tested={marked?.has(cell(key.row, key.col)) ?? false}
           dragOver={dragOver === cell(key.row, key.col)}

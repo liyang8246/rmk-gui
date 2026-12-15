@@ -1,5 +1,6 @@
 <script lang='ts'>
   import { MediaQuery } from 'svelte/reactivity'
+  import { catalog } from '../lib/catalog.svelte'
   import { renderVariants } from '../lib/layout'
   import { screens } from '../lib/screens.svelte'
   import Behavior from '../pages/Behavior.svelte'
@@ -14,7 +15,6 @@
   import Tester from '../pages/Tester.svelte'
   import { deviceStore, keyboardStore } from '../stores'
   import Sidebar from './Sidebar.svelte'
-  import WorkspaceEdges from './WorkspaceEdges.svelte'
 
   let layer = $state(0)
   const narrowScreen = new MediaQuery('(max-width: 639px)')
@@ -28,6 +28,8 @@
   const variants = $derived(renderVariants(device?.layout, device?.capabilities))
   const variantIndex = $derived(pickedVariant ?? device?.layout.default_variant ?? 0)
   const variant = $derived(variants[variantIndex] ?? variants[0])
+
+  void catalog.load()
 
   function toggleSidebar() {
     if (narrowScreen.current) {
@@ -79,8 +81,5 @@
         <Settings />
       {/if}
     </main>
-    {#key screens.current === 'keymap'}
-      <WorkspaceEdges split={screens.current === 'keymap'} />
-    {/key}
   </div>
 {/if}

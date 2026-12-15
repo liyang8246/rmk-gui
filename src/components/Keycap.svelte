@@ -1,12 +1,10 @@
 <script lang='ts'>
   import type { DeviceCapabilities, KeyAction, Rect } from '../rynk'
   import Icon from '@iconify/svelte'
-  import { aimKey, keySurface } from '../lib/key-reflection'
+  import { aimKey } from '../lib/key-reflection'
   import { keyActionText } from '../lib/keycode'
   import { capLegend } from '../lib/legend'
   import { tapHoldProfileId } from '../lib/morse-profiles'
-
-  import { theme } from '../lib/theme.svelte'
 
   interface Props {
     action: KeyAction
@@ -20,7 +18,6 @@
     /// Layout origin, so the cap can place itself against the board's box.
     originX: number
     originY: number
-    unit: number
     selected?: boolean
     tested?: boolean
     dragOver?: boolean
@@ -39,7 +36,6 @@
     rotation,
     originX,
     originY,
-    unit,
     selected = false,
     tested = false,
     dragOver = false,
@@ -52,7 +48,6 @@
   const profileId = $derived(tapHoldProfileId(action))
   const legend = $derived(capLegend(action, caps))
   const transparent = $derived(action === 'Transparent' || action === 'No')
-  const pad = $derived(Math.min(2.25, unit * 0.125))
   const macro = $derived(legend.tag ? null : /^Macro (\d+)$/.exec(legend.main))
   const main = $derived(macro ? 'Macro' : legend.main)
   const detail = $derived(macro?.[1] ?? legend.tag)
@@ -62,26 +57,21 @@
 </script>
 
 {#each faces as face, i (i)}
-  {@const width = Math.max(1, face.w * unit - pad * 2)}
-  {@const height = Math.max(1, face.h * unit - pad * 2)}
   <button
     class={['key-surface physical-key', transparent && !selected && `
       text-muted-foreground
     `]}
-    style:left='{(rect.x - originX) * unit}px'
-    style:top='{(rect.y - originY) * unit}px'
-    style:width='{width}px'
-    style:height='{height}px'
-    style:transform='translate(-50%, -50%) rotate({rotation}deg) translate({(face.x - rect.x) * unit}px, {(face.y - rect.y) * unit}px)'
-    style:z-index={selected ? 3 : rotation ? 2 : 1}
+    style:--key-x={rect.x - originX}
+    style:--key-y={rect.y - originY}
+    style:--key-w={face.w}
+    style:--key-h={face.h}
+    style:--offset-x={i ? face.x - rect.x : undefined}
+    style:--offset-y={i ? face.y - rect.y : undefined}
     style:--key-rotation='{rotation}deg'
-    style:--key-scale={Math.min(1, width / 49, height / (profileId !== undefined ? 54 : legend.tag ? 40 : 29))}
-    style:--key-image={keySurface(width, height, true, rotation, state, theme.accent)}
-    data-contour='physical'
+    style:--legend-height={profileId !== undefined ? 54 : legend.tag ? 40 : 29}
+    style:z-index={selected ? 3 : rotation ? 2 : 1}
     data-sign={legend.icon?.startsWith('rmk:key-') || undefined}
     data-rotation={rotation}
-    data-width={width}
-    data-height={height}
     data-legend={legend.main}
     data-profile={profileId}
     data-side={legend.side}
@@ -110,7 +100,6 @@
       ondropaction()
     }}
   >
-    <span class='key-glass' aria-hidden='true'></span>
     {#if i === 0}
       <span class='key-engraving'>
         {#if legend.icon}

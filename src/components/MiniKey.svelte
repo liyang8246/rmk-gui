@@ -3,11 +3,9 @@
   import type { KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { drag } from '../lib/drag.svelte'
-  import { aimKey, keySurface } from '../lib/key-reflection'
+  import { aimKey } from '../lib/key-reflection'
   import { capLegend } from '../lib/legend'
   import { span } from '../lib/picker-layout'
-
-  import { theme } from '../lib/theme.svelte'
 
   interface Props {
     label: string
@@ -66,7 +64,7 @@
   `]}
   style:width='{width}px'
   style:height='{height}px'
-  style:--key-image={keySurface(width, height, false, 0, state, theme.accent)}
+  style:--key-radius='{Math.min(width, height) * 0.254}px'
   type='button'
   aria-label={title ?? label}
   onpointerenter={aimKey}
@@ -74,9 +72,6 @@
   onpointerdown={aimKey}
   data-candidate
   data-sign={icon?.startsWith('rmk:key-') || undefined}
-  data-contour='candidate'
-  data-width={width}
-  data-height={height}
   data-side={side}
   data-state={state}
   data-legend={label}
@@ -85,7 +80,6 @@
   ondragstart={() => { if (draggable && action !== undefined) drag.start(action) }}
   ondragend={() => drag.end()}
 >
-  <span class='key-glass' aria-hidden='true'></span>
   <span class='key-engraving'>
     {#if icon}
       <Icon {icon} width={iconSize} height={iconSize} />

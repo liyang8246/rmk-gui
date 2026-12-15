@@ -222,17 +222,15 @@ function hidText(code: HidKeyCode): string {
 }
 
 export function keyCodeLabel(code: KeyCode): string {
-  return match(code)
-    .with({ Hid: P.select() }, hidText)
-    .with({ Consumer: P.select() }, c => c)
-    .with({ SystemControl: P.select() }, c => c)
-    .exhaustive()
+  if ('Hid' in code) return hidText(code.Hid)
+  return 'Consumer' in code ? code.Consumer : code.SystemControl
 }
 
 export function actionLabel(action: Action): string {
+  if (typeof action === 'object' && 'Key' in action) return keyCodeLabel(action.Key)
+
   return match(action)
     .with('No', () => '✕')
-    .with({ Key: P.select() }, keyCodeLabel)
     .with({ Modifier: P.select() }, modifierLabel)
     .with({ KeyWithModifier: P.select() }, ([code, mods]) => `${modifierLabel(mods)}+${hidText(code)}`)
     .with({ LayerOn: P.select() }, l => `MO ${l}`)
@@ -263,10 +261,11 @@ export interface KeyLabel {
 }
 
 export function keyActionLabel(action: KeyAction): KeyLabel {
+  if (typeof action === 'object' && 'Single' in action) return { main: actionLabel(action.Single) }
+
   return match(action)
     .with('No', () => ({ main: '✕' }))
     .with('Transparent', () => ({ main: '▽' }))
-    .with({ Single: P.select() }, a => ({ main: actionLabel(a) }))
     .with({ Tap: P.select() }, a => ({ main: actionLabel(a), sub: 'tap' }))
     .with({ TapHold: P.select() }, ([tap, hold]) => ({ main: actionLabel(tap), sub: actionLabel(hold) }))
     .with({ Morse: P.select() }, m => ({ main: `Morse ${m}`, sub: 'morse' }))
