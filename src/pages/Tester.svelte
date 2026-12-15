@@ -9,13 +9,11 @@
   import { pressedCells } from '../lib/matrix'
   import { keyboardStore } from '../stores'
 
-  const POLL_MS = 120
+  const POLL_MS = 70
 
   let unlocking = $state(false)
   let matrix = $state.raw<MatrixState | null>(null)
-  let captureHint = $state<'snapshot' | 'busy' | null>(null)
-  let restart = () => {}
-  /// Cells seen pressed since the page opened, so a flaky switch leaves a trace.
+  let resetVersion = 0
   const seen = new SvelteSet<string>()
 
   const caps = $derived(keyboardStore.device?.capabilities)
@@ -30,48 +28,35 @@
   const pressed = $derived(matrix && caps ? pressedCells(matrix, caps.num_rows, caps.num_cols) : new Set<string>())
 
   function reset() {
+    resetVersion++
     seen.clear()
-    restart()
   }
 
   function pollWhileUnlocked() {
     if (keyboardStore.isDemo || locked || !caps) return
     const { num_rows: rows, num_cols: cols } = caps
-    const read = keyboardStore.openMatrixTester()
-    let request = 0
+    let cancelled = false
     let timer: ReturnType<typeof setTimeout>
 
-    async function poll(mode: 'Start' | 'Sample') {
-      const current = ++request
-      const result = await read(mode)
-      if (current !== request) return
-      if (result.isErr()) {
-        const error = result.error
-        if (error.type === 'rynk' && error.code === 'Busy') captureHint = 'busy'
-        timer = setTimeout(() => void poll('Start'), POLL_MS * 8)
-        return
+    async function poll() {
+      const started = performance.now()
+      const version = resetVersion
+      const result = await keyboardStore.refreshMatrixState()
+      if (cancelled) return
+      if (result.isOk() && result.value && version === resetVersion) {
+        matrix = result.value
+        for (const cell of pressedCells(matrix, rows, cols)) seen.add(cell)
       }
-
-      const state = result.value
-      if (!state) return
-      matrix = state.pressed
-      captureHint = state.tested ? null : 'snapshot'
-      for (const cell of pressedCells(state.tested ?? state.pressed, rows, cols)) seen.add(cell)
-      timer = setTimeout(() => void poll('Sample'), POLL_MS)
+      // Include transport latency in the interval and keep only one read in flight.
+      const delay = result.isErr() ? POLL_MS * 8 : Math.max(0, POLL_MS - (performance.now() - started))
+      timer = setTimeout(() => void poll(), delay)
     }
 
-    restart = () => {
-      clearTimeout(timer)
-      void poll('Start')
-    }
-    void poll('Start')
+    void poll()
     return () => {
-      request++
+      cancelled = true
       clearTimeout(timer)
-      restart = () => {}
       matrix = null
-      captureHint = null
-      void read('Stop')
     }
   }
 </script>
@@ -123,11 +108,6 @@
       onselect={(row, col) => { if (keyboardStore.isDemo) seen.add(`${row},${col}`) }}
       onassign={() => {}}
     />
-    {#if captureHint}
-      <p class='text-xs text-muted-foreground' role='status'>
-        {captureHint === 'busy' ? 'The matrix is being tested on another connection.' : 'Hold each key until it is marked.'}
-      </p>
-    {/if}
     <div class='test-footer'>
       <span class='inline-flex items-center gap-1.5'><i class='test-live'></i>Pressed</span>
       <span class='inline-flex items-center gap-1.5'><i class='

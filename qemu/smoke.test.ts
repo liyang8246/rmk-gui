@@ -207,15 +207,6 @@ it('reads an idle matrix as all zeros', async () => {
   expect(state.pressed_bitmap.every(b => b === 0)).toBe(true)
 })
 
-it('keeps a matrix test open across samples and releases it on stop', async () => {
-  const start = await client.matrix_test('Start')
-  expect(start.pressed.pressed_bitmap).toHaveLength(32)
-  expect(start.tested).toEqual(start.pressed)
-  expect(await client.matrix_test('Sample')).toEqual(start)
-  expect(await client.matrix_test('Stop')).toEqual(start)
-  await expect(client.matrix_test('Sample')).rejects.toThrow(/Invalid/)
-})
-
 it('pushes topic events', async () => {
   // The fixture's test_topics task publishes layer changes every 200ms.
   const event = await client.next_topic()

@@ -4,7 +4,7 @@ from pathlib import Path
 
 # Keep REV in step with the rmk pins in qemu/Cargo.toml and src-tauri/Cargo.toml —
 # firmware and wasm client must come from one protocol commit.
-URL, REV = "https://github.com/rmk-rs/rmk.git", "f56bf79a4fad176a16000b43f45f0ab3e7b7185d"
+URL, REV = "https://github.com/rmk-rs/rmk.git", "7f33b26fa9545f11d692fe191b04fb4db037d545"
 ROOT = Path(__file__).resolve().parent.parent
 WASM_OUT = ROOT / "src" / "rynk" / "wasm"
 
