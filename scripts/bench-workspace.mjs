@@ -132,13 +132,26 @@ async function main() {
       await control.scrollIntoViewIfNeeded()
       const { x, y, width, height } = await control.boundingBox()
       await page.mouse.move(0, 0)
-      await page.mouse.move(x + width * 0.25, y + height / 2)
-      const reflection = () => control.evaluate((node, name) => node.style.getPropertyValue(name), property)
-      const entry = await reflection()
-      assert.ok(entry, `Entering ${selector} should set the highlight`)
-      await page.mouse.move(x + width * 0.75, y + height / 2, { steps: 12 })
-      assert.ok(await control.evaluate(node => node.matches(':hover')))
-      assert.equal(await reflection(), entry, `Moving inside ${selector} should not repaint its highlight`)
+      async function sample(u, v) {
+        await page.mouse.move(x + width * u, y + height * v)
+        return control.evaluate(async (node, name) => {
+          await new Promise(resolve => requestAnimationFrame(resolve))
+          const style = getComputedStyle(node, name === '--shine-x' ? '::after' : null)
+          return {
+            x: Number.parseFloat(node.style.getPropertyValue(name)),
+            y: Number.parseFloat(node.style.getPropertyValue(name.replace('-x', '-y'))),
+            paint: style.backgroundImage,
+            hover: node.matches(':hover'),
+          }
+        }, property)
+      }
+      const left = await sample(0.25, 0.35)
+      const right = await sample(0.75, 0.65)
+      const back = await sample(0.25, 0.35)
+      assert.ok(left.hover && right.hover && back.hover, `${selector} should stay hovered`)
+      assert.ok(left.x < 50 && right.x > 50 && left.y < right.y, `${selector} should follow the pointer across the same control`)
+      assert.notEqual(left.paint, right.paint, `${selector} should move the highlight`)
+      assert.deepEqual([back.x, back.y], [left.x, left.y], `${selector} should follow the pointer back`)
     }
     const board = page.locator('.board-space')
     await page.mouse.move(0, 0)
@@ -193,8 +206,11 @@ async function main() {
     await page.locator('.history-tools [aria-label="Undo"]').click()
     await destination.waitFor()
 
+    await page.locator('.desktop-tab').filter({ hasText: 'Modifiers' }).click()
+    await checkReflection('.key-parameter', '--aim-x')
     await checkReflection('.desktop-nav-row[aria-current=page]', '--shine-x')
     await page.locator('[data-page=combos]').click()
+    await checkReflection('.rule-key:enabled', '--aim-x')
     await checkReflection('.desktop-primary:enabled', '--shine-x')
     const median = Object.fromEntries(Object.keys(samples[0]).map((key) => {
       const sorted = samples.map(sample => sample[key]).sort((a, b) => a - b)

@@ -43,6 +43,7 @@
   type='button'
   aria-label={title ?? label}
   onpointerover={aimKey}
+  onpointermove={aimKey}
   onpointerdown={aimKey}
   data-candidate
   data-sign={icon?.startsWith('rmk:key-') || undefined}

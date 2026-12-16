@@ -82,6 +82,7 @@
     data-drop={dragOver || undefined}
     data-live={pressed || undefined}
     onpointerenter={aimKey}
+    onpointermove={aimKey}
     onpointerdown={aimKey}
     tabindex={i === 0 ? 0 : -1}
     aria-pressed={selected}
