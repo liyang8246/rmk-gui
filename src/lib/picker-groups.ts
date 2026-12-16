@@ -220,22 +220,26 @@ export function categoryRows(category: string, groups: CatalogGroup[]): CatalogG
   return result
 }
 
-export function searchGroups(groups: CatalogGroup[], term: string): CatalogGroup[] {
-  const matches = new Map<string, CatalogEntry[]>()
-  const command = /^(?:mo|df|pdf|tg|to|osl|loff) \d+$/.test(term)
-  for (const group of groups) {
-    for (const entry of group.entries) {
-      const id = entry.id
-      let section = group.name
-      if (id === 'KpEqualAs400') section = 'Compatibility'
-      else if (id.startsWith('Kp') || id === 'NumLock') section = 'Numpad'
-      else if (id.startsWith('Nonus')) section = 'Non-US'
-      const keywords = [entry.label, pickerLabel(entry), entry.title, id, section, entry.sub]
-      if (command ? id.toLowerCase() !== term : !keywords.join(' ').toLowerCase().includes(term)) continue
-      const row = matches.get(section) ?? []
-      row.push(entry)
-      matches.set(section, row)
+export function indexPicker(groups: CatalogGroup[]) {
+  const index = groups.flatMap(group => group.entries.map((entry) => {
+    const id = entry.id
+    let section = group.name
+    if (id === 'KpEqualAs400') section = 'Compatibility'
+    else if (id.startsWith('Kp') || id === 'NumLock') section = 'Numpad'
+    else if (id.startsWith('Nonus')) section = 'Non-US'
+    const keywords = [entry.label, pickerLabel(entry), entry.title, id, section, entry.sub]
+    return { entry, section, text: keywords.join(' ').toLowerCase() }
+  }))
+
+  return (term: string): CatalogGroup[] => {
+    const matches = new Map<string, CatalogEntry[]>()
+    const command = /^(?:mo|df|pdf|tg|to|osl|loff) \d+$/.test(term)
+    for (const { entry, section, text } of index) {
+      if (command ? entry.id.toLowerCase() !== term : !text.includes(term)) continue
+      const row = matches.get(section)
+      if (row) row.push(entry)
+      else matches.set(section, [entry])
     }
+    return Array.from(matches, ([name, entries]) => ({ name, entries }))
   }
-  return Array.from(matches, ([name, entries]) => ({ name, entries }))
 }

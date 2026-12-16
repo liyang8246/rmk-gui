@@ -1,4 +1,5 @@
 import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
+import type { KeyIcon } from './icons'
 import { match, P } from 'ts-pattern'
 import { actionLabel, hidLabel, hidLegend, humanize, MOD_FLAGS, modifierLabel } from './keycode'
 import { wirelessKey } from './wireless-keys'
@@ -12,7 +13,7 @@ export interface CapLegend {
   /// Second, smaller line: the hold target, the layer, or the modifier set.
   tag?: string
   tint: Tint
-  icon?: string
+  icon?: KeyIcon
 }
 
 /// The codes the design tints blue — they change how the board talks to a host,
@@ -20,7 +21,7 @@ export interface CapLegend {
 const TRANSPORT_KEY = /^System(?:Power|Sleep|Wake)$/
 const TRANSPORT_CONTROL = /^(?:Bootloader|Reboot|Output)/
 
-const KEY_ICONS: Partial<Record<HidKeyCode, string>> = {
+const KEY_ICONS: Partial<Record<HidKeyCode, KeyIcon>> = {
   Backspace: 'rmk:key-backspace',
   Enter: 'rmk:key-enter',
   KpEnter: 'rmk:key-enter',
@@ -32,6 +33,14 @@ const KEY_ICONS: Partial<Record<HidKeyCode, string>> = {
   Right: 'rmk:arrow-right',
   Up: 'rmk:arrow-up',
   Down: 'rmk:arrow-down',
+}
+
+export function pickerIcon(action: KeyAction) {
+  if (typeof action !== 'object' || 'Morse' in action) return undefined
+  const tap = 'Single' in action ? action.Single : 'Tap' in action ? action.Tap : action.TapHold[0]
+  if (typeof tap !== 'object') return undefined
+  if ('KeyWithModifier' in tap) return KEY_ICONS[tap.KeyWithModifier[0]]
+  if ('Key' in tap && 'Hid' in tap.Key) return KEY_ICONS[tap.Key.Hid]
 }
 
 function hidCap(code: HidKeyCode): CapLegend {
@@ -114,9 +123,9 @@ export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLege
   if (typeof action === 'object' && 'Single' in action) return actionLegend(action.Single, caps)
 
   const legend = (a: Action) => actionLegend(a, caps)
+  if (action === 'No') return { main: '—', tint: 'trns' }
+  if (action === 'Transparent') return { main: '▽', tint: 'trns' }
   return match(action)
-    .with('No', () => ({ main: '—', tint: 'trns' as const }))
-    .with('Transparent', () => ({ main: '▽', tint: 'trns' as const }))
     .with({ Tap: P.select() }, a => ({ ...legend(a), tag: 'tap' }))
     // A hold-tap reads as its tap key, with the hold target underneath — the
     // shape the design gives LT(n, key) and MT(mod, key).

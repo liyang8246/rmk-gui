@@ -1,6 +1,6 @@
 import type { JsByteLink } from './core'
-import { describe, expect, it } from 'vitest'
-import { cobsDecode, cobsEncode, probeVersion } from './core'
+import { describe, expect, it, vi } from 'vitest'
+import { cobsDecode, cobsEncode, connectClient, keycodeTables, probeVersion } from './core'
 
 /// Round-trip helper: cobsEncode emits a trailing delimiter, cobsDecode wants it gone.
 function roundTrip(bytes: number[]): number[] {
@@ -131,4 +131,41 @@ describe('probeVersion', () => {
       'device rejected the version handshake (error 7)',
     )
   })
+})
+
+const wasm = vi.hoisted(() => ({ default: vi.fn(), connect: vi.fn() }))
+vi.mock('./wasm/rynk_wasm.js', () => ({
+  ...wasm,
+  all_hid_keycodes: () => [],
+  hid_keycode_values: () => [],
+  all_consumer_keys: () => [],
+  all_system_control_keys: () => [],
+}))
+
+it('loads WASM during discovery, retries a failed load and shares initialization with the catalog', async () => {
+  const link = fakeLink([])
+  let reply!: (data: Uint8Array) => void
+  link.recv = () => new Promise((resolve) => {
+    reply = resolve
+  })
+  wasm.default.mockRejectedValueOnce(new Error('load failed'))
+  const pending = connectClient(link)
+  await vi.waitFor(() => expect(wasm.default).toHaveBeenCalledOnce())
+  expect(wasm.connect).not.toHaveBeenCalled()
+  reply(versionReply(1, 1, 0))
+  await expect(pending).rejects.toThrow('load failed')
+
+  let finish!: () => void
+  wasm.default.mockReturnValueOnce(new Promise<void>((resolve) => {
+    finish = resolve
+  }))
+  const retry = connectClient(fakeLink([versionReply(1, 1, 0)]))
+  const catalog = keycodeTables()
+  await vi.waitFor(() => expect(wasm.default).toHaveBeenCalledTimes(2))
+  expect(wasm.connect).not.toHaveBeenCalled()
+  finish()
+  await expect(retry).resolves.toMatchObject({ major: 1, minor: 0 })
+  await expect(catalog).resolves.toMatchObject({ hid: [] })
+  expect(wasm.connect).toHaveBeenCalledOnce()
+  expect(wasm.default).toHaveBeenCalledTimes(2)
 })

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use tauri::State;
+use tauri::ipc::Channel;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{mpsc, Mutex, oneshot};
 use uuid::Uuid;
@@ -124,13 +125,52 @@ pub async fn rynk_send(session: String, data: Vec<u8>, sessions: State<'_, Sessi
     }
 }
 
+async fn recv_batch(rx: &mut mpsc::Receiver<Vec<u8>>, framed: bool) -> Vec<u8> {
+    let mut data = rx.recv().await.unwrap_or_default();
+    // The WASM deframer needs a zero delimiter. Keep incomplete COBS fragments off the IPC bridge.
+    let mut ready = !framed || data.contains(&0);
+    while !data.is_empty() && data.len() < 4096 {
+        let next = if ready { rx.try_recv().ok() } else { rx.recv().await };
+        let Some(chunk) = next else { break };
+        if chunk.is_empty() {
+            break;
+        }
+        ready |= chunk.contains(&0);
+        data.extend_from_slice(&chunk);
+    }
+    data
+}
+
 #[tauri::command]
 pub async fn rynk_recv(session: String, sessions: State<'_, Sessions>) -> Result<Vec<u8>, String> {
     let data_rx = { sessions.lock().await.get(&session).map(|s| s.data_rx.clone()) };
     match data_rx {
-        Some(rx) => { let mut rx = rx.lock().await; Ok(rx.recv().await.unwrap_or_default()) }
+        Some(rx) => Ok(recv_batch(&mut *rx.lock().await, false).await),
         None => Ok(Vec::new()),
     }
+}
+
+#[tauri::command]
+pub async fn rynk_stream(
+    session: String,
+    channel: Channel<Vec<u8>>,
+    count: u8,
+    sessions: State<'_, Sessions>,
+) -> Result<(), String> {
+    let rx = sessions.lock().await.get(&session).map(|s| s.data_rx.clone());
+    let Some(rx) = rx else {
+        return channel.send(Vec::new()).map_err(|e| e.to_string());
+    };
+    let mut rx = rx.lock().await;
+    for _ in 0..count {
+        let data = recv_batch(&mut rx, true).await;
+        let closed = data.is_empty();
+        channel.send(data).map_err(|e| e.to_string())?;
+        if closed {
+            break;
+        }
+    }
+    Ok(())
 }
 
 async fn close_session(s: Session) {
@@ -152,4 +192,54 @@ pub async fn rynk_close_all(sessions: State<'_, Sessions>) -> Result<(), String>
         close_session(s).await;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn combines_queued_packets_in_order_before_eof() {
+        let (tx, mut rx) = mpsc::channel(4);
+        tx.send(vec![2, 1]).await.unwrap();
+        tx.send(vec![0, 2, 2, 0]).await.unwrap();
+        tx.send(Vec::new()).await.unwrap();
+        drop(tx);
+        assert_eq!(recv_batch(&mut rx, true).await, [2, 1, 0, 2, 2, 0]);
+        assert!(recv_batch(&mut rx, true).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn returns_available_bytes_without_waiting_for_another_packet() {
+        let (tx, mut rx) = mpsc::channel(2);
+        tx.send(vec![1; 4096]).await.unwrap();
+        tx.send(vec![2]).await.unwrap();
+        assert_eq!(recv_batch(&mut rx, true).await, vec![1; 4096]);
+        assert_eq!(recv_batch(&mut rx, false).await, [2]);
+    }
+
+    #[tokio::test]
+    async fn collects_delayed_cobs_fragments_until_a_complete_reply() {
+        let (tx, mut rx) = mpsc::channel(2);
+        tx.send(vec![4, 2]).await.unwrap();
+        let mut reply = Box::pin(recv_batch(&mut rx, true));
+        tokio::select! {
+            biased;
+            bytes = &mut reply => panic!("partial reply crossed IPC: {bytes:?}"),
+            _ = tokio::task::yield_now() => {}
+        }
+        tx.send(vec![3, 4, 0]).await.unwrap();
+        assert_eq!(reply.await, [4, 2, 3, 4, 0]);
+    }
+
+    #[tokio::test]
+    async fn keeps_truncated_bytes_at_eof_and_releases_complete_frames_immediately() {
+        let (tx, mut rx) = mpsc::channel(2);
+        tx.send(vec![2, 9, 0, 5]).await.unwrap();
+        assert_eq!(recv_batch(&mut rx, true).await, [2, 9, 0, 5]);
+        tx.send(vec![7, 6]).await.unwrap();
+        drop(tx);
+        assert_eq!(recv_batch(&mut rx, true).await, [7, 6]);
+        assert!(recv_batch(&mut rx, true).await.is_empty());
+    }
 }

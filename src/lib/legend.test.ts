@@ -1,7 +1,7 @@
 import type { DeviceCapabilities, KeyAction } from '../rynk'
 import { describe, expect, it } from 'vitest'
 import { NO_MODIFIERS } from './keycode'
-import { capLegend, pickerBindingLabel, ruleLegend } from './legend'
+import { capLegend, pickerBindingLabel, pickerIcon, ruleLegend } from './legend'
 
 const CAPS = { ble_enabled: true, num_ble_profiles: 3, dongle_profile: 3, is_split: false } as DeviceCapabilities
 
@@ -78,4 +78,20 @@ it('keeps the binding qualifier visible in rule picker headers', () => {
   expect(pickerBindingLabel({ Single: { Key: { Hid: 'RShift' } } })).toBe('Shift · right')
   expect(pickerBindingLabel({ Single: { Key: { Hid: 'Escape' } } })).toBe('Esc')
   expect(pickerBindingLabel({ TapHold: [{ Key: { Hid: 'J' } }, { Key: { Hid: 'RAlt' } }, 0] })).toBe('J · Hold RAlt')
+})
+
+it('uses the tap face for picker icons without displaying a hold target', () => {
+  const enter = { Key: { Hid: 'Enter' } } as const
+  const cases: KeyAction[] = [
+    'Transparent',
+    'No',
+    { Single: enter },
+    { Tap: enter },
+    { Single: { KeyWithModifier: ['Left', NO_MODIFIERS] } },
+    { TapHold: [enter, 'No', 0] },
+    { TapHold: ['No', enter, 0] },
+    { Single: { Key: { Consumer: 'BrightnessUp' } } },
+    { Morse: 1 },
+  ]
+  for (const action of cases) expect(pickerIcon(action)).toBe(capLegend(action).icon)
 })

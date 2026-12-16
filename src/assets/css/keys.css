@@ -217,6 +217,20 @@
 }
 
 @media (hover: hover) {
+  .board-space:is([data-over-keys], [data-retain-layer]) {
+    transform: translateZ(0);
+
+    /* Reserve the rim while crossing the board so only the paint changes between keys. */
+    & .physical-key:where([data-state='rest']:not(:hover,:active,[data-drop]))::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      border: 1px solid transparent;
+    }
+  }
+
   .key-surface[data-state='rest']:enabled:hover, .key-parameter[aria-pressed='false']:hover {
     --key-depth: 30%;
     --key-light: 0.78;

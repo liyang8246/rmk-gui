@@ -1,10 +1,10 @@
 <script lang='ts'>
   import type { DeviceCapabilities, KeyAction, Rect } from '../rynk'
-  import Icon from '@iconify/svelte'
   import { aimKey } from '../lib/key-reflection'
   import { keyActionText } from '../lib/keycode'
   import { capLegend } from '../lib/legend'
   import { tapHoldProfileId } from '../lib/morse-profiles'
+  import KeyGlyph from './KeyGlyph.svelte'
 
   interface Props {
     action: KeyAction
@@ -82,7 +82,6 @@
     data-drop={dragOver || undefined}
     data-live={pressed || undefined}
     onpointerenter={aimKey}
-    onpointermove={aimKey}
     onpointerdown={aimKey}
     tabindex={i === 0 ? 0 : -1}
     aria-pressed={selected}
@@ -103,7 +102,7 @@
     {#if i === 0}
       <span class='key-engraving'>
         {#if legend.icon}
-          <Icon icon={legend.icon} width={iconSize} height={iconSize} />
+          <KeyGlyph icon={legend.icon} size={iconSize} />
         {:else}
           <span class={['key-letter', main.length > 1 && 'key-word', (main.length > 6 || legend.main === 'Caps Word') && `
             key-long

@@ -1,12 +1,14 @@
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const reducedEffects = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
 
-function followsPointer(event: PointerEvent) {
-  return event.pointerType !== 'touch' && !reducedEffects.matches && document.hasFocus()
+// Sampling the glint on entry and press avoids repainting the gradient on every pointer move.
+function showsGlint(event: PointerEvent) {
+  return event.pointerType !== 'touch' && !reducedEffects.matches
+    && document.hasFocus() && !document.documentElement.classList.contains('dark')
 }
 
 export function aimControl(event: PointerEvent) {
-  if (!followsPointer(event)) return
+  if (!showsGlint(event)) return
   const element = event.currentTarget as HTMLElement
   const rect = element.getBoundingClientRect()
   element.style.setProperty('--shine-x', `${100 * clamp((event.clientX - rect.left) / rect.width)}%`)
@@ -14,7 +16,7 @@ export function aimControl(event: PointerEvent) {
 }
 
 export function aimKey(event: PointerEvent) {
-  if (!followsPointer(event) || document.documentElement.classList.contains('dark')) return
+  if (!showsGlint(event)) return
   const key = event.currentTarget as HTMLElement
   const { rotation } = key.dataset
   const rect = key.getBoundingClientRect()

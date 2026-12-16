@@ -1,5 +1,6 @@
 <script lang='ts'>
   import type { DeviceCapabilities, KeyAction, Variant } from '../rynk'
+  import { onDestroy } from 'svelte'
   import { variantBounds } from '../lib/layout'
   import Keycap from './Keycap.svelte'
 
@@ -26,6 +27,33 @@
   let boxHeight = $state(0)
   let dragOver = $state<string | null>(null)
 
+  // Reuse the compositor layer across quick boundary crossings, without delaying a single exit.
+  const layerGraceMs = 350
+  let lastExit = -Infinity
+  let releaseLayer: number | undefined
+  let overKeys = $state(false)
+  let retainLayer = $state(false)
+
+  function enterKey(event: PointerEvent) {
+    if (overKeys || event.pointerType === 'touch') return
+    if ((event.target as Element).closest('.physical-key')) overKeys = true
+  }
+
+  function leaveBoard(event: PointerEvent) {
+    if (!overKeys || event.pointerType === 'touch') return
+    overKeys = false
+    if (event.timeStamp - lastExit < 2 * layerGraceMs) {
+      retainLayer = true
+      clearTimeout(releaseLayer)
+      releaseLayer = window.setTimeout(() => {
+        retainLayer = false
+      }, layerGraceMs)
+    }
+    lastExit = event.timeStamp
+  }
+
+  onDestroy(() => clearTimeout(releaseLayer))
+
   const bounds = $derived(variantBounds(variant))
   const pitch = 60
   const gap = 4.5
@@ -41,10 +69,21 @@
   })
   const originX = $derived(bounds.x - bounds.w / 2)
 
-  const cell = (row: number, col: number) => `${row},${col}`
+  const positions = $derived(variant.keys.map(({ row, col }) => `${row},${col}`))
+  // Diff the actions by matrix position so an edit invalidates just its own keycap.
+  const actions = $derived(variant.keys.map<KeyAction>(key => layer[key.row]?.[key.col] ?? 'Transparent'))
 </script>
 
-<div class='board-space' bind:clientWidth={boxWidth} bind:clientHeight={boxHeight}>
+<div
+  class='board-space'
+  role='presentation'
+  data-over-keys={overKeys || undefined}
+  data-retain-layer={retainLayer || undefined}
+  onpointerover={enterKey}
+  onpointerleave={leaveBoard}
+  bind:clientWidth={boxWidth}
+  bind:clientHeight={boxHeight}
+>
   {#if unit > 0}
     <div
       class='relative shrink-0'
@@ -53,8 +92,9 @@
       style:--unit={unit}
       style:--key-gap={Math.min(gap, unit / 4)}
     >
-      {#each variant.keys as key (cell(key.row, key.col))}
-        {@const action = layer[key.row]?.[key.col] ?? 'Transparent'}
+      {#each actions as action, i (positions[i])}
+        {@const key = variant.keys[i]!}
+        {@const position = positions[i]!}
         <Keycap
           {action}
           {caps}
@@ -64,12 +104,12 @@
           {originX}
           {originY}
           selected={selected?.row === key.row && selected?.col === key.col}
-          tested={marked?.has(cell(key.row, key.col)) ?? false}
-          dragOver={dragOver === cell(key.row, key.col)}
-          pressed={pressed?.has(cell(key.row, key.col)) ?? false}
+          tested={marked?.has(position) ?? false}
+          dragOver={dragOver === position}
+          pressed={pressed?.has(position) ?? false}
           onclick={() => onselect(key.row, key.col)}
           ondropaction={() => onassign(key.row, key.col)}
-          ondragstate={(over) => { dragOver = over ? cell(key.row, key.col) : null }}
+          ondragstate={(over) => { dragOver = over ? position : null }}
         />
       {/each}
 

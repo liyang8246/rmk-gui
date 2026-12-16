@@ -43,7 +43,8 @@
     aria-current={current ? 'page' : undefined}
     data-page={entry.id}
     aria-label={entry.label}
-    onpointermove={current ? aimControl : undefined}
+    onpointerenter={current ? aimControl : undefined}
+    onpointerdown={current ? aimControl : undefined}
     onclick={() => screens.go(entry.id)}
   >
     <Icon icon={entry.icon} width={16} height={16} />

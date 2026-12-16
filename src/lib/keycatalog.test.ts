@@ -1,7 +1,7 @@
 import type { DeviceCapabilities, HidKeyCode } from '../rynk'
 import { describe, expect, it } from 'vitest'
 import { actionCatalog, asAction } from './keycatalog'
-import { basicExtras, pickerGroups, slotKeys } from './picker-groups'
+import { basicExtras, indexPicker, pickerGroups, slotKeys } from './picker-groups'
 
 /// A stand-in for the firmware table: one code from each family the groups match.
 const HID = [
@@ -64,6 +64,18 @@ describe('actionCatalog', () => {
   it('offers one layer action per layer', () => {
     const layer = actionCatalog(CAPS, HID).find(g => g.name === 'Layer')!
     expect(layer.entries.filter(e => e.label.startsWith('MO '))).toHaveLength(2)
+  })
+
+  it('reuses the search index without mixing layer numbers or keypad sections', () => {
+    const groups = actionCatalog({ ...CAPS, num_layers: 11 }, ['Kp7', 'KpEqualAs400', 'NonusBackslash'])
+    const search = indexPicker(pickerGroups(groups))
+    const ids = (query: string) => search(query).flatMap(group => group.entries.map(entry => entry.id))
+    expect(ids('mo 1')).toEqual(['MO 1'])
+    expect(ids('mo 10')).toEqual(['MO 10'])
+    expect(ids('numpad')).toEqual(['Kp7'])
+    expect(ids('compatibility')).toEqual(['KpEqualAs400'])
+    expect(ids('non-us')).toEqual(['NonusBackslash'])
+    expect(ids('mo 1')).toEqual(['MO 1'])
   })
 
   it('lays the nine groups out in one order', () => {

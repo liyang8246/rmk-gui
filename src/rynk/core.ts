@@ -153,13 +153,21 @@ export async function probeVersion(link: JsByteLink, timeoutMs = PROBE_TIMEOUT_M
   }
 }
 
-let initializedCore: typeof import('./wasm/rynk_wasm.js') | undefined
+type Core = typeof import('./wasm/rynk_wasm.js')
+let initializedCore: Core | undefined
+let loadingCore: Promise<Core> | undefined
 
-async function loadCore(wasm?: BufferSource) {
-  const core = await import('./wasm/rynk_wasm.js')
-  await core.default(wasm ? { module_or_path: wasm } : undefined)
-  initializedCore = core
-  return core
+function loadCore(wasm?: BufferSource) {
+  // A connection and the key catalog can start before either has finished instantiating WASM.
+  loadingCore ??= import('./wasm/rynk_wasm.js').then(async (core) => {
+    await core.default(wasm ? { module_or_path: wasm } : undefined)
+    initializedCore = core
+    return core
+  }).catch((cause) => {
+    loadingCore = undefined
+    throw cause
+  })
+  return loadingCore
 }
 
 export function activeConnection(status: ConnectionStatus) {
@@ -169,9 +177,11 @@ export function activeConnection(status: ConnectionStatus) {
 /// `wasm` overrides where the module is fetched from. The browser default
 /// resolves it next to the JS glue, which Node's fetch cannot do (file: URL).
 export async function connectClient(link: JsByteLink, wasm?: BufferSource, timeoutMs?: number) {
-  import('./wasm/rynk_wasm.js').catch(() => {})
+  const loading = loadCore(wasm)
+  // Always settle the probe before surfacing a loader error or reusing the byte link.
+  loading.catch(() => {})
   const { major, minor } = await probeVersion(link, timeoutMs)
-  const core = await loadCore(wasm)
+  const core = await loading
   const client = await core.connect(link)
   return { client, major, minor }
 }
