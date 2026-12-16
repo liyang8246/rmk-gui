@@ -183,6 +183,16 @@ async function main() {
     })
     assert.deepEqual(edited, { stable: true, legends: ['A', 'Q', 'A'], restored: 'A' })
 
+    const candidate = page.locator('.candidate-key[aria-label="B"]')
+    const destination = board.locator('.physical-key[data-legend="W"]').first()
+    await candidate.dragTo(board, { targetPosition: { x: 2, y: 2 } })
+    await destination.dispatchEvent('drop')
+    assert.equal(await board.locator('.physical-key[data-legend="W"]').count(), 1, 'A cancelled drag must not leave a pending assignment')
+    await candidate.dragTo(destination)
+    await board.locator('.physical-key[data-legend="B"][aria-pressed="true"]').waitFor()
+    await page.locator('.history-tools [aria-label="Undo"]').click()
+    await destination.waitFor()
+
     await checkReflection('.desktop-nav-row[aria-current=page]', '--shine-x')
     await page.locator('[data-page=combos]').click()
     await checkReflection('.desktop-primary:enabled', '--shine-x')

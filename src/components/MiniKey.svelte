@@ -39,10 +39,10 @@
 
 <button
   class='key-surface candidate-key'
-  style='width: {width}px; height: {height}px; --key-radius: {Math.min(width, height) * 0.254}px'
+  style={width === 33 && height === 33 ? undefined : `width: ${width}px; height: ${height}px; --key-radius: ${Math.min(width, height) * 0.254}px`}
   type='button'
   aria-label={title ?? label}
-  onpointerenter={aimKey}
+  onpointerover={aimKey}
   onpointerdown={aimKey}
   data-candidate
   data-sign={icon?.startsWith('rmk:key-') || undefined}
@@ -51,8 +51,11 @@
   data-legend={label}
   {draggable}
   onclick={onpick}
-  ondragstart={() => { if (draggable) drag.start(action) }}
-  ondragend={() => drag.end()}
+  ondragstart={(event) => {
+    if (!draggable) return
+    drag.start(action)
+    event.currentTarget.addEventListener('dragend', () => drag.end(), { once: true })
+  }}
 >
   <!-- Plain keys only need one reactive branch when filtering a large list. -->
   {#if icon || side}

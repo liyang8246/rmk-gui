@@ -39,8 +39,11 @@ await core.default() // wasm-bindgen init (idempotent)
 client = await core.connect(l)
 ```
 
-Source: `connectVia` in `rynk/rynk-wasm/index.html`. `rmk-gui` runs the same
-sequence in `connectClient` (`src/rynk/core.ts`).
+The demo above uses `connectVia` in `rynk/rynk-wasm/index.html`. In
+`rmk-gui`, `connectClient` (`src/rynk/core.ts`) probes the device while its
+bundled wasm loads. Once wasm is initialized, new connections get the
+displayed version from the [driver handshake](./js-byte-link.md#the-version-probe)
+without a separate probe.
 
 `connect()` takes only the `JsByteLink` — the display label is the link's own
 required `label` property. The handshake sends `GetVersion` and

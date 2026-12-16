@@ -82,12 +82,12 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
   --row-height: 34px;
   font-feature-settings: "tnum";
   position: relative;
-  isolation: isolate;
+  z-index: 0;
   display: grid;
   flex: 1;
   min-height: 0;
   grid-template-columns: calc(var(--frame-inset) + var(--sidebar-width)) minmax(0, 1fr);
-  overflow: hidden;
+  min-width: 0;
   border-radius: calc(var(--frame-radius) + var(--frame-inset));
   background: rgb(245 244 243 / 77%);
   box-shadow: inset 0 1px white, inset 1px 0 #ffffff99, inset -1px 0 #ffffff99, inset 0 -1px #25354716;
@@ -115,7 +115,8 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
     0 0 0 0.5px rgb(37 53 71 / 6.6%);
 }
 
-.desktop-pane:not(.connect-page) { overflow: hidden; }
+/* The backplate already clips the workspace. Avoid nested rounded clips above the keyboard layer. */
+.connect-shell, .desktop-pane:not(.connect-page, .desktop-board-pane) { overflow: hidden; }
 .desktop-keymap .desktop-pane {
   --end-radius: calc(var(--frame-radius) + var(--frame-inset) - var(--pair-inset));
   border-radius: var(--pair-radius);
@@ -337,6 +338,8 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
 .desktop-tab[aria-checked='true'] .tab-face {
   background: linear-gradient(#ffffff16, #ffffff16), var(--white-face);
   box-shadow: var(--tab-lift);
+  /* Reuse the active tab's inset shadows when WebKit repaints the workspace. */
+  @supports (font: -apple-system-body) { will-change: transform; }
 }
 .desktop-tab[aria-checked='true'] .tab-face::before { display: none; }
 .desktop-tab:enabled:active .tab-face {
@@ -409,6 +412,8 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
 
 @utility board-toolbar {
   display: flex;
+  overflow: clip;
+  border-radius: var(--pair-radius) var(--end-radius) 0 0;
   flex: none;
   align-items: center;
   justify-content: space-between;

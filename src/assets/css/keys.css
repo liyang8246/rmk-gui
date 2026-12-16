@@ -137,6 +137,9 @@
 [data-legend='J'] .key-letter { position: relative; left: -0.25px; }
 .candidate-key[data-legend='J'] .key-letter { left: -0.13px; }
 @utility candidate-key {
+  width: 33px;
+  height: 33px;
+  --key-radius: calc(33px * 0.254);
   font-size: 12.5px;
   --key-shadow: 0 0.6px 2.4px rgb(33 43 57 / 10%);
 }

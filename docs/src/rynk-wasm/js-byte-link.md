@@ -31,9 +31,9 @@ each frame into fixed 32-byte HID reports — the zero padding decodes as empty
 COBS frames and is discarded, so WASM sees the same clean byte stream either
 way. No length-based reassembly is needed: `0x00` delimits frames.
 
-The version probe is not a link method. `probeVersion(link)` in
-`src/rynk/core.ts` runs over any `JsByteLink` before the wasm build is chosen
-(see [Lifecycle & Dead States](./lifecycle.md)).
+`connectClient(link)` in `src/rynk/core.ts` handles version discovery for any
+`JsByteLink`. See [The Version Probe](#the-version-probe) and
+[Lifecycle & Dead States](./lifecycle.md).
 
 ## BufferedLink
 
@@ -178,14 +178,18 @@ bulk endpoint exposes.
 
 ## The Version Probe
 
-`probeVersion(link)` sends a COBS-framed `GetVersion` (cmd `0x0001`, seq 1,
-empty payload) and scans delimited frames until the reply lands, skipping
-interleaved topic pushes. It runs under an **idle watchdog**, not a total cap:
-every answer rearms a 5s window, so a slow link that is still talking gets to
-keep going — only silence gives up. The watchdog covers the send as well:
-`sendReport`/`transferOut` can itself park forever on a granted device that is
-not actually speaking rynk, and a deadline that starts after the send never
-fires for it.
+While the bundled wasm loads, `probeVersion(link)` sends a COBS-framed
+`GetVersion` (cmd `0x0001`, seq 1, empty payload). It waits for the matching
+reply before handing the link to the driver.
+
+If wasm is already initialized, the driver requests the version and
+capabilities together. `watchVersion` reads the version from that exchange
+and passes the original chunks to the driver unchanged. This keeps a single
+reader even when a reply spans chunks or arrives alongside a topic push.
+
+Both paths start a five-second idle timer before sending and reset it on
+each incoming chunk. On the driver path it stays active until the handshake
+finishes, including the wait for capabilities.
 
 ## Why WebHID not Web Bluetooth
 

@@ -1,6 +1,7 @@
 import type { ConnectedDevice, TransportInfo } from '../rynk'
 import type { KeyboardError } from './keyboard'
 import { isTauri } from '@tauri-apps/api/core'
+import { catalog } from '../lib/catalog.svelte'
 import { toast } from '../lib/toast.svelte'
 import { canUseWebHid, canUseWebUsb, closeAllSessions, discover, requestHidDevice, requestUsbDevice, withDeadline } from '../rynk'
 import { explainKeyboardError, keyboardStore, toKeyboardError } from './keyboard'
@@ -20,6 +21,8 @@ const REENUMERATION_POLL_MS = 300
 
 async function connectWithDeadline(info: TransportInfo): Promise<ConnectedDevice> {
   const opening = info.connect()
+  // Start the picker while the transport opens. Workspace retries if the preload fails.
+  void catalog.load().catch(() => {})
   try {
     return await withDeadline(opening, OPEN_TIMEOUT_MS, 'connect timed out')
   }

@@ -1,4 +1,4 @@
-import type { ConnectionStatus } from './wasm/rynk_wasm.js'
+import type { ConnectionStatus, ProtocolVersion } from './wasm/rynk_wasm.js'
 
 export interface JsByteLink {
   send: (frame: Uint8Array) => Promise<void>
@@ -103,54 +103,81 @@ function versionRejected(code: number | undefined): Error {
   return new Error(`device rejected the version handshake (error ${code})`)
 }
 
-/// Frame: cmd=0x0001 LE, seq=1, empty payload; reply payload is [status, major, minor].
-export async function probeVersion(link: JsByteLink, timeoutMs = PROBE_TIMEOUT_MS) {
+// Observe the same byte stream as WASM. A separate reader could steal a capability or topic frame.
+async function watchVersion<T>(
+  link: JsByteLink,
+  timeoutMs: number,
+  connect: (peer: JsByteLink, ready: () => boolean) => Promise<T>,
+) {
+  let version: ProtocolVersion | undefined
+  let rx: Uint8Array = new Uint8Array(0)
   let timer: ReturnType<typeof setTimeout> | undefined
-  let expire: () => void = () => {}
-  const deadline = new Promise<never>((_res, rej) => {
-    expire = () => rej(transportError('version probe timed out'))
+  let fail!: (reason: unknown) => void
+  const deadline = new Promise<never>((_, reject) => {
+    fail = reject
   })
-  /// The watchdog: each call pushes the deadline out by a full window.
-  const arm = () => {
+  function arm() {
     clearTimeout(timer)
-    timer = setTimeout(expire, timeoutMs)
+    timer = setTimeout(() => fail(transportError('version probe timed out')), timeoutMs)
   }
-  // The race usually resolves first; keep the losers from surfacing as
-  // unhandled rejections.
-  deadline.catch(() => {})
-  try {
+
+  function inspect(chunk: Uint8Array) {
+    if (!chunk.length) throw transportError('link closed')
     arm()
-    // The watchdog covers the send too: WebHID's sendReport can itself park
-    // forever on a granted device that is not actually speaking rynk.
-    const sent = link.send(cobsEncode(new Uint8Array([GET_VERSION & 0xFF, GET_VERSION >> 8, 1])))
-    sent.catch(() => {})
-    await Promise.race([sent, deadline])
-    let rx: Uint8Array = new Uint8Array(0)
+    if (version) return
+    rx = rx.length ? concat(rx, chunk) : chunk
     for (;;) {
       const delim = rx.indexOf(0)
-      if (delim === -1) {
-        const received = link.recv()
-        received.catch(() => {})
-        const chunk = await Promise.race([received, deadline])
-        if (!chunk.length) throw transportError('link closed')
-        arm()
-        rx = concat(rx, chunk)
-        continue
-      }
+      if (delim === -1) return
       const frame = cobsDecode(rx.subarray(0, delim))
       rx = rx.subarray(delim + 1)
-      // Topic pushes can interleave; keep reading until the GetVersion reply lands.
-      if (frame.length > RYNK_HEADER_SIZE && frame[0] === (GET_VERSION & 0xFF) && frame[1] === GET_VERSION >> 8) {
-        // Waiting out the watchdog on a reply that already said no would report
-        // a silent device — the one thing this reply proves it is not.
-        if (frame[RYNK_HEADER_SIZE] !== RESULT_OK) throw versionRejected(frame[RYNK_HEADER_SIZE + 1])
-        if (frame.length >= 6) return { major: frame[4]!, minor: frame[5]! }
+      if (frame.length <= RYNK_HEADER_SIZE || frame[2] !== 1) continue
+      if ((frame[0]! | (frame[1]! << 8)) !== GET_VERSION) continue
+      if (frame[RYNK_HEADER_SIZE] !== RESULT_OK) throw versionRejected(frame[RYNK_HEADER_SIZE + 1])
+      if (frame.length >= 6) {
+        version = { major: frame[4]!, minor: frame[5]! }
+        return
       }
     }
   }
+
+  const peer: JsByteLink = {
+    label: link.label,
+    send: frame => Promise.race([link.send(frame), deadline]),
+    close: () => link.close(),
+    recv: async () => {
+      try {
+        const chunk = await Promise.race([link.recv(), deadline])
+        if (timer !== undefined) inspect(chunk)
+        return chunk
+      }
+      catch (error) {
+        // Preserve the device's rejection before the WASM transport maps it to a generic I/O error.
+        fail(error)
+        throw error
+      }
+    },
+  }
+  try {
+    arm()
+    const result = await Promise.race([connect(peer, () => !!version), deadline])
+    if (!version) throw transportError('missing version reply')
+    return { version, result }
+  }
   finally {
     clearTimeout(timer)
+    timer = undefined
+    peer.send = frame => link.send(frame)
+    peer.recv = () => link.recv()
   }
+}
+
+export async function probeVersion(link: JsByteLink, timeoutMs = PROBE_TIMEOUT_MS) {
+  const { version } = await watchVersion(link, timeoutMs, async (peer, ready) => {
+    await peer.send(cobsEncode(new Uint8Array([GET_VERSION & 0xFF, GET_VERSION >> 8, 1])))
+    while (!ready()) await peer.recv()
+  })
+  return version
 }
 
 type Core = typeof import('./wasm/rynk_wasm.js')
@@ -177,8 +204,14 @@ export function activeConnection(status: ConnectionStatus) {
 /// `wasm` overrides where the module is fetched from. The browser default
 /// resolves it next to the JS glue, which Node's fetch cannot do (file: URL).
 export async function connectClient(link: JsByteLink, wasm?: BufferSource, timeoutMs?: number) {
+  // Once loaded, the driver already requests the version and capabilities together.
+  if (initializedCore) {
+    const { version, result: client } = await watchVersion(link, timeoutMs ?? PROBE_TIMEOUT_MS, initializedCore.connect)
+    return { client, ...version }
+  }
+
+  // Run the first probe during loading and settle it before the driver takes over.
   const loading = loadCore(wasm)
-  // Always settle the probe before surfacing a loader error or reusing the byte link.
   loading.catch(() => {})
   const { major, minor } = await probeVersion(link, timeoutMs)
   const core = await loading
