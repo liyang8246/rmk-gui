@@ -44,6 +44,7 @@
     data-page={entry.id}
     aria-label={entry.label}
     onpointerenter={current ? aimControl : undefined}
+    onpointermove={current ? aimControl : undefined}
     onpointerdown={current ? aimControl : undefined}
     onclick={() => screens.go(entry.id)}
   >

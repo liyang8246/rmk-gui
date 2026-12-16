@@ -1,23 +1,43 @@
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const reducedEffects = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)')
 
-// Sampling the glint on entry and press avoids repainting the gradient on every pointer move.
-function showsGlint(event: PointerEvent) {
-  return event.pointerType !== 'touch' && !reducedEffects.matches
-    && document.hasFocus() && !document.documentElement.classList.contains('dark')
+let moveFrame: number | undefined
+
+function reflect(event: PointerEvent, paint: (node: HTMLElement, point: PointerEvent) => void) {
+  if (event.pointerType === 'touch' || reducedEffects.matches || !document.hasFocus()) return
+  if (document.documentElement.classList.contains('dark')) return
+
+  const node = event.currentTarget as HTMLElement
+  if (moveFrame !== undefined) cancelAnimationFrame(moveFrame)
+
+  // Keep the latest position per frame, but never delay entry or press feedback.
+  if (event.type === 'pointermove') {
+    moveFrame = requestAnimationFrame(() => {
+      moveFrame = undefined
+      paint(node, event)
+    })
+  }
+  else {
+    moveFrame = undefined
+    paint(node, event)
+  }
 }
 
 export function aimControl(event: PointerEvent) {
-  if (!showsGlint(event)) return
-  const element = event.currentTarget as HTMLElement
+  reflect(event, paintControl)
+}
+
+function paintControl(element: HTMLElement, event: PointerEvent) {
   const rect = element.getBoundingClientRect()
   element.style.setProperty('--shine-x', `${100 * clamp((event.clientX - rect.left) / rect.width)}%`)
   element.style.setProperty('--shine-y', `${76 * clamp((event.clientY - rect.top) / rect.height)}%`)
 }
 
 export function aimKey(event: PointerEvent) {
-  if (!showsGlint(event)) return
-  const key = event.currentTarget as HTMLElement
+  reflect(event, paintKey)
+}
+
+function paintKey(key: HTMLElement, event: PointerEvent) {
   const { rotation } = key.dataset
   const rect = key.getBoundingClientRect()
   const angle = Number(rotation ?? 0) * Math.PI / 180

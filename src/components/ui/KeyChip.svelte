@@ -52,6 +52,7 @@
     type='button'
     aria-label={title ?? label}
     onpointerenter={aimKey}
+    onpointermove={aimKey}
     onpointerdown={aimKey}
     {disabled}
     {onclick}
