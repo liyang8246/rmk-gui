@@ -27,6 +27,9 @@
   let boxHeight = $state(0)
   let dragOver = $state<string | null>(null)
 
+  // In Apple WebKit, promoting the board allocates a second large backing store on hover.
+  const promoteBoard = !CSS.supports('font', '-apple-system-body')
+
   // Reuse the compositor layer across quick boundary crossings, without delaying a single exit.
   const layerGraceMs = 350
   let lastExit = -Infinity
@@ -35,7 +38,7 @@
   let retainLayer = $state(false)
 
   function enterKey(event: PointerEvent) {
-    if (overKeys || event.pointerType === 'touch') return
+    if (!promoteBoard || overKeys || event.pointerType === 'touch') return
     if ((event.target as Element).closest('.physical-key')) overKeys = true
   }
 
