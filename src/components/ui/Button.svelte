@@ -31,7 +31,8 @@
   `, size === 'sm'
       ? `h-7`
       : `h-[30px]`, klass]}
-  onpointermove={variant === 'brand' ? aimControl : undefined}
+  onpointerenter={variant === 'brand' ? aimControl : undefined}
+  onpointerdown={variant === 'brand' ? aimControl : undefined}
   aria-describedby={title ? description : undefined}
   {disabled}
   {onclick}

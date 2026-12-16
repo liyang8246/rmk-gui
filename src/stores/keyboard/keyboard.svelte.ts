@@ -165,12 +165,15 @@ function macroBytes(macros: readonly MacroOp[][]): number {
 
 const MACRO_MEMORY_FULL = 'Not enough macro memory on this keyboard'
 
-async function fetchConfig(client: RynkClient, caps: DeviceCapabilities): Promise<KeyboardConfig> {
-  const [behavior, defaultLayer] = await readGroup(client, () => client.get_behavior(), () => client.get_default_layer())
+async function fetchConfig(
+  client: RynkClient,
+  caps: DeviceCapabilities,
+  initial?: [BehaviorConfig, number],
+): Promise<KeyboardConfig> {
+  const [behavior, defaultLayer] = initial ?? await readGroup(client, () => client.get_behavior(), () => client.get_default_layer())
   const keymap = await fetchKeymap(client, caps)
   const encoders = await fetchEncoders(client, caps)
-  const combos = await client.read_all_combos()
-  const morses = await client.read_all_morses()
+  const [combos, morses] = await readGroup(client, () => client.read_all_combos(), () => client.read_all_morses())
   const forks = await readSlots(client, caps.max_forks, async (i) => {
     try {
       return await client.get_fork(i)
@@ -317,10 +320,15 @@ class KeyboardStoreClass {
       }
       session.topicLoop = this.startTopicLoop(client)
 
-      const info = await client.get_device_info()
       const capabilities = await client.get_capabilities()
-      const layout = await client.get_layout()
-      const newConfig = await fetchConfig(client, capabilities)
+      const [info, layout, behavior, defaultLayer] = await readGroup(
+        client,
+        () => client.get_device_info(),
+        () => client.get_layout(),
+        () => client.get_behavior(),
+        () => client.get_default_layer(),
+      )
+      const newConfig = await fetchConfig(client, capabilities, [behavior, defaultLayer])
       const newStatus = await fetchStatus(client, capabilities)
 
       const newDevice: KeyboardDevice = {

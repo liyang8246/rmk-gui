@@ -82,7 +82,7 @@ async function main() {
   let browser
   try {
     browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
-    const page = await browser.newPage({ viewport: { width: 1360, height: 820 }, deviceScaleFactor: 2 })
+    const page = await browser.newPage({ viewport: { width: 1360, height: 820 }, deviceScaleFactor: 2, colorScheme: 'light', reducedMotion: 'no-preference' })
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Performance.enable')
     const samples = []
@@ -90,6 +90,112 @@ async function main() {
       await page.goto(server.resolvedUrls.local[0])
       samples.push(await measure(page, cdp))
     }
+    const viewport = page.locator('.desktop-docked-picker .picker-scroll')
+    const bounds = await viewport.boundingBox()
+    await page.mouse.move(bounds.x + 3, bounds.y + bounds.height / 2)
+    await page.mouse.wheel(0, 120)
+    await page.waitForFunction(() => document.querySelector('.picker-scroll').scrollTop > 0)
+    const candidates = viewport.locator('.candidate-key')
+    for (const button of [candidates.last(), candidates.first()]) {
+      await button.focus()
+      const visible = await button.evaluate((key) => {
+        const rect = key.getBoundingClientRect()
+        return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button') === key
+      })
+      assert.ok(visible, 'A focused picker key should be reachable after scrolling')
+    }
+    const picker = await page.evaluate(async () => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+      const basic = document.querySelector('.basic-keyboard')
+      const scroll = document.querySelector('.picker-scroll')
+      const input = document.querySelector('input[type=search]')
+      const search = async (value) => {
+        input.value = value
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        await frame()
+      }
+      scroll.scrollTop = scroll.scrollHeight
+      const initial = scroll.scrollTop
+      await search('a')
+      const top = scroll.scrollTop
+      const resultsOnly = !basic.isConnected && !!document.querySelector('.picker-results .candidate-key')
+      await search('arrow')
+      await search('')
+      return { initial, top, resultsOnly, restored: basic === document.querySelector('.basic-keyboard') }
+    })
+    assert.ok(picker.initial > 0)
+    assert.equal(picker.top, 0, 'Search should reset a scroll made in the same frame')
+    assert.ok(picker.resultsOnly, 'Only matching keys should be in the document while searching')
+    assert.ok(picker.restored, 'Clearing search should reuse the basic keyboard')
+    async function checkReflection(selector, property) {
+      const control = page.locator(selector).first()
+      await control.scrollIntoViewIfNeeded()
+      const { x, y, width, height } = await control.boundingBox()
+      await page.mouse.move(0, 0)
+      await page.mouse.move(x + width * 0.25, y + height / 2)
+      const reflection = () => control.evaluate((node, name) => node.style.getPropertyValue(name), property)
+      const entry = await reflection()
+      assert.ok(entry, `Entering ${selector} should set the highlight`)
+      await page.mouse.move(x + width * 0.75, y + height / 2, { steps: 12 })
+      assert.ok(await control.evaluate(node => node.matches(':hover')))
+      assert.equal(await reflection(), entry, `Moving inside ${selector} should not repaint its highlight`)
+    }
+    const board = page.locator('.board-space')
+    await page.mouse.move(0, 0)
+    const { x, y } = await board.boundingBox()
+    await page.mouse.move(x + 2, y + 2)
+    assert.deepEqual(
+      await board.evaluate(node => [node.matches(':hover'), !!node.querySelector('.physical-key:hover'), getComputedStyle(node).transform]),
+      [true, false, 'none'],
+      'Moving over an empty board margin should not allocate a keyboard layer',
+    )
+    await checkReflection('.physical-key[data-legend="A"]', '--aim-x')
+    await page.mouse.move(x + 2, y + 2)
+    assert.ok(await board.evaluate(node => getComputedStyle(node).transform !== 'none'), 'Keep the board layer between keys')
+    await page.mouse.move(0, 0)
+    await board.locator('.physical-key[data-legend="A"]').first().hover()
+    await page.mouse.move(0, 0)
+    assert.deepEqual(
+      await board.evaluate(node => [node.matches(':hover'), getComputedStyle(node).transform !== 'none']),
+      [false, true],
+      'Rapid exits should clear hover but reuse the board layer',
+    )
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.board-space')).transform === 'none', null, { timeout: 2000 })
+
+    await checkReflection('.candidate-key[aria-label="A"]', '--aim-x')
+    const edited = await board.evaluate(async (node) => {
+      const key = node.querySelector('.physical-key[data-legend="Q"]')
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+      const legends = []
+      key.click()
+      await frame()
+      for (const selector of ['.candidate-key[aria-label="A"]', '[aria-label="Undo"]', '[aria-label="Redo"]']) {
+        document.querySelector(selector).click()
+        await frame()
+        legends.push(key.dataset.legend)
+      }
+      const layers = document.querySelectorAll('.layer-strip button')
+      for (const layer of [layers[1], layers[0]]) {
+        layer.click()
+        await frame()
+      }
+      return { stable: node.contains(key), legends, restored: key.dataset.legend }
+    })
+    assert.deepEqual(edited, { stable: true, legends: ['A', 'Q', 'A'], restored: 'A' })
+
+    const candidate = page.locator('.candidate-key[aria-label="B"]')
+    const destination = board.locator('.physical-key[data-legend="W"]').first()
+    await candidate.dragTo(board, { targetPosition: { x: 2, y: 2 } })
+    await destination.dispatchEvent('drop')
+    assert.equal(await board.locator('.physical-key[data-legend="W"]').count(), 1, 'A cancelled drag must not leave a pending assignment')
+    await candidate.dragTo(destination)
+    await board.locator('.physical-key[data-legend="B"][aria-pressed="true"]').waitFor()
+    await page.locator('.history-tools [aria-label="Undo"]').click()
+    await destination.waitFor()
+
+    await checkReflection('.desktop-nav-row[aria-current=page]', '--shine-x')
+    await page.locator('[data-page=combos]').click()
+    await checkReflection('.desktop-primary:enabled', '--shine-x')
     const median = Object.fromEntries(Object.keys(samples[0]).map((key) => {
       const sorted = samples.map(sample => sample[key]).sort((a, b) => a - b)
       return [key, Number(sorted[Math.floor(sorted.length / 2)].toFixed(2))]

@@ -1,6 +1,6 @@
 import type { JsByteLink } from './core'
-import { describe, expect, it } from 'vitest'
-import { cobsDecode, cobsEncode, probeVersion } from './core'
+import { describe, expect, it, vi } from 'vitest'
+import { cobsDecode, cobsEncode, connectClient, keycodeTables, probeVersion } from './core'
 
 /// Round-trip helper: cobsEncode emits a trailing delimiter, cobsDecode wants it gone.
 function roundTrip(bytes: number[]): number[] {
@@ -91,6 +91,19 @@ describe('probeVersion', () => {
     }
   })
 
+  it('does not consume another reply when a timed out send completes late', async () => {
+    const link = fakeLink([])
+    const receive = vi.spyOn(link, 'recv')
+    let finish!: () => void
+    link.send = () => new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    await expect(probeVersion(link, 10)).rejects.toThrow('version probe timed out')
+    finish()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(receive).not.toHaveBeenCalled()
+  })
+
   it('keeps waiting as long as the device keeps talking', async () => {
     // The window is idle time, not a cap on the whole probe: ten topic pushes
     // 20ms apart blow far past a 100ms total budget, and only then does the
@@ -131,4 +144,91 @@ describe('probeVersion', () => {
       'device rejected the version handshake (error 7)',
     )
   })
+})
+
+const wasm = vi.hoisted(() => ({ default: vi.fn(), connect: vi.fn() }))
+vi.mock('./wasm/rynk_wasm.js', () => ({
+  ...wasm,
+  all_hid_keycodes: () => [],
+  hid_keycode_values: () => [],
+  all_consumer_keys: () => [],
+  all_system_control_keys: () => [],
+}))
+
+it('loads WASM during discovery, retries a failed load and shares initialization with the catalog', async () => {
+  const link = fakeLink([])
+  let reply!: (data: Uint8Array) => void
+  link.recv = () => new Promise((resolve) => {
+    reply = resolve
+  })
+  wasm.default.mockRejectedValueOnce(new Error('load failed'))
+  const pending = connectClient(link)
+  await vi.waitFor(() => expect(wasm.default).toHaveBeenCalledOnce())
+  expect(wasm.connect).not.toHaveBeenCalled()
+  reply(versionReply(1, 1, 0))
+  await expect(pending).rejects.toThrow('load failed')
+
+  let finish!: () => void
+  wasm.default.mockReturnValueOnce(new Promise<void>((resolve) => {
+    finish = resolve
+  }))
+  const retry = connectClient(fakeLink([versionReply(1, 1, 0)]))
+  const catalog = keycodeTables()
+  await vi.waitFor(() => expect(wasm.default).toHaveBeenCalledTimes(2))
+  expect(wasm.connect).not.toHaveBeenCalled()
+  finish()
+  await expect(retry).resolves.toMatchObject({ major: 1, minor: 0 })
+  await expect(catalog).resolves.toMatchObject({ hid: [] })
+  expect(wasm.connect).toHaveBeenCalledOnce()
+  expect(wasm.default).toHaveBeenCalledTimes(2)
+})
+
+describe('connecting with the core already loaded', () => {
+  it('uses the real handshake bytes once and leaves the rest of the stream intact', async () => {
+    await keycodeTables()
+    const topic = cobsEncode(new Uint8Array([0x10, 0x80, 0, 0, 9]))
+    const version = versionReply(1, 1, 2)
+    const caps = cobsEncode(new Uint8Array([2, 0, 2, 0, 42]))
+    const stale = cobsEncode(new Uint8Array([1, 0, 71, 0, 9, 9]))
+    const chunks = [
+      new Uint8Array([...stale, ...topic, ...version.subarray(0, 3)]),
+      new Uint8Array([...version.subarray(3), ...caps]),
+    ]
+    const link = fakeLink([...chunks, topic])
+    const request = cobsEncode(new Uint8Array([1, 0, 1]))
+    const client = { ready: true }
+    let session!: JsByteLink
+    wasm.connect.mockImplementationOnce(async (peer: JsByteLink) => {
+      session = peer
+      await peer.send(request)
+      expect(await peer.recv()).toEqual(chunks[0])
+      expect(await peer.recv()).toEqual(chunks[1])
+      return client
+    })
+    await expect(connectClient(link)).resolves.toEqual({ client, major: 1, minor: 2 })
+    expect(link.sent).toEqual([request])
+    await expect(session.recv()).resolves.toEqual(topic)
+  })
+
+  it('preserves the dongle rejection even if the driver reports a generic I/O failure', async () => {
+    await keycodeTables()
+    const rejected = cobsEncode(new Uint8Array([1, 0, 1, 1, 1]))
+    wasm.connect.mockImplementationOnce(async (peer: JsByteLink) => {
+      await peer.recv().catch(() => {})
+      throw new Error('I/O')
+    })
+    await expect(connectClient(fakeLink([rejected]), undefined, 50)).rejects.toThrow('NotReady')
+  })
+
+  it('keeps the idle watchdog armed while the capability reply is outstanding', async () => {
+    await keycodeTables()
+    const link = fakeLink([])
+    let calls = 0
+    link.recv = async () => ++calls === 1 ? versionReply(1, 1, 0) : new Promise<Uint8Array>(() => {})
+    wasm.connect.mockImplementationOnce(async (peer: JsByteLink) => {
+      await peer.recv()
+      await peer.recv()
+    })
+    await expect(connectClient(link, undefined, 10)).rejects.toMatchObject({ name: 'TransportError' })
+  }, 600)
 })

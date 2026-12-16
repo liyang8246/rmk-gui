@@ -421,6 +421,77 @@ describe('demo keyboard', () => {
 })
 
 describe('connect', () => {
+  it.each([4, 2, undefined])('fills the first read window with independent configuration fields (%s)', async (window) => {
+    const client = new FakeClient()
+    client.max_in_flight = window
+    const info = client.get_device_info.bind(client)
+    let first: string[] = []
+    client.get_device_info = async () => {
+      const result = await info()
+      first = client.calls.slice(client.calls.indexOf('get_device_info'))
+      return result
+    }
+    await connected(client)
+
+    const fields = ['get_device_info', 'get_layout', 'get_behavior', 'get_default_layer']
+    expect(first).toEqual(fields.slice(0, window ?? 1))
+    for (const field of fields) expect(client.calls.filter(call => call === field)).toHaveLength(1)
+    expect(keyboardStore.config?.defaultLayer).toBe(client.defaultLayer)
+  })
+
+  it.each([4, undefined])('respects the read window for device info and layout (%s)', async (window) => {
+    const client = new FakeClient()
+    client.max_in_flight = window
+    const getInfo = client.get_device_info.bind(client)
+    let pending = false
+    let attempts = 0
+    client.get_device_info = async () => {
+      pending = true
+      const info = await getInfo()
+      pending = false
+      return info
+    }
+    client.get_layout = async () => {
+      attempts++
+      if (pending) throw rejection('Rejected', 'device rejected Busy')
+      return client.layout
+    }
+
+    await connected(client)
+    expect(attempts).toBe(window ? 2 : 1)
+    expect(client.calls.filter(c => c === 'get_device_info')).toHaveLength(1)
+    expect(keyboardStore.device?.layout).toEqual(client.layout)
+  })
+
+  it.each([4, 1, undefined])('reads combo and morse tables together only with a read window (%s)', async (window) => {
+    const client = new FakeClient()
+    client.max_in_flight = window
+    client.caps = { ...CAPS, max_combos: 1, max_morses: 1 }
+    client.combos = [{ actions: [], output: 'No', layer: undefined }]
+    client.morses = [emptyMorse()]
+    const readCombos = client.read_all_combos.bind(client)
+    const readMorses = client.read_all_morses.bind(client)
+    let pending = false
+    const attempts: boolean[] = []
+    client.read_all_combos = async () => {
+      pending = true
+      const result = await readCombos()
+      pending = false
+      return result
+    }
+    client.read_all_morses = async () => {
+      attempts.push(pending)
+      if (pending) throw rejection('Rejected', 'device rejected Busy')
+      return readMorses()
+    }
+
+    await connected(client)
+    expect(attempts).toEqual(window === 4 ? [true, false] : [false])
+    expect(client.calls.filter(call => call === 'read_all_combos')).toHaveLength(1)
+    expect(keyboardStore.config?.combos).toEqual(client.combos)
+    expect(keyboardStore.config?.morses).toEqual(client.morses)
+  })
+
   it('uses the probed version and reads at most four macro slots at once, in slot order', async () => {
     const client = new FakeClient()
     client.caps = { ...CAPS, max_macros: 9 }

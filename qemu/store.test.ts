@@ -18,6 +18,22 @@ const WASM = readFileSync(new URL('../src/rynk/wasm/rynk_wasm_bg.wasm', import.m
 
 let qemu: ChildProcess
 let sock: net.Socket
+let initialTransfers: number[][]
+
+// A write can contain a leading sync delimiter or several COBS frames.
+function commandsIn(packet: Uint8Array) {
+  const commands: number[] = []
+  let start = 0
+  for (const [end, byte] of packet.entries()) {
+    if (byte !== 0) continue
+    if (start < end) {
+      const frame = cobsDecode(packet.subarray(start, end))
+      commands.push(frame[0]! | (frame[1]! << 8))
+    }
+    start = end + 1
+  }
+  return commands
+}
 
 /// Deep copy that reads through the store's $state proxies.
 function snapshot<T>(value: T): T {
@@ -32,8 +48,25 @@ beforeAll(async () => {
   const fixture = await spawnQemu()
   qemu = fixture.qemu
   sock = await dial(fixture.port, 30_000)
-  const result = await keyboardStore.initStore({ link: socketLink(sock), label: 'qemu' })
+  const link = socketLink(sock)
+  const sends = vi.spyOn(link, 'send')
+  const result = await keyboardStore.initStore({ link, label: 'qemu' })
+  initialTransfers = sends.mock.calls.map(([packet]) => commandsIn(packet))
+  sends.mockRestore()
   expect(result.isOk()).toBe(true)
+})
+
+it('uses the loaded driver handshake for the displayed protocol version', () => {
+  const initialCommands = initialTransfers.flat()
+  expect(initialCommands.filter(cmd => cmd === 0x0001)).toHaveLength(1)
+  expect(initialCommands.filter(cmd => cmd === 0x0002)).toHaveLength(1)
+  expect(keyboardStore.device?.version).toEqual({ major: 0, minor: 3 })
+})
+
+it('reads the fixture keymap pages in one transfer during initialization', () => {
+  const reads = initialTransfers.filter(commands => commands.includes(0x0107))
+  expect(reads).toHaveLength(1)
+  expect(reads[0]!.filter(cmd => cmd === 0x0107).length).toBeGreaterThan(1)
 })
 
 afterAll(async () => {
@@ -232,13 +265,7 @@ it('sends only GetLayout when the physical mapping differs on the same matrix', 
   try {
     const result = await keyboardStore.importConfig(alien)
     expect(result._unsafeUnwrapErr()).toMatchObject({ type: 'invalid', cause: expect.stringMatching(/layout/i) })
-    const commands = writes.mock.calls.flatMap(([packet]) => {
-      const frame = packet as Uint8Array
-      // The driver sends a lone COBS delimiter when its transmit loop starts.
-      if (frame.length === 1 && frame[0] === 0) return []
-      const header = cobsDecode(frame.subarray(0, -1))
-      return [header[0]! | (header[1]! << 8)]
-    })
+    const commands = writes.mock.calls.flatMap(([packet]) => commandsIn(packet as Uint8Array))
     expect(new Set(commands)).toEqual(new Set([0x0009]))
   }
   finally {

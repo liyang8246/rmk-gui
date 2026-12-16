@@ -6,7 +6,7 @@
   import { revealActiveTab } from '../lib/active-tab'
   import { catalog } from '../lib/catalog.svelte'
   import { actionCatalog, asAction, asHidKey } from '../lib/keycatalog'
-  import { basicExtras, categoryRows, pickerGroups, pickerLabel, pickerWidth, searchGroups } from '../lib/picker-groups'
+  import { basicExtras, categoryRows, indexPicker, pickerGroups, pickerLabel, pickerWidth } from '../lib/picker-groups'
   import { keyboardStore } from '../stores'
   import AdvancedBuilder from './AdvancedBuilder.svelte'
   import KeyboardBasic from './KeyboardBasic.svelte'
@@ -45,6 +45,7 @@
   let query = $state('')
   let role = $state<'tap' | 'hold'>('tap')
   let body: HTMLDivElement
+  let scrollFrame: number | undefined
 
   const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
   const groups = $derived.by(() => pickerGroups(actionCatalog(caps, catalog.hid, morseSlots))
@@ -64,8 +65,9 @@
   const building = $derived(group === 'Modifiers' || group === 'Tap & Hold')
   const searching = $derived(Boolean(needle) && !building)
   const current = $derived(TABS.find(t => t.name === group)?.groups ?? [])
+  const search = $derived(indexPicker(groups))
   const shown = $derived.by<CatalogGroup[]>(() => {
-    if (needle) return searchGroups(groups, needle)
+    if (needle) return search(needle)
     return building ? groups : groups.filter(g => (current as readonly string[]).includes(g.name))
   })
   const presets = $derived.by(() => {
@@ -76,12 +78,34 @@
   const choices = $derived(categoryRows(group, groups))
   const layers = $derived(groups.find(g => g.name === 'Layer')?.entries ?? [])
 
+  function resetScroll() {
+    if (scrollFrame !== undefined) return
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = undefined
+      body.scrollTo(0, 0)
+    })
+  }
+
+  function attachScroll(node: HTMLDivElement) {
+    body = node
+    return () => {
+      if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame)
+    }
+  }
+
+  // Keep the basic keys mounted but outside the focus and drag targets while filtering.
+  function parkBasicKeys(node: HTMLElement) {
+    const stored = document.createDocumentFragment()
+    stored.append(...node.childNodes)
+    return () => node.append(stored)
+  }
+
   function selectGroup(name: string) {
     if (!name) return
     group = name
     query = ''
     role = 'tap'
-    body?.scrollTo(0, 0)
+    resetScroll()
   }
 
   function pickHid(code: HidKeyCode) {
@@ -141,15 +165,24 @@
         placeholder={group === 'Tap & Hold' ? `Search ${role} actions` : 'Search keys'}
         aria-label={group === 'Tap & Hold' ? `Search ${role} actions` : 'Search keys'}
         bind:value={query}
-        oninput={() => body?.scrollTo(0, 0)}
+        oninput={resetScroll}
       />
       {#if query}
-        <IconBtn icon='lucide:x' title='Clear search' size={22} onclick={() => (query = '')} />
+        <IconBtn icon='lucide:x' title='Clear search' size={22} onclick={() => {
+          query = ''
+          resetScroll()
+        }} />
       {/if}
     </div>
   </div>
 
-  <div class='picker-scroll' {@attach (node) => { body = node }}>
+  <div class='picker-scroll' {@attach attachScroll}>
+    {#if catalog.hid.length && group === 'Basic'}
+      <div class='picker-column' {@attach searching ? parkBasicKeys : undefined}>
+        <KeyboardBasic onpick={pickHid} current={!panel && binding ? asHidKey(binding) : null} />
+        {@render rows(extra, true)}
+      </div>
+    {/if}
     {#if catalog.hid.length === 0}
       <p class='picker-column text-xs text-muted-foreground'>Loading keycodes…</p>
     {:else if building}
@@ -158,14 +191,9 @@
                          onslot={(next) => {
                            role = next
                            query = ''
-                           body?.scrollTo(0, 0)
+                           resetScroll()
                          }} />
       {/key}
-    {:else if group === 'Basic' && !searching}
-      <div class='picker-column'>
-        <KeyboardBasic onpick={pickHid} current={!panel && binding ? asHidKey(binding) : null} />
-        {@render rows(extra, true)}
-      </div>
     {:else if group === 'One-shot' && !searching}
       <div class='picker-column one-shot-list'>
         {#each ['Left', 'Right'] as side (side)}
@@ -187,14 +215,16 @@
       <div class='picker-column'>
         <LayerPicker entries={layers} current={currentAction} draggable onpick={entry => onpick(entry.action)} />
       </div>
-    {:else if shown.length === 0}
-      <p class='picker-column text-xs text-muted-foreground'>
-        {searching ? 'No matching keys.' : 'No keys available.'}
-      </p>
-    {:else}
-      <div class={searching ? 'picker-results' : 'picker-column'}>
-        {@render rows(searching ? shown : choices, searching)}
-      </div>
+    {:else if searching || group !== 'Basic'}
+      {#if shown.length === 0}
+        <p class='picker-column text-xs text-muted-foreground'>
+          {searching ? 'No matching keys.' : 'No keys available.'}
+        </p>
+      {:else}
+        <div class={searching ? 'picker-results' : 'picker-column'}>
+          {@render rows(searching ? shown : choices, searching)}
+        </div>
+      {/if}
     {/if}
   </div>
 </div>

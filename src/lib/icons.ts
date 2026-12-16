@@ -2,6 +2,14 @@ import type { IconifyJSON } from '@iconify/svelte'
 import { addCollection } from '@iconify/svelte'
 import icons from './icons.json'
 
+function glyph(path: string, arrow = false) {
+  const transform = arrow ? 'scale(1.5)' : undefined
+  const strokeWidth = arrow ? 1.37 : undefined
+  const attributes = arrow ? ` transform="${transform}" stroke-width="${strokeWidth}"` : ''
+  const body = `<g${attributes} fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></g>`
+  return { body, path, transform, strokeWidth }
+}
+
 const desktopIcons = {
   'clock-3': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.23" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="8" cy="8" r="6.14"/><path d="M8 4.5v3.85l2.45 1.4"/></g>' },
   'usb': { body: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.78"><circle cx="10" cy="7" r="1"/><circle cx="4" cy="20" r="1"/><path d="M4.7 19.3L19 5m2-2l-3 1l2 2ZM9.26 7.68L5 12l2 5m3-3l5 2l3.5-3.5"/><path d="m18 12l1-1l1 1l-1 1Z"/></g>' },
@@ -21,10 +29,10 @@ const desktopIcons = {
   'undo-2': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M5.9 3 2.15 6.55l3.75 3.53M2.6 6.55h7.18a3.24 3.24 0 1 1 0 6.48H8.2"/></g>' },
   'redo-2': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M10.1 3l3.75 3.55-3.75 3.53m3.3-3.53H6.22a3.24 3.24 0 1 0 0 6.48H7.8"/></g>' },
   'search': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.46" stroke-linecap="round" stroke-linejoin="round" fill="none"><circle cx="6.76" cy="6.76" r="4.82"/><path d="m10.35 10.35 3.79 3.79"/></g>' },
-  'arrow-right': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.37" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M2.15 8h11.7M9 3.15 13.85 8 9 12.85"/></g>' },
-  'arrow-up': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.37" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M8 13.85V2.15M3.15 7 8 2.15 12.85 7"/></g>' },
-  'arrow-left': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.37" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M13.85 8H2.15M7 3.15 2.15 8 7 12.85"/></g>' },
-  'arrow-down': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.37" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M8 2.15v11.7m-4.85-4.85L8 13.85 12.85 9"/></g>' },
+  'arrow-right': glyph('M2.15 8h11.7M9 3.15 13.85 8 9 12.85', true),
+  'arrow-up': glyph('M8 13.85V2.15M3.15 7 8 2.15 12.85 7', true),
+  'arrow-left': glyph('M13.85 8H2.15M7 3.15 2.15 8 7 12.85', true),
+  'arrow-down': glyph('M8 2.15v11.7m-4.85-4.85L8 13.85 12.85 9', true),
   'plus': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M8 2.45v11.1M2.45 8h11.1"/></g>' },
   'star': { body: '<path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.78" d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/>' },
   'chevron-down': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.61" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m3.55 5.95 4.45 4.28 4.45-4.28"/></g>' },
@@ -34,11 +42,19 @@ const desktopIcons = {
   'grip-vertical': { body: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.78"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></g>' },
   'check': { body: '<g transform="scale(1.5)" stroke="currentColor" stroke-width="1.58" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m2.7 8.4 3.21 3.45L13.45 4"/></g>' },
   'refresh-cw': { body: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.78"><path d="M3 12a9 9 0 0 1 9-9a9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5m5 4a9 9 0 0 1-9 9a9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></g>' },
-  'key-backspace': { body: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9.3 4.8h10.1a2.2 2.2 0 0 1 2.2 2.2v10a2.2 2.2 0 0 1-2.2 2.2H9.3a2.4 2.4 0 0 1-1.9-.9l-4.7-5a1.9 1.9 0 0 1 0-2.6l4.7-5a2.4 2.4 0 0 1 1.9-.9Z"/><path d="m11.2 9.2 5.6 5.6m0-5.6-5.6 5.6"/></g>' },
-  'key-enter': { body: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 4.8v8a1.7 1.7 0 0 1-1.7 1.7H3.6m5.2-5.2-5.2 5.2 5.2 5.2"/></g>' },
-  'key-tab': { body: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3.3 12h13.1M11 6.4l5.6 5.6-5.6 5.6M20.4 5.5v13"/></g>' },
-  'key-space': { body: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2.4 9.4v5.4h19.2V9.4"/></g>' },
-  'key-shift': { body: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20h8v-8h4.7L12 3 3.3 12H8z"/></g>' },
+  'key-backspace': glyph('M9.3 4.8h10.1a2.2 2.2 0 0 1 2.2 2.2v10a2.2 2.2 0 0 1-2.2 2.2H9.3a2.4 2.4 0 0 1-1.9-.9l-4.7-5a1.9 1.9 0 0 1 0-2.6l4.7-5a2.4 2.4 0 0 1 1.9-.9ZM11.2 9.2l5.6 5.6m0-5.6-5.6 5.6'),
+  'key-enter': glyph('M20.5 4.8v8a1.7 1.7 0 0 1-1.7 1.7H3.6m5.2-5.2-5.2 5.2 5.2 5.2'),
+  'key-tab': glyph('M3.3 12h13.1M11 6.4l5.6 5.6-5.6 5.6M20.4 5.5v13'),
+  'key-space': glyph('M2.4 9.4v5.4h19.2V9.4'),
+  'key-shift': glyph('M8 20h8v-8h4.7L12 3 3.3 12H8z'),
+}
+
+type Glyph = Extract<keyof typeof desktopIcons, `key-${string}` | `arrow-${string}`>
+export type KeyIcon = `rmk:${Glyph}`
+
+// Only the bundled, fixed-size keyboard artwork is used on keycaps.
+export function keyGlyph(icon: KeyIcon) {
+  return desktopIcons[icon.slice(4) as Glyph]
 }
 
 /// Without this, `@iconify/svelte` resolves every icon over the network from

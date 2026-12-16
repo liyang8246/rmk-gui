@@ -137,6 +137,9 @@
 [data-legend='J'] .key-letter { position: relative; left: -0.25px; }
 .candidate-key[data-legend='J'] .key-letter { left: -0.13px; }
 @utility candidate-key {
+  width: 33px;
+  height: 33px;
+  --key-radius: calc(33px * 0.254);
   font-size: 12.5px;
   --key-shadow: 0 0.6px 2.4px rgb(33 43 57 / 10%);
 }
@@ -217,6 +220,20 @@
 }
 
 @media (hover: hover) {
+  .board-space:is([data-over-keys], [data-retain-layer]) {
+    transform: translateZ(0);
+
+    /* Reserve the rim while crossing the board so only the paint changes between keys. */
+    & .physical-key:where([data-state='rest']:not(:hover,:active,[data-drop]))::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      border: 1px solid transparent;
+    }
+  }
+
   .key-surface[data-state='rest']:enabled:hover, .key-parameter[aria-pressed='false']:hover {
     --key-depth: 30%;
     --key-light: 0.78;

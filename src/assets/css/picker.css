@@ -47,6 +47,12 @@
   overscroll-behavior: contain;
 }
 @utility picker-column { width: min(100% - 42px, 842px); min-width: 0; margin-inline: auto; }
+/* WebKit can reuse the column while resizing. Chromium shifts fractional key positions on a separate layer. */
+@supports (font: -apple-system-body) {
+  .desktop-docked-picker .picker-scroll > .picker-column:has(> .basic-keyboard) {
+    will-change: transform;
+  }
+}
 @utility basic-keyboard { padding: 8.5px 0 8px; }
 @utility basic-layout {
   display: flex;

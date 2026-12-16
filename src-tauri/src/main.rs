@@ -15,7 +15,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             usb::rynk_discover_usb, ble::rynk_discover_ble, tcp::rynk_discover_tcp,
             usb::rynk_connect_usb, ble::rynk_connect_ble, tcp::rynk_connect_tcp,
-            transport::rynk_send, transport::rynk_recv, transport::rynk_close,
+            transport::rynk_send, transport::rynk_recv, transport::rynk_stream, transport::rynk_close,
             transport::rynk_close_all,
         ])
         .run(tauri::generate_context!())

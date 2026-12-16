@@ -3,9 +3,10 @@ import { okAsync } from 'neverthrow'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestHidDevice, WebHidLink } from '../rynk/web'
 
-const { discover, requestHid, resetStore, initStore, reboot, notify } = vi.hoisted(() => ({
+const { discover, requestHid, keycodeTables, resetStore, initStore, reboot, notify } = vi.hoisted(() => ({
   discover: vi.fn<() => Promise<TransportInfo[]>>(),
   requestHid: vi.fn<() => Promise<HIDDevice>>(),
+  keycodeTables: vi.fn(),
   resetStore: vi.fn(),
   initStore: vi.fn(),
   reboot: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false }))
 vi.mock('../lib/toast.svelte', () => ({ toast: { error: notify } }))
 vi.mock('../rynk', () => ({
   discover,
+  keycodeTables,
   requestHidDevice: requestHid,
   async withDeadline<T>(promise: Promise<T>) { return promise },
 }))
@@ -43,6 +45,7 @@ async function listed(rows: TransportInfo[]) {
 beforeEach(() => {
   vi.resetModules()
   vi.resetAllMocks()
+  keycodeTables.mockResolvedValue({ hid: ['A'], hidValues: Uint8Array.of(4) })
   initStore.mockResolvedValue({ isErr: () => false })
   reboot.mockImplementation(() => okAsync(undefined))
   vi.stubGlobal('localStorage', { removeItem: vi.fn() })
@@ -51,6 +54,47 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+describe('picker startup', () => {
+  it('loads keycodes while opening a selected device and reuses them in the workspace', async () => {
+    let finish!: (device: ConnectedDevice) => void
+    const opening = new Promise<ConnectedDevice>((resolve) => {
+      finish = resolve
+    })
+    const connect = vi.fn(() => opening)
+    const device: TransportInfo = { kind: 'usb', id: 'one', label: 'keyboard', connect }
+    const store = await listed([device])
+    const { catalog } = await import('../lib/catalog.svelte')
+    expect(keycodeTables).not.toHaveBeenCalled()
+
+    const pending = store.connect(device)
+    try {
+      await vi.waitFor(() => expect(connect).toHaveBeenCalledOnce())
+      expect(initStore).not.toHaveBeenCalled()
+      expect(keycodeTables).toHaveBeenCalledOnce()
+    }
+    finally {
+      finish(connection)
+      await pending
+    }
+    await catalog.load()
+    expect(keycodeTables).toHaveBeenCalledOnce()
+    expect(catalog.table.byValue(4)).toBe('A')
+  })
+
+  it('lets the workspace retry after a failed preload', async () => {
+    const device: TransportInfo = { kind: 'ble', id: 'two', label: 'keyboard', connect: async () => connection }
+    const store = await listed([device])
+    keycodeTables.mockRejectedValueOnce(new Error('load failed'))
+    await store.connect(device)
+    expect(initStore).toHaveBeenCalledWith(connection)
+    const { catalog } = await import('../lib/catalog.svelte')
+    expect(catalog.hid).toEqual([])
+    await catalog.load()
+    expect(catalog.hid).toEqual(['A'])
+    expect(keycodeTables).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('re-enumerated devices', () => {

@@ -1,7 +1,26 @@
 import type { ConnectedDevice } from './index'
-import { invoke } from '@tauri-apps/api/core'
+import { Channel, invoke } from '@tauri-apps/api/core'
+
+const RECEIVE_WINDOW = 16
 
 export class TauriByteLink {
+  private closed = false
+
+  // Refill only when a reader has consumed the previous window, including delayed IPC messages.
+  private reader = new ReadableStream<Uint8Array>({
+    pull: controller => new Promise<void>((resolve, reject) => {
+      let left = RECEIVE_WINDOW
+      const channel = new Channel<number[]>((data) => {
+        if (!this.closed) {
+          if (data.length) controller.enqueue(new Uint8Array(data))
+          else controller.close()
+        }
+        if (!data.length || --left === 0) resolve()
+      })
+      void invoke('rynk_stream', { session: this.sessionId, channel, count: RECEIVE_WINDOW }).catch(reject)
+    }),
+  }, { highWaterMark: 0 }).getReader()
+
   constructor(private sessionId: string, readonly label: string) {}
 
   async send(frame: Uint8Array): Promise<void> {
@@ -9,11 +28,13 @@ export class TauriByteLink {
   }
 
   async recv(): Promise<Uint8Array> {
-    const data = await invoke<number[]>('rynk_recv', { session: this.sessionId })
-    return new Uint8Array(data)
+    const { value } = await this.reader.read()
+    return value ?? new Uint8Array()
   }
 
   async close(): Promise<void> {
+    this.closed = true
+    void this.reader.cancel().catch(() => {})
     await invoke('rynk_close', { session: this.sessionId })
   }
 }

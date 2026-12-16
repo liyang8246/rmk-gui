@@ -35,10 +35,9 @@
 
 {#snippet keyMini(code: HidKeyCode, w = 1, h = 1, wide = false)}
   {@const legend = hidLegend(code)}
-  {@const side = legend.qualifier === 'left' || legend.qualifier === 'right' ? legend.qualifier[0]?.toUpperCase() : undefined}
   <MiniKey
     label={code === 'KpMinus' ? '−' : code === 'NumLock' ? 'Num' : code === 'Application' ? 'App' : legend.label === 'Gui' ? 'GUI' : legend.label}
-    sub={side}
+    side={legend.qualifier === 'left' ? 'L' : legend.qualifier === 'right' ? 'R' : undefined}
     width={wide ? 41 : span(w)}
     height={span(h)}
     current={current === code}

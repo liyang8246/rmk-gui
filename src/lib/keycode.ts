@@ -263,9 +263,9 @@ export interface KeyLabel {
 export function keyActionLabel(action: KeyAction): KeyLabel {
   if (typeof action === 'object' && 'Single' in action) return { main: actionLabel(action.Single) }
 
+  if (action === 'No') return { main: '✕' }
+  if (action === 'Transparent') return { main: '▽' }
   return match(action)
-    .with('No', () => ({ main: '✕' }))
-    .with('Transparent', () => ({ main: '▽' }))
     .with({ Tap: P.select() }, a => ({ main: actionLabel(a), sub: 'tap' }))
     .with({ TapHold: P.select() }, ([tap, hold]) => ({ main: actionLabel(tap), sub: actionLabel(hold) }))
     .with({ Morse: P.select() }, m => ({ main: `Morse ${m}`, sub: 'morse' }))

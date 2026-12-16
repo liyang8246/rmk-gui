@@ -251,10 +251,10 @@ async function discover(): Promise<TransportInfo[]> {
 
 Each `TransportInfo` carries a `connect()` closure that returns a
 `ConnectedDevice { link, label }`. The caller hands the link to
-`connectClient(link)` (`src/rynk/core.ts`), which probes the protocol
-version, loads the wasm, and calls `core.connect(link)` — `connect` takes
-only the link; the label rides on the link itself. The protocol layer takes
-over from there.
+`connectClient(link)` (`src/rynk/core.ts`). It probes the protocol version
+while loading wasm, or reads it from the [handshake](./rynk-wasm/js-byte-link.md#the-version-probe)
+if wasm is ready. In both cases `core.connect` gets the label from the link
+and checks protocol compatibility.
 
 Granting a new device needs the browser's picker, which must run inside a user
 gesture — `requestUsbDevice()` / `requestHidDevice()` are the click-handler

@@ -22,7 +22,6 @@
   aria-pressed={pressed}
   aria-label={title}
   onpointerenter={aimKey}
-  onpointermove={aimKey}
   onpointerdown={aimKey}
   {onclick}
 >
