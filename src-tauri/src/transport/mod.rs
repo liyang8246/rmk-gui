@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 use tauri::State;
 use tauri::ipc::Channel;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{mpsc, Mutex, oneshot};
 use uuid::Uuid;
 
@@ -29,41 +28,6 @@ pub async fn insert_session(sessions: &State<'_, Sessions>, cmd_tx: mpsc::Sender
     id
 }
 
-pub async fn spawn_tokio_io<R, W>(sessions: State<'_, Sessions>, read: R, write: W) -> String
-where
-    R: tokio::io::AsyncRead + Unpin + Send + 'static,
-    W: tokio::io::AsyncWrite + Unpin + Send + 'static,
-{
-    let (cmd_tx, mut cmd_rx) = mpsc::channel::<SessionCmd>(64);
-    let (data_tx, data_rx) = mpsc::channel::<Vec<u8>>(64);
-    let mut reader = read;
-    let mut writer = write;
-    tokio::spawn(async move {
-        let mut buf = [0u8; 4096];
-        loop {
-            tokio::select! {
-                biased;
-                cmd = cmd_rx.recv() => match cmd {
-                    Some(SessionCmd::Send(data, ack)) => { let _ = writer.write_all(&data).await; let _ = ack.send(()); }
-                    Some(SessionCmd::Close) | None => break,
-                },
-                result = reader.read(&mut buf) => match result {
-                    Ok(0) | Err(_) => { let _ = data_tx.send(Vec::new()).await; break; }
-                    Ok(n) => { if data_tx.send(buf[..n].to_vec()).await.is_err() { break; } }
-                },
-            }
-        }
-    });
-    insert_session(&sessions, cmd_tx, data_rx).await
-}
-
-/// Same pump as [`spawn_tokio_io`], over the `embedded-io-async` halves the
-/// `rynk` transports hand out. `write` is not guaranteed to take the whole
-/// buffer, so the send loop drains it.
-///
-/// Not spawned here: `Read::read` returns an anonymous future whose `Send`-ness
-/// a generic cannot name, and only becomes provable once the half is a concrete
-/// type. [`spawn_session`] is what the transports hand this to.
 pub async fn rynk_pump<R, W>(
     mut reader: R,
     mut writer: W,
@@ -73,28 +37,30 @@ pub async fn rynk_pump<R, W>(
     R: rynk::io::Read,
     W: rynk::io::Write,
 {
-    let mut buf = [0u8; 4096];
-    loop {
-        tokio::select! {
-            biased;
-            cmd = cmd_rx.recv() => match cmd {
-                Some(SessionCmd::Send(data, ack)) => {
-                    let mut sent = 0;
-                    while sent < data.len() {
-                        match writer.write(&data[sent..]).await {
-                            Ok(0) | Err(_) => break,
-                            Ok(n) => sent += n,
-                        }
-                    }
-                    let _ = ack.send(());
+    // A slow write or a full UI queue must not stall the other direction.
+    let send = async {
+        while let Some(SessionCmd::Send(data, ack)) = cmd_rx.recv().await {
+            let mut rest = data.as_slice();
+            while !rest.is_empty() {
+                match writer.write(rest).await {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => rest = &rest[n..],
                 }
-                Some(SessionCmd::Close) | None => break,
-            },
-            result = reader.read(&mut buf) => match result {
-                Ok(0) | Err(_) => { let _ = data_tx.send(Vec::new()).await; break; }
-                Ok(n) => { if data_tx.send(buf[..n].to_vec()).await.is_err() { break; } }
-            },
+            }
+            let _ = ack.send(());
         }
+    };
+    let receive = async {
+        let mut buf = [0u8; 4096];
+        while let Ok(n @ 1..) = reader.read(&mut buf).await {
+            if data_tx.send(buf[..n].to_vec()).await.is_err() {
+                return;
+            }
+        }
+    };
+    tokio::select! {
+        _ = send => {}
+        _ = receive => {}
     }
 }
 
@@ -119,9 +85,9 @@ pub async fn rynk_send(session: String, data: Vec<u8>, sessions: State<'_, Sessi
         Some(tx) => {
             let (ack, rx) = oneshot::channel();
             tx.send(SessionCmd::Send(data, ack)).await.map_err(|e| e.to_string())?;
-            rx.await.map_err(|_| "session task died".to_string())
+            rx.await.map_err(|_| "transport closed before send completed".to_string())
         }
-        None => Ok(()),
+        None => Err("transport session is closed".into()),
     }
 }
 
@@ -197,6 +163,94 @@ pub async fn rynk_close_all(sessions: State<'_, Sessions>) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use embedded_io_adapters::tokio_1::FromTokio;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn receives_while_a_partial_write_is_pending() {
+        let (app, mut peer) = tokio::io::duplex(1);
+        let (read, write) = tokio::io::split(app);
+        let (tx, commands) = mpsc::channel(2);
+        let (data, mut rx) = mpsc::channel(1);
+        let (ack, mut sent) = oneshot::channel();
+        tx.send(SessionCmd::Send(vec![1, 2, 3], ack)).await.unwrap();
+        let pump = rynk_pump(FromTokio::new(read), FromTokio::new(write), commands, data);
+        let check = async {
+            assert_eq!(peer.read_u8().await.unwrap(), 1);
+            peer.write_all(&[9]).await.unwrap();
+            assert_eq!(rx.recv().await.unwrap(), [9]);
+            assert_eq!(sent.try_recv(), Err(oneshot::error::TryRecvError::Empty));
+            let mut frame = [0; 2];
+            peer.read_exact(&mut frame).await.unwrap();
+            assert_eq!(frame, [2, 3]);
+            sent.await.unwrap();
+            tx.send(SessionCmd::Close).await.unwrap();
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            tokio::join!(pump, check);
+        })
+        .await
+        .expect("read stalled behind an unfinished write");
+    }
+
+    #[tokio::test]
+    async fn sends_while_the_receive_queue_is_full() {
+        let (app, mut peer) = tokio::io::duplex(1);
+        let (read, write) = tokio::io::split(app);
+        let (tx, commands) = mpsc::channel(2);
+        let (data, mut rx) = mpsc::channel(1);
+        data.send(vec![1]).await.unwrap();
+        peer.write_all(&[2]).await.unwrap();
+        let pump = rynk_pump(FromTokio::new(read), FromTokio::new(write), commands, data);
+        let check = async {
+            // The second byte fits only after the first has left the transport.
+            peer.write_all(&[3]).await.unwrap();
+            let (ack, sent) = oneshot::channel();
+            tx.send(SessionCmd::Send(vec![4], ack)).await.unwrap();
+            sent.await.unwrap();
+            assert_eq!(peer.read_u8().await.unwrap(), 4);
+            for byte in [1, 2, 3] {
+                assert_eq!(rx.recv().await.unwrap(), [byte]);
+            }
+            tx.send(SessionCmd::Close).await.unwrap();
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            tokio::join!(pump, check);
+        })
+        .await
+        .expect("send stalled behind a full receive queue");
+    }
+
+    #[tokio::test]
+    async fn a_failed_write_is_not_acknowledged() {
+        let (app, peer) = tokio::io::duplex(1);
+        let (tx, commands) = mpsc::channel(1);
+        let (data, mut rx) = mpsc::channel(1);
+        let (ack, sent) = oneshot::channel();
+        tx.send(SessionCmd::Send(vec![1], ack)).await.unwrap();
+        drop(tx);
+        drop(peer);
+        let (input, _sender) = tokio::io::duplex(1);
+        rynk_pump(FromTokio::new(input), FromTokio::new(app), commands, data).await;
+        assert!(sent.await.is_err());
+        assert!(recv_batch(&mut rx, true).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn drains_received_bytes_before_reporting_disconnect() {
+        let (app, mut peer) = tokio::io::duplex(8);
+        let (read, write) = tokio::io::split(app);
+        let (_tx, commands) = mpsc::channel(1);
+        let (data, mut rx) = mpsc::channel(1);
+        peer.write_all(&[2, 9, 0]).await.unwrap();
+        peer.shutdown().await.unwrap();
+        let pump = rynk_pump(FromTokio::new(read), FromTokio::new(write), commands, data);
+        let check = async {
+            assert_eq!(recv_batch(&mut rx, true).await, [2, 9, 0]);
+            assert!(recv_batch(&mut rx, true).await.is_empty());
+        };
+        tokio::join!(pump, check);
+    }
 
     #[tokio::test]
     async fn combines_queued_packets_in_order_before_eof() {

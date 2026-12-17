@@ -1,7 +1,8 @@
+use embedded_io_adapters::tokio_1::FromTokio;
 use serde::Serialize;
 use tauri::State;
 
-use super::{Sessions, spawn_tokio_io};
+use super::{Sessions, rynk_pump, spawn_session};
 
 #[derive(Serialize)]
 pub struct TcpDeviceInfo {
@@ -28,6 +29,7 @@ pub async fn rynk_discover_tcp() -> Vec<TcpDeviceInfo> {
 pub async fn rynk_connect_tcp(addr: String, sessions: State<'_, Sessions>) -> Result<String, String> {
     let stream = tokio::net::TcpStream::connect(&addr).await.map_err(|e| e.to_string())?;
     let (read, write) = tokio::io::split(stream);
-    let session = spawn_tokio_io(sessions, read, write).await;
-    Ok(session)
+    Ok(spawn_session(sessions, |cmd_rx, data_tx| {
+        rynk_pump(FromTokio::new(read), FromTokio::new(write), cmd_rx, data_tx)
+    }).await)
 }
