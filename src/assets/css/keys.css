@@ -166,8 +166,8 @@
   color: var(--state-ink);
 }
 
-@property --key-depth { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
-@property --key-light { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --key-depth { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --key-light { syntax: '<number>'; inherits: false; initial-value: 0; }
 
 .key-surface:where(:not([data-state='rest']), :enabled:hover, :enabled:active), .key-parameter {
   --key-ink: #4f667a;

@@ -46,7 +46,7 @@
       const width = Math.round(entry!.contentRect.width)
       if (!width || width === previous) return
       available = width
-      if (previous && width < fullWidth) {
+      if (previous && !stacked.current && width < fullWidth) {
         resizing = true
         clearTimeout(timer)
         timer = setTimeout(() => (resizing = false), 64)

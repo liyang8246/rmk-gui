@@ -26,6 +26,7 @@
   const webkit = CSS.supports('font', '-apple-system-body')
   let desktopCollapsed = $state(localStorage.getItem('rmk-sidebar-collapsed') === 'true')
   let narrowCollapsed = $state(true)
+  let sidebarMoving = $state(false)
   const collapsed = $derived(narrowScreen.current ? narrowCollapsed : desktopCollapsed)
   let deviceButton = $state<HTMLButtonElement>()
   let pickedVariant = $state<number | null>(null)
@@ -51,6 +52,11 @@
     localStorage.setItem('rmk-sidebar-collapsed', String(desktopCollapsed))
   }
 
+  function trackSidebar(event: TransitionEvent) {
+    if (event.target === event.currentTarget && event.propertyName === 'grid-template-columns')
+      sidebarMoving = event.type === 'transitionrun'
+  }
+
   function switchKeyboard(event: MouseEvent) {
     deviceButton = event.currentTarget as HTMLButtonElement
     if (webkit && document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -69,6 +75,10 @@
 <div
   inert={!!deviceButton && !webkit}
   aria-hidden={deviceButton && webkit ? 'true' : undefined}
+  data-sidebar-moving={sidebarMoving || undefined}
+  ontransitionrun={trackSidebar}
+  ontransitionend={trackSidebar}
+  ontransitioncancel={trackSidebar}
   onfocusincapture={(event) => {
     if (deviceButton && event.target instanceof HTMLElement) event.target.blur()
   }}

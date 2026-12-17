@@ -7,7 +7,7 @@
   import UnlockOverlay from '../components/UnlockOverlay.svelte'
   import { asHidKey } from '../lib/keycatalog'
   import { renderVariants } from '../lib/layout'
-  import { demoKeyboardCode, pressedCells } from '../lib/matrix'
+  import { demoKeyboardCode, pressedCells, sameMatrix } from '../lib/matrix'
   import { workspaceBlocked } from '../lib/screens.svelte'
   import { macTitlebar } from '../lib/titlebar'
   import { keyboardStore } from '../stores'
@@ -71,6 +71,7 @@
     if (keyboardStore.isDemo || locked || !caps) return
     const { num_rows: rows, num_cols: cols } = caps
     const read = keyboardStore.openMatrixTester()
+    let lastTested: MatrixState | null = null
     let request = 0
     let timer: ReturnType<typeof setTimeout>
 
@@ -87,9 +88,15 @@
 
       const state = result.value
       if (!state) return
-      matrix = state.pressed
+      const changed = !sameMatrix(matrix, state.pressed)
+      if (changed) matrix = state.pressed
       captureHint = state.tested ? null : 'snapshot'
-      for (const cell of pressedCells(state.tested ?? state.pressed, rows, cols)) seen.add(cell)
+      // Firmware can report a brief tap without changing the live bitmap.
+      if (mode === 'Start' || (state.tested ? !sameMatrix(lastTested, state.tested) : changed)) {
+        const tested = state.tested ? pressedCells(state.tested, rows, cols) : pressed
+        for (const cell of tested) seen.add(cell)
+        lastTested = state.tested
+      }
       timer = setTimeout(() => void poll('Sample'), POLL_MS)
     }
 

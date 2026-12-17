@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { demoKeyboardCode, pressedCells } from './matrix'
+import { demoKeyboardCode, pressedCells, sameMatrix } from './matrix'
 
 it('matches demo bindings to browser key positions, including the keypad and modifier side', () => {
   expect(demoKeyboardCode('W')).toBe('KeyW')
@@ -8,6 +8,16 @@ it('matches demo bindings to browser key positions, including the keypad and mod
   expect(demoKeyboardCode('Kp1')).toBe('Numpad1')
   expect(demoKeyboardCode('RCtrl')).toBe('ControlRight')
   expect(demoKeyboardCode('Enter')).toBe('Enter')
+})
+
+it('skips identical matrix samples but detects the first sample, presses, and releases', () => {
+  const idle = { pressed_bitmap: [0, 0] }
+  const held = { pressed_bitmap: [0, 128] }
+  expect(sameMatrix(null, idle)).toBe(false)
+  expect(sameMatrix(idle, { pressed_bitmap: [0, 0] })).toBe(true)
+  expect(sameMatrix(idle, held)).toBe(false)
+  expect(sameMatrix(held, idle)).toBe(false)
+  expect(sameMatrix(idle, { pressed_bitmap: [0] })).toBe(false)
 })
 
 describe('pressedCells', () => {

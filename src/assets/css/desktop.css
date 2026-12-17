@@ -119,6 +119,11 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
 
 @utility desktop-shell-compact { --sidebar-width: 68px; }
 
+/* Keep the key shadows reusable during the slide, then release the extra layers. */
+.desktop-shell[data-sidebar-moving] :is(.desktop-sidebar, .board-space > div, .desktop-docked-picker .picker-column) {
+  will-change: transform;
+}
+
 @utility desktop-content {
   display: flex;
   flex-direction: column;
@@ -135,6 +140,10 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .desktop-content > :is(.page-scroll, .tester-page, .desktop-keymap) { animation: page-enter 120ms ease-out; }
+  /* Avoid rasterizing the key grid again when the fade finishes. */
+  @supports not (font: -apple-system-body) {
+    .desktop-keymap, .picker-dialog, .device-switcher { will-change: opacity; }
+  }
   /* Keep WebKit from repainting every key when the opacity animation ends. */
   @supports (font: -apple-system-body) {
     .desktop-content > .desktop-keymap { animation-name: keymap-enter; filter: opacity(1); }

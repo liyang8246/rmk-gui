@@ -31,6 +31,11 @@ export function demoKeyboardCode(hid: HidKeyCode): string {
   return KEYBOARD_CODES[hid] ?? hid.replace(/^Kp/, 'Numpad')
 }
 
+export function sameMatrix(previous: MatrixState | null, next: MatrixState): boolean {
+  const bytes = previous?.pressed_bitmap
+  return bytes?.length === next.pressed_bitmap.length && bytes.every((value, i) => value === next.pressed_bitmap[i])
+}
+
 /// The matrix bitmap is row-major: each row occupies `ceil(cols / 8)` bytes,
 /// bit 0 of a row's first byte is column 0. Decoded to `"row,col"` keys, the
 /// same cell format the board keys its keycaps by.

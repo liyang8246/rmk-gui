@@ -59,6 +59,16 @@ async function checkWorkspace(page) {
   await settle()
   assert.equal(await x(), start)
   assert.equal(await key('Q').getAttribute('aria-pressed'), 'true')
+  const shell = page.locator('.desktop-shell')
+  assert.equal(await shell.getAttribute('data-sidebar-moving'), null)
+  if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: no-preference)').matches)) {
+    await button('Collapse sidebar').click()
+    await page.waitForSelector('[data-sidebar-moving]')
+    await button('Expand sidebar').evaluate(button => button.click())
+    await settle()
+    await page.waitForSelector('[data-sidebar-moving]', { state: 'detached' })
+    assert.equal(await x(), start, 'Reversing the sidebar should restore the workspace')
+  }
 
   const device = page.locator('.desktop-device-row')
   for (const close of [() => page.keyboard.press('Escape'), () => button('Back to workspace').click()]) {
