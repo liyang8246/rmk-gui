@@ -19,7 +19,6 @@
 
   let direction = $state<Direction>('clockwise')
 
-  const caps = $derived(keyboardStore.device?.capabilities)
   const action = $derived(keyboardStore.config?.encoders[encoder]?.[layer])
 
   function assign(picked: KeyAction) {
@@ -46,38 +45,24 @@
   subtitle='Layer {layer}'
   {onclose}
 >
-  <div class='flex min-h-0 flex-1 flex-col gap-3'>
-    <div class='flex flex-none items-center gap-2'>
+  <div class='dialog-content flex-col'>
+    <div class='encoder-slots tap-hold-slots' role='group' aria-label='Encoder direction'>
       {#each DIRECTIONS as dir (dir.value)}
         {@const on = direction === dir.value}
         <button
-          class={[
-            `
-              inline-flex h-9 cursor-pointer items-center gap-2 rounded-[10px]
-              border px-3 text-[13px] transition-colors
-            `,
-            on
-              ? `border-brand bg-brand-tint font-bold text-brand-darker`
-              : `
-                border-base-300 bg-base-100 font-semibold text-muted-foreground
-                hover:text-foreground
-              `,
-          ]}
+          class='slot-choice'
           type='button'
           aria-pressed={on}
+          data-active={on || undefined}
           onclick={() => (direction = dir.value)}
         >
           <Icon icon={dir.icon} width={15} height={15} />
           {dir.label}
-          <span class='font-mono text-xs opacity-80'>
-            {action ? keyActionText(action[dir.value]) : ''}
-          </span>
+          <span>{action ? keyActionText(action[dir.value]) : '—'}</span>
         </button>
       {/each}
     </div>
 
-    <div class='flex min-h-0 flex-1'>
-      <KeycodeSelect {caps} onpick={assign} />
-    </div>
+    <KeycodeSelect onpick={assign} binding={action?.[direction]} target={direction} />
   </div>
 </Overlay>

@@ -8,6 +8,7 @@
     /// Brand outline for the chip holding the item's result (its output).
     emphasis?: boolean
     title?: string
+    description?: string
     side?: string
     selected?: boolean
     minimum?: number
@@ -24,6 +25,7 @@
     label,
     emphasis = false,
     title,
+    description,
     side,
     selected = false,
     minimum = 0,
@@ -34,6 +36,7 @@
     onremove,
     removeTitle = 'Remove',
   }: Props = $props()
+  const descriptionId = $props.id()
   const text = $derived(label === 'Bksp' ? 'Backspace' : label === 'Gui' ? 'GUI' : label)
   const labelWidth = $derived(side ? (emphasis ? 96 : 46) : text.length * 8 + (emphasis ? 34 : 22))
   const width = $derived(Math.min(136, Math.max(minimum, emphasis ? 88 : 46, labelWidth, (detail?.length ?? 0) * 6 + 14)))
@@ -50,7 +53,8 @@
     data-side={side}
     data-state={state}
     type='button'
-    aria-label={title ?? label}
+    aria-label={title ?? description ?? text}
+    aria-describedby={title && description ? descriptionId : undefined}
     onpointerenter={aimKey}
     onpointermove={aimKey}
     onpointerdown={aimKey}
@@ -63,6 +67,7 @@
     </span>
     {#if side}<span class='key-side' aria-hidden='true'>{side}</span>{/if}
   </button>
+  {#if title && description}<span id={descriptionId} class='sr-only'>{description}</span>{/if}
   {#if onremove && !disabled}
     <button
       class={`

@@ -1,13 +1,25 @@
+<script module lang='ts'>
+  import { catalog } from '../lib/catalog.svelte'
+  import { actionCatalog } from '../lib/keycatalog'
+  import { basicExtras, pickerGroups } from '../lib/picker-groups'
+  import { keyboardStore } from '../stores'
+
+  // The dock and dialogs share the device's actions, but each picker filters its own choices.
+  const caps = $derived(keyboardStore.device?.capabilities)
+  const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
+  const available = $derived(pickerGroups(actionCatalog(caps, catalog.hid, morseSlots)).filter(g => g.entries.length))
+  const extras = $derived(basicExtras(available))
+</script>
+
 <script lang='ts'>
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
-  import type { DeviceCapabilities, HidKeyCode, KeyAction } from '../rynk'
+  import type { HidKeyCode, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
+  import { prefersReducedMotion } from 'svelte/motion'
   import { revealActiveTab } from '../lib/active-tab'
-  import { catalog } from '../lib/catalog.svelte'
-  import { actionCatalog, asAction, asHidKey } from '../lib/keycatalog'
-  import { basicExtras, categoryRows, indexPicker, pickerGroups, pickerLabel, pickerWidth } from '../lib/picker-groups'
-  import { keyboardStore } from '../stores'
+  import { asAction, asHidKey } from '../lib/keycatalog'
+  import { categoryRows, indexPicker, pickerLabel, pickerWidth } from '../lib/picker-groups'
   import AdvancedBuilder from './AdvancedBuilder.svelte'
   import KeyboardBasic from './KeyboardBasic.svelte'
   import LayerPicker from './LayerPicker.svelte'
@@ -15,7 +27,6 @@
   import IconBtn from './ui/IconBtn.svelte'
 
   interface Props {
-    caps: DeviceCapabilities | undefined
     onpick: (action: KeyAction, step?: boolean) => void
     hidOnly?: boolean
     actionOnly?: boolean
@@ -25,7 +36,7 @@
     target?: string
   }
 
-  const { caps, onpick, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target }: Props = $props()
+  const { onpick, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target }: Props = $props()
 
   const TABS = [
     { name: 'Basic', groups: ['Basic', 'Other'] },
@@ -43,24 +54,27 @@
 
   let group = $state<string>('Basic')
   let query = $state('')
-  let role = $state<'tap' | 'hold'>('tap')
+  let editor = $derived<{ target?: string, slot: 'tap' | 'hold' }>({ target, slot: 'tap' })
   let body: HTMLDivElement
   let scrollFrame: number | undefined
+  let strip: HTMLElement
+  let overflow = $state(false)
+  let hasPrevious = $state(false)
+  let hasNext = $state(false)
 
-  const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
-  const groups = $derived.by(() => pickerGroups(actionCatalog(caps, catalog.hid, morseSlots))
-    .map(g => ({ ...g, entries: g.entries.filter((entry) => {
+  const groups = $derived.by(() => {
+    if (!hidOnly && !actionOnly && !macroOnly) return available
+    return available.map(g => ({ ...g, entries: g.entries.filter((entry) => {
       if (hidOnly) return entry.hid !== undefined
-      if (!actionOnly && !macroOnly) return true
       const action = asAction(entry.action)
       return action !== null && !(macroOnly && typeof action === 'object' && 'TriggerMacro' in action)
-    }) }))
-    .filter(g => g.entries.length))
+    }) })).filter(g => g.entries.length)
+  })
   const tabs = $derived(TABS.filter(tab => tab.groups.length
     ? groups.some(g => (tab.groups as readonly string[]).includes(g.name))
     : !hidOnly && (tab.name === 'Modifiers' || (!actionOnly && !macroOnly))))
   const currentAction = $derived(!panel && binding !== undefined ? JSON.stringify(binding) : undefined)
-  const extra = $derived(basicExtras(groups))
+  const extra = $derived(groups === available ? extras : basicExtras(groups))
   const needle = $derived(query.trim().toLowerCase().replace(/^(mo|df|pdf|tg|to|osl|loff|off)\s*(\d+)$/, '$1 $2').replace(/^off /, 'loff '))
   const building = $derived(group === 'Modifiers' || group === 'Tap & Hold')
   const searching = $derived(Boolean(needle) && !building)
@@ -93,18 +107,41 @@
     }
   }
 
-  // Keep the basic keys mounted but outside the focus and drag targets while filtering.
+  // Reuse the basic keys without leaving focus or drag targets in other categories.
   function parkBasicKeys(node: HTMLElement) {
     const stored = document.createDocumentFragment()
     stored.append(...node.childNodes)
     return () => node.append(stored)
   }
 
+  function measureTabs(container: HTMLElement) {
+    strip = container.querySelector<HTMLElement>('.picker-tabs')!
+    const update = () => {
+      const { scrollWidth, scrollLeft, clientWidth } = strip
+      overflow = scrollWidth > container.clientWidth
+      hasPrevious = scrollLeft > 1
+      hasNext = scrollLeft + clientWidth < scrollWidth - 1
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(container)
+    observer.observe(strip)
+    observer.observe(strip.firstElementChild!)
+    strip.addEventListener('scroll', update)
+    return () => {
+      observer.disconnect()
+      strip.removeEventListener('scroll', update)
+    }
+  }
+
+  function scrollTabs(direction: number) {
+    strip.scrollBy({ left: direction * strip.clientWidth * 0.8, behavior: prefersReducedMotion.current ? 'instant' : 'smooth' })
+  }
+
   function selectGroup(name: string) {
     if (!name) return
     group = name
     query = ''
-    role = 'tap'
+    editor = { target, slot: 'tap' }
     resetScroll()
   }
 
@@ -113,11 +150,12 @@
   }
 </script>
 
-{#snippet key(entry: CatalogEntry, label = pickerLabel(entry), width = pickerWidth(label))}
+{#snippet key(entry: CatalogEntry, highlight = '', label = pickerLabel(entry, highlight), width = pickerWidth(label))}
   <MiniKey
     {label}
     {width}
     height={32}
+    {highlight}
     current={currentAction !== undefined && currentAction === JSON.stringify(entry.action)}
     action={entry.action}
     title={entry.title ?? entry.label}
@@ -125,14 +163,14 @@
   />
 {/snippet}
 
-{#snippet rows(items: CatalogGroup[], compact = false)}
+{#snippet rows(items: CatalogGroup[], compact = false, highlight = '')}
   <div class={['picker-groups', compact && 'picker-rows']}>
     {#each items as row (row.name)}
       <section class='picker-group'>
         <h3>{row.name}</h3>
         <div class='picker-key-row'>
           {#each row.entries as entry (entry.id)}
-            {@render key(entry)}
+            {@render key(entry, highlight)}
           {/each}
         </div>
       </section>
@@ -142,28 +180,40 @@
 
 <div class={['key-picker', panel && 'desktop-docked-picker']}>
   <div class='picker-header'>
-    <RadioGroup.Root
-      class='picker-tabs noscroll'
-      onmousedown={event => event.preventDefault()}
-      orientation='horizontal'
-      aria-label='Key category'
-      bind:value={() => searching ? '' : group, selectGroup}
-    >
-      {#each tabs as tab (tab.name)}
-        <RadioGroup.Item class='desktop-tab' value={tab.name}>
-          <span class='desktop-hover tab-face' {@attach !searching && group === tab.name ? revealActiveTab : undefined}>
-            <span class='tab-caption' data-caption={tab.name}><span>{tab.name}</span></span>
-          </span>
-        </RadioGroup.Item>
-      {/each}
-    </RadioGroup.Root>
+    <div class='picker-strip' {@attach measureTabs}>
+      {#if overflow}
+        <IconBtn icon='rmk:chevron-right' class='rotate-180' title='Previous categories' size={24} disabled={!hasPrevious} onclick={() => scrollTabs(-1)} />
+      {/if}
+      <RadioGroup.Root
+        class='noscroll picker-tabs'
+        data-start-hidden={hasPrevious || undefined}
+        data-end-hidden={hasNext || undefined}
+        onmousedown={event => event.preventDefault()}
+        orientation='horizontal'
+        aria-label='Key category'
+        bind:value={() => searching ? '' : group, selectGroup}
+      >
+        <div class='picker-tab-list'>
+          {#each tabs as tab (tab.name)}
+            <RadioGroup.Item class='desktop-tab' value={tab.name}>
+              <span class='desktop-hover tab-face' {@attach !searching && group === tab.name ? revealActiveTab : undefined}>
+                <span class='tab-caption' data-caption={tab.name}><span>{tab.name}</span></span>
+              </span>
+            </RadioGroup.Item>
+          {/each}
+        </div>
+      </RadioGroup.Root>
+      {#if overflow}
+        <IconBtn icon='rmk:chevron-right' title='More categories' size={24} disabled={!hasNext} onclick={() => scrollTabs(1)} />
+      {/if}
+    </div>
 
     <div class='picker-search'>
       <Icon icon='rmk:search' width={14} height={14} />
       <input
         type='search'
-        placeholder={group === 'Tap & Hold' ? `Search ${role} actions` : 'Search keys'}
-        aria-label={group === 'Tap & Hold' ? `Search ${role} actions` : 'Search keys'}
+        placeholder={group === 'Tap & Hold' ? `Search ${editor.slot}` : 'Search keys'}
+        aria-label={group === 'Tap & Hold' ? `Search ${editor.slot} actions` : 'Search keys'}
         bind:value={query}
         oninput={resetScroll}
       />
@@ -177,8 +227,8 @@
   </div>
 
   <div class='picker-scroll' {@attach attachScroll}>
-    {#if catalog.hid.length && group === 'Basic'}
-      <div class='picker-column' {@attach searching ? parkBasicKeys : undefined}>
+    {#if catalog.hid.length}
+      <div class='picker-column' {@attach searching || group !== 'Basic' ? parkBasicKeys : undefined}>
         <KeyboardBasic onpick={pickHid} current={!panel && binding ? asHidKey(binding) : null} />
         {@render rows(extra, true)}
       </div>
@@ -186,13 +236,22 @@
     {#if catalog.hid.length === 0}
       <p class='picker-column text-xs text-muted-foreground'>Loading keycodes…</p>
     {:else if building}
-      {#key group + (target ?? '')}
-        <AdvancedBuilder kind={group === 'Modifiers' ? 'modifiers' : 'tap-hold'} groups={shown} query={needle} {binding} {onpick}
-                         onslot={(next) => {
-                           role = next
-                           query = ''
-                           resetScroll()
-                         }} />
+      {#key group}
+        <AdvancedBuilder
+          kind={group === 'Modifiers' ? 'modifiers' : 'tap-hold'}
+          groups={shown}
+          query={needle}
+          {target}
+          activeSlot={editor.slot}
+          {binding}
+          showCurrent={!panel}
+          {onpick}
+          onslot={(slot) => {
+            editor = { target, slot }
+            query = ''
+            resetScroll()
+          }}
+        />
       {/key}
     {:else if group === 'One-shot' && !searching}
       <div class='picker-column one-shot-list'>
@@ -200,7 +259,7 @@
           <div class='one-shot-row'>
             <span>{side}</span>
             {#each shown.flatMap(g => g.entries).filter(entry => entry.id.startsWith(`OSM ${side[0]}`)) as entry (entry.id)}
-              {@render key(entry, entry.id.slice(5).replace('Gui', 'GUI'), 56)}
+              {@render key(entry, '', entry.id.slice(5).replace('Gui', 'GUI'), 56)}
             {/each}
           </div>
         {/each}
@@ -222,7 +281,7 @@
         </p>
       {:else}
         <div class={searching ? 'picker-results' : 'picker-column'}>
-          {@render rows(searching ? shown : choices, searching)}
+          {@render rows(searching ? shown : choices, searching, needle)}
         </div>
       {/if}
     {/if}

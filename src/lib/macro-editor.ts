@@ -8,6 +8,7 @@ export type MacroStep
     | { kind: 'pause' }
 
 export const MAX_DELAY_MS = 65535
+export const MACRO_TEXT_HINT = 'Use English letters, numbers or basic punctuation.'
 
 /// The rules one macro answers to; whether the macros fit is the keyboard's memory to judge.
 export function validateMacro(ops: readonly MacroOp[]): string | null {
@@ -22,7 +23,7 @@ export function validateMacro(ops: readonly MacroOp[]): string | null {
       return 'Invalid macro operation'
     }
     else if ('Char' in op) {
-      if (!Number.isInteger(op.Char) || op.Char < 0 || op.Char > 127) return 'Text must contain only ASCII characters'
+      if (!Number.isInteger(op.Char) || op.Char < 0 || op.Char > 127) return MACRO_TEXT_HINT
     }
     else if ('Delay' in op) {
       if (!Number.isInteger(op.Delay) || op.Delay < 0 || op.Delay > MAX_DELAY_MS) return 'Delay must be between 0 and 65535 ms'

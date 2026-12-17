@@ -14,12 +14,10 @@
     prefix?: string
     placeholder?: string
     swatch?: string
-    plain?: boolean
-    scope?: boolean
     onchange: (value: string) => void
   }
 
-  const { items, value, label, prefix, swatch, plain = false, scope = false, placeholder = '', onchange }: Props = $props()
+  const { items, value, label, prefix, swatch, placeholder = '', onchange }: Props = $props()
   const current = $derived(items.find(i => i.value === value)?.label ?? (value || placeholder))
 </script>
 
@@ -32,21 +30,19 @@
   <Select.Trigger
     class={['desktop-hover select-control', prefix && 'profile-select', placeholder && `
       add-command
-    `, swatch && 'accent-select', plain && 'plain-select']}
+    `, swatch && 'accent-select']}
     aria-label={label}
   >
     {#if placeholder}<Icon icon='rmk:plus' width={14} />{/if}
     {#if prefix}<span class='select-prefix'>{prefix}</span>{/if}
     {#if swatch}<i class='theme-swatch' style:background={swatch}></i>{/if}
     <span class='truncate'>{prefix && current.startsWith(`${prefix} `) ? current.slice(prefix.length + 1) : current}</span>
-    {#if !plain}<Icon icon='rmk:chevron-down' width={prefix || placeholder ? 12 : 13} />{/if}
+    <Icon icon='rmk:chevron-down' width={13} />
   </Select.Trigger>
   <Select.Portal>
     <Select.Content
       class='select-menu'
-      sideOffset={scope ? 4 : swatch ? 5 : 7}
-      alignOffset={scope ? -12.5 : 0}
-      data-scope={scope || undefined}
+      sideOffset={5}
       data-swatch={swatch || undefined}
       align={placeholder || swatch || (prefix && label !== 'Profile') ? 'end' : 'start'}
       data-profile={prefix || undefined}
@@ -57,13 +53,13 @@
         {#each items as item (item.value)}
           <Select.Item
             data-manage={item.value === 'manage' || undefined}
-            class='desktop-hover menu-option'
+            class='menu-option'
             value={item.value}
             label={item.label}
           >
             {#snippet children({ selected })}
-              {#if !placeholder && !prefix}
-                <span class='menu-check'>
+              {#if !placeholder && item.value !== 'manage'}
+                <span class='menu-check' aria-hidden='true'>
                   {#if selected}<Icon icon='rmk:check' width={13} />{/if}
                 </span>
               {/if}

@@ -1,5 +1,5 @@
 import type { JsByteLink } from './core'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cobsDecode, cobsEncode, connectClient, keycodeTables, probeVersion } from './core'
 
 /// Round-trip helper: cobsEncode emits a trailing delimiter, cobsDecode wants it gone.
@@ -217,7 +217,7 @@ describe('connecting with the core already loaded', () => {
       await peer.recv().catch(() => {})
       throw new Error('I/O')
     })
-    await expect(connectClient(fakeLink([rejected]), undefined, 50)).rejects.toThrow('NotReady')
+    await expect(connectClient(fakeLink([rejected]), { timeoutMs: 50 })).rejects.toThrow('NotReady')
   })
 
   it('keeps the idle watchdog armed while the capability reply is outstanding', async () => {
@@ -229,6 +229,128 @@ describe('connecting with the core already loaded', () => {
       await peer.recv()
       await peer.recv()
     })
-    await expect(connectClient(link, undefined, 10)).rejects.toMatchObject({ name: 'TransportError' })
+    await expect(connectClient(link, { timeoutMs: 10 })).rejects.toMatchObject({ name: 'TransportError' })
   }, 600)
+})
+
+describe('waiting for a dongle keyboard', () => {
+  const unavailable = cobsEncode(new Uint8Array([1, 0, 1, 1, 1]))
+  const reply = versionReply(1, 0, 3)
+  const onWaiting = vi.fn()
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    onWaiting.mockClear()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('reuses the link and only resends GetVersion until a keyboard replies', async () => {
+    const link = fakeLink([unavailable, unavailable, unavailable, unavailable, reply])
+    const result = probeVersion(link, undefined, { onWaiting })
+    await vi.advanceTimersByTimeAsync(149)
+    expect(onWaiting).toHaveBeenCalledExactlyOnceWith(true)
+    expect(link.sent).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(301)
+    expect(link.sent).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await expect(result).resolves.toEqual({ major: 0, minor: 3 })
+    expect(link.sent).toEqual(Array.from({ length: 5 }, () => cobsEncode(new Uint8Array([1, 0, 1]))))
+    expect(onWaiting.mock.calls).toEqual([[true], [false]])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('recovers the loaded driver on the same link after a receiver wakes up', async () => {
+    await keycodeTables()
+    const capsRejected = cobsEncode(new Uint8Array([2, 0, 2, 1, 1]))
+    const link = fakeLink([unavailable, capsRejected, unavailable, reply])
+    const request = cobsEncode(new Uint8Array([1, 0, 1]))
+    const client = { ready: true }
+    wasm.connect.mockImplementationOnce(async (peer: JsByteLink) => {
+      await peer.send(request)
+      await peer.recv().catch(() => {})
+      throw new Error('I/O')
+    }).mockResolvedValueOnce(client)
+    const result = connectClient(link, { onWaiting })
+    await vi.advanceTimersByTimeAsync(149)
+    expect(onWaiting).toHaveBeenCalledExactlyOnceWith(true)
+    expect(link.sent).toEqual([request])
+    await vi.advanceTimersByTimeAsync(301)
+    await expect(result).resolves.toEqual({ client, major: 0, minor: 3 })
+    expect(link.sent).toEqual([request, request, request])
+    expect(wasm.connect).toHaveBeenLastCalledWith(link)
+    expect(onWaiting.mock.calls).toEqual([[true], [false]])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('cancels the loaded driver before its first reply', async () => {
+    await keycodeTables()
+    const link = fakeLink([])
+    link.recv = () => new Promise(() => {})
+    wasm.connect.mockImplementationOnce((peer: JsByteLink) => peer.recv())
+    const controller = new AbortController()
+    const result = connectClient(link, { signal: controller.signal, onWaiting })
+    controller.abort()
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    expect(onWaiting).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('ignores a stale NotReady from another request', async () => {
+    const stale = cobsEncode(new Uint8Array([1, 0, 2, 1, 1]))
+    const link = fakeLink([stale, reply])
+    await expect(probeVersion(link, undefined, { onWaiting })).resolves.toEqual({ major: 0, minor: 3 })
+    expect(onWaiting).not.toHaveBeenCalled()
+    expect(link.sent).toHaveLength(1)
+  })
+
+  it('gives up after eight seconds even if the last read stalls', async () => {
+    const link = fakeLink([])
+    link.recv = () => link.sent.length <= 16 ? Promise.resolve(unavailable) : new Promise(() => {})
+    const failure = expect(probeVersion(link, undefined, { onWaiting })).rejects.toThrow('NotReady')
+    await vi.advanceTimersByTimeAsync(7_999)
+    expect(onWaiting).toHaveBeenCalledExactlyOnceWith(true)
+    await vi.advanceTimersByTimeAsync(1)
+    await failure
+    expect(vi.getTimerCount()).toBe(0)
+    expect(onWaiting).toHaveBeenLastCalledWith(false)
+  })
+
+  it.each([50, 200])('cancels during a delay or stalled read at %i ms', async (time) => {
+    const link = fakeLink([unavailable])
+    const recv = link.recv
+    link.recv = () => link.sent.length === 1 ? recv() : new Promise(() => {})
+    const controller = new AbortController()
+    const failure = expect(probeVersion(link, undefined, { signal: controller.signal, onWaiting }))
+      .rejects
+      .toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(time)
+    controller.abort()
+    await failure
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(link.sent).toHaveLength(time === 50 ? 1 : 2)
+  })
+
+  it('stops when a waiting receiver is unplugged', async () => {
+    const link = fakeLink([unavailable])
+    const failure = expect(probeVersion(link, undefined, { onWaiting })).rejects.toThrow('link closed')
+    await vi.advanceTimersByTimeAsync(150)
+    await failure
+    expect(link.sent).toHaveLength(2)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('never retries other rejections or an unrelated transport error', async () => {
+    const link = fakeLink([cobsEncode(new Uint8Array([1, 0, 1, 1, 7])), reply])
+    await expect(probeVersion(link, undefined, { onWaiting })).rejects.toThrow('error 7')
+    link.recv = async () => {
+      throw new Error('NotReady')
+    }
+    await expect(probeVersion(link, undefined, { onWaiting })).rejects.toThrow('NotReady')
+    expect(onWaiting).not.toHaveBeenCalled()
+    expect(link.sent).toHaveLength(2)
+  })
 })

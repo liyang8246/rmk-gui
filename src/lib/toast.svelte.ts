@@ -6,12 +6,10 @@ interface Toast {
   title: string
   /// A second, smaller line — connection errors carry a next step to try.
   detail?: string
-  /// Never auto-dismissed; the close button is the only way out.
-  sticky?: boolean
 }
 
-/// Long enough to read a `describeKeyboardError`; hovering holds the clock.
 const DURATION_MS = 4000
+const ERROR_DURATION_MS = 10_000
 
 class ToastStore {
   /// Oldest first, and the list grows rather than keeping a single slot, so a
@@ -23,20 +21,17 @@ class ToastStore {
   #timers = new Map<number, ReturnType<typeof setTimeout>>()
 
   #push(type: ToastType, title: string, detail?: string) {
-    // A retried failure repeats its toast; sticky errors never expire, so the
-    // copy already showing says everything the new one would.
     if (type === 'error' && this.items.some(t => t.title === title && t.detail === detail)) return
     const id = ++this.#seq
-    // Errors stay until dismissed: an expired one leaves a user who looked
-    // away facing a blank connect screen with no explanation.
-    this.items.push({ id, type, title, detail, sticky: type === 'error' })
+    this.items.push({ id, type, title, detail })
     this.#arm(id)
   }
 
   #arm(id: number) {
     const toast = this.items.find(t => t.id === id)
-    if (!toast || toast.sticky) return
-    this.#timers.set(id, setTimeout(() => this.dismiss(id), DURATION_MS))
+    if (!toast) return
+    const duration = toast.type === 'error' ? ERROR_DURATION_MS : DURATION_MS
+    this.#timers.set(id, setTimeout(() => this.dismiss(id), duration))
   }
 
   success(title: string) { this.#push('success', title) }

@@ -2,18 +2,19 @@
   import type { MorseStep } from '../lib/morse'
   import type { Action, KeyAction, Morse } from '../rynk'
   import Icon from '@iconify/svelte'
-  import KeycodeSelect from '../components/KeycodeSelect.svelte'
+  import PickerOverlay from '../components/PickerOverlay.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
-  import Overlay from '../components/ui/Overlay.svelte'
+  import NewRule from '../components/ui/NewRule.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
-  import { pickerBindingLabel, ruleLegend } from '../lib/legend'
+  import { ruleLegend } from '../lib/legend'
   import { decodePattern, DOUBLE_TAP, encodePattern, HOLD, HOLD_AFTER_TAP, MAX_PATTERN_STEPS, patternName, TAP } from '../lib/morse'
+  import { emptyMorseSlot, ruleSlots } from '../lib/rule-slots'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
@@ -26,40 +27,23 @@
   let picking = $state<{ slot: number, pattern: number } | null>(null)
   /// Custom-pattern draft, one card at a time.
   let building = $state<{ slot: number, steps: MorseStep[] } | null>(null)
-  /// Slot drafted by "New morse key": shown as a card so the key is built in
-  /// place. Nothing is written until the first pattern is bound; deleting a
-  /// still-blank draft touches no storage.
   let draft = $state<number | null>(null)
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const morses = $derived(keyboardStore.config?.morses ?? [])
-  /// A slot with no bound patterns is free; the firmware always reports the
-  /// full array, so a draft claims the first empty one.
-  const visible = $derived(morses
-    .map((morse, slot) => ({ morse, slot }))
-    .filter(e => e.morse.actions.length > 0 || e.slot === draft))
-  const usedCount = $derived(morses.filter(m => m.actions.length > 0).length)
-  const firstFree = $derived(morses.findIndex(m => m.actions.length === 0))
+  const rules = $derived(ruleSlots(morses, draft, emptyMorseSlot))
   const maxPatterns = $derived(caps?.max_patterns_per_key ?? 0)
 
   function save(slot: number, morse: Morse) {
-    void keyboardStore.setMorse(slot, morse).mapErr(e => toast.error(describeKeyboardError(e)))
-  }
-
-  function add() {
-    if (firstFree >= 0) draft = firstFree
+    return keyboardStore.setMorse(slot, morse).orTee(e => toast.error(describeKeyboardError(e)))
   }
 
   function remove(slot: number) {
     const morse = morses[slot]
     if (draft === slot) draft = null
     if (building?.slot === slot) building = null
-    // A draft nothing was written to has nothing to clear on the keyboard.
-    const empty = emptyMorse()
-    if (!morse || JSON.stringify(morse) === JSON.stringify(empty)) return
-    const had = morse.actions.length > 0
-    save(slot, empty)
-    if (had) toast.success(`Deleted morse key ${slot}`)
+    if (!morse || emptyMorseSlot(morse)) return
+    void save(slot, emptyMorse()).andTee(() => toast.success(`Deleted Morse key ${slot}`))
   }
 
   function apply(action: KeyAction) {
@@ -68,16 +52,19 @@
     const plain = asAction(action)
     if (plain === null) {
       toast.warning('A morse action must be a plain key')
-      return
+      return false
     }
-    picking = null
     const morse = morses[target.slot]
     if (!morse) return
     const at = morse.actions.findIndex(([p]) => p === target.pattern)
     const actions: [number, Action][] = at >= 0
       ? morse.actions.map(([p, a], i) => (i === at ? [p, plain] : [p, a]))
       : [...morse.actions, [target.pattern, plain]]
-    save(target.slot, { ...morse, actions })
+    const patternDraft = at < 0 && building?.slot === target.slot ? building : null
+    if (patternDraft) building = null
+    void save(target.slot, { ...morse, actions }).orTee(() => {
+      if (patternDraft && !building) building = patternDraft
+    })
   }
 
   function dropPattern(slot: number, pattern: number) {
@@ -89,7 +76,7 @@
   function pickFor(slot: number, pattern: number) {
     const morse = morses[slot]
     if (morse && morse.actions.every(([p]) => p !== pattern) && morse.actions.length >= maxPatterns) {
-      toast.warning(`Limit: ${maxPatterns} patterns per morse key`)
+      toast.warning(`A Morse key can have up to ${maxPatterns} patterns.`)
       return
     }
     picking = { slot, pattern }
@@ -104,7 +91,6 @@
       toast.warning(`${patternName(pattern)} is already bound on this key`)
       return
     }
-    building = null
     pickFor(b.slot, pattern)
   }
 
@@ -129,34 +115,24 @@
   </span>
 {/snippet}
 
-<ScreenScroll title='Morse'>
+<ScreenScroll title='Morse' count={morses.length ? `${rules.used} / ${morses.length}` : undefined}>
   {#snippet actions()}
     {#if morses.length > 0}
-      <span class='page-count'>
-        {usedCount} / {morses.length}
-      </span>
-      <Button
-        variant='brand'
-        disabled={firstFree < 0}
-        title={firstFree < 0 ? 'Every slot is in use' : undefined}
-        onclick={add}
-      >
-        <Icon icon='rmk:plus' width={15} height={15} />
-        New morse key
-      </Button>
+      <NewRule label='New Morse key' firstFree={rules.firstFree} bind:draft />
     {/if}
   {/snippet}
 
   {#if morses.length === 0}
-    <EmptyCard>This firmware was built without morse keys.</EmptyCard>
+    <EmptyCard>This keyboard doesn’t support Morse keys.</EmptyCard>
   {:else}
     <div class='rule-list'>
-      {#each visible as entry (entry.slot)}
-        {@const morse = entry.morse}
+      {#each rules.visible as entry (entry.slot)}
+        {@const morse = entry.item}
+        {@const adding = picking?.slot === entry.slot && !morse.actions.some(([p]) => p === picking?.pattern)}
         <SlotCard
           label='Morse {entry.slot}'
-          fresh={entry.slot === draft && morse.actions.length === 0}
-          deleteTitle='Delete morse key'
+          fresh={entry.fresh}
+          deleteTitle='Delete Morse key'
           ondelete={() => remove(entry.slot)}
         >
           {#snippet actions()}
@@ -179,7 +155,7 @@
             </div>
             <div class='flex flex-col'>
               {#each morse.actions as [pattern, action] (pattern)}
-                <div class='morse-rule-row rule-row'>
+                <div class='morse-rule-row rule-row' data-editing={(picking?.slot === entry.slot && picking.pattern === pattern) || undefined}>
                   <span class='morse-pattern'>
                     {@render patternChips(pattern)}{patternName(pattern)}
                   </span>
@@ -212,7 +188,7 @@
             </p>
           {/if}
 
-          <div class='rule-add flex-wrap gap-1.5'>
+          <div class='rule-add flex-wrap gap-1.5' data-picker-origin={(adding && building?.slot !== entry.slot) || undefined}>
             {#if building?.slot === entry.slot}
               {@const b = building}
               <span class='
@@ -233,13 +209,15 @@
                 disabled={b.steps.length === 0}
                 onclick={() => { b.steps = b.steps.slice(0, -1) }}
               />
-              <IconBtn
-                icon='lucide:check'
-                title='Pick the action for this pattern'
-                size={28}
-                disabled={b.steps.length === 0}
-                onclick={confirmBuild}
-              />
+              <span class='inline-flex' data-picker-origin={adding || undefined}>
+                <IconBtn
+                  icon='lucide:check'
+                  title='Pick the action for this pattern'
+                  size={28}
+                  disabled={b.steps.length === 0}
+                  onclick={confirmBuild}
+                />
+              </span>
               <IconBtn
                 icon='rmk:x'
                 title='Cancel'
@@ -267,8 +245,8 @@
         </SlotCard>
       {/each}
 
-      {#if visible.length === 0}
-        <EmptyCard>No morse keys yet.</EmptyCard>
+      {#if rules.visible.length === 0}
+        <EmptyCard>No Morse keys yet.</EmptyCard>
       {/if}
     </div>
 
@@ -278,12 +256,14 @@
 {#if picking}
   {@const editing = picking}
   {@const action = morses[editing.slot]?.actions.find(([pattern]) => pattern === editing.pattern)?.[1]}
-  <Overlay
+  <PickerOverlay
+    {caps}
+    target={picking}
+    actionOnly
     title='{patternName(picking.pattern)} action'
     subtitle='Morse {picking.slot}'
-    current={action ? pickerBindingLabel({ Single: action }, caps) : undefined}
+    binding={action ? { Single: action } : undefined}
+    onpick={apply}
     onclose={() => (picking = null)}
-  >
-    <KeycodeSelect {caps} actionOnly binding={action ? { Single: action } : undefined} onpick={apply} />
-  </Overlay>
+  />
 {/if}

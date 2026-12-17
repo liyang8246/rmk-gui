@@ -6,12 +6,13 @@
   interface Props {
     title: string
     confirmLabel: string
+    destructive?: boolean
     onconfirm: () => void
     onclose: () => void
     children: Snippet
   }
 
-  const { title, confirmLabel, onconfirm, onclose, children: content }: Props = $props()
+  const { title, confirmLabel, destructive, onconfirm, onclose, children: content }: Props = $props()
   let confirmed = false
 
   function finishClose() {
@@ -27,7 +28,7 @@
       <div class='confirm-copy'>
         {@render content()}
       </div>
-      <div class='confirm-actions'>
+      <div class='confirm-actions' data-destructive={destructive || undefined}>
         <Button onclick={close}>Cancel</Button>
         <Button
           variant='brand'

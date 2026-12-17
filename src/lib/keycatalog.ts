@@ -1,5 +1,5 @@
 import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, KeyboardAction, LightAction, ModifierCombination } from '../rynk'
-import { hidLegend, humanize, NO_MODIFIERS } from './keycode'
+import { hidLegend, hidName, humanize, NO_MODIFIERS } from './keycode'
 import { wirelessKeys } from './wireless-keys'
 
 export interface CatalogEntry {
@@ -23,7 +23,7 @@ export interface CatalogGroup {
 
 function key(code: HidKeyCode): CatalogEntry {
   const { label, qualifier } = hidLegend(code)
-  return { id: code, label, sub: qualifier, action: { Single: { Key: { Hid: code } } }, hid: code, title: code }
+  return { id: code, label, sub: qualifier, action: { Single: { Key: { Hid: code } } }, hid: code, title: hidName(code) }
 }
 
 /// `id` and `title` keep the firmware's own spelling; only the label is spaced,
@@ -133,7 +133,7 @@ export function actionCatalog(
             label: `OSM ${label}`,
             sub: qualifier,
             action: { Single: { OneShotModifier: modifiersOf([flag]) } } satisfies KeyAction,
-            title: `One-shot ${code}`,
+            title: `One-shot ${hidName(code as HidKeyCode)}`,
           }
         }),
         act('GraveEsc', { Special: 'GraveEscape' }, 'Grave, or Escape when a modifier is held'),

@@ -1,19 +1,24 @@
 <script lang='ts'>
   import type { MatrixState, Variant } from '../rynk'
   import Icon from '@iconify/svelte'
-  import { SvelteSet } from 'svelte/reactivity'
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import Board from '../components/Board.svelte'
   import Button from '../components/ui/Button.svelte'
   import UnlockOverlay from '../components/UnlockOverlay.svelte'
+  import { asHidKey } from '../lib/keycatalog'
   import { renderVariants } from '../lib/layout'
-  import { pressedCells } from '../lib/matrix'
+  import { demoKeyboardCode, pressedCells, sameMatrix } from '../lib/matrix'
+  import { workspaceBlocked } from '../lib/screens.svelte'
+  import { macTitlebar } from '../lib/titlebar'
   import { keyboardStore } from '../stores'
 
-  const POLL_MS = 70
+  const POLL_MS = 120
 
   let unlocking = $state(false)
   let matrix = $state.raw<MatrixState | null>(null)
-  let resetVersion = 0
+  let captureHint = $state<'snapshot' | 'busy' | null>(null)
+  let restart = () => {}
+  /// Cells seen pressed since the page opened, so a flaky switch leaves a trace.
   const seen = new SvelteSet<string>()
 
   const caps = $derived(keyboardStore.device?.capabilities)
@@ -25,49 +30,108 @@
   const variant = $derived<Variant | undefined>(
     variants[keyboardStore.device?.layout.default_variant ?? 0] ?? variants[0],
   )
-  const pressed = $derived(matrix && caps ? pressedCells(matrix, caps.num_rows, caps.num_cols) : new Set<string>())
+  const layer = $derived(keyboardStore.config?.keymap[status?.currentLayer ?? 0] ?? [])
+  const held = new SvelteMap<string | number, string>()
+  const pressed = $derived(matrix && caps ? pressedCells(matrix, caps.num_rows, caps.num_cols) : new Set(held.values()))
+  let keyboardNavigation = false
+
+  function press(source: string | number, cell: string) {
+    held.set(source, cell)
+    seen.add(cell)
+  }
+
+  function testKey(event: KeyboardEvent) {
+    if (!keyboardStore.isDemo || event.isComposing || event.defaultPrevented || workspaceBlocked()) return
+    if (event.code === 'Tab') {
+      keyboardNavigation = true
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && !/^(?:Control|Meta)/.test(event.code)) return
+    // Keep native button activation after Tab, without repeating the last pointer click.
+    const activates = (event.code === 'Enter' || event.code === 'Space') && event.target instanceof HTMLButtonElement
+    if (activates && keyboardNavigation) return
+    for (const { row, col } of variant?.keys ?? []) {
+      const action = layer[row]?.[col]
+      const hid = action && asHidKey(action)
+      if (hid && demoKeyboardCode(hid) === event.code) {
+        if (activates) event.preventDefault()
+        if (!event.repeat) press(event.code, `${row},${col}`)
+        break
+      }
+    }
+  }
 
   function reset() {
-    resetVersion++
+    held.clear()
     seen.clear()
+    restart()
   }
 
   function pollWhileUnlocked() {
     if (keyboardStore.isDemo || locked || !caps) return
     const { num_rows: rows, num_cols: cols } = caps
-    let cancelled = false
+    const read = keyboardStore.openMatrixTester()
+    let lastTested: MatrixState | null = null
+    let request = 0
     let timer: ReturnType<typeof setTimeout>
 
-    async function poll() {
-      const started = performance.now()
-      const version = resetVersion
-      const result = await keyboardStore.refreshMatrixState()
-      if (cancelled) return
-      if (result.isOk() && result.value && version === resetVersion) {
-        matrix = result.value
-        for (const cell of pressedCells(matrix, rows, cols)) seen.add(cell)
+    async function poll(mode: 'Start' | 'Sample') {
+      const current = ++request
+      const result = await read(mode)
+      if (current !== request) return
+      if (result.isErr()) {
+        const error = result.error
+        if (error.type === 'rynk' && error.code === 'Busy') captureHint = 'busy'
+        timer = setTimeout(() => void poll('Start'), POLL_MS * 8)
+        return
       }
-      // Include transport latency in the interval and keep only one read in flight.
-      const delay = result.isErr() ? POLL_MS * 8 : Math.max(0, POLL_MS - (performance.now() - started))
-      timer = setTimeout(() => void poll(), delay)
+
+      const state = result.value
+      if (!state) return
+      const changed = !sameMatrix(matrix, state.pressed)
+      if (changed) matrix = state.pressed
+      captureHint = state.tested ? null : 'snapshot'
+      // Firmware can report a brief tap without changing the live bitmap.
+      if (mode === 'Start' || (state.tested ? !sameMatrix(lastTested, state.tested) : changed)) {
+        const tested = state.tested ? pressedCells(state.tested, rows, cols) : pressed
+        for (const cell of tested) seen.add(cell)
+        lastTested = state.tested
+      }
+      timer = setTimeout(() => void poll('Sample'), POLL_MS)
     }
 
-    void poll()
-    return () => {
-      cancelled = true
+    restart = () => {
       clearTimeout(timer)
+      void poll('Start')
+    }
+    void poll('Start')
+    return () => {
+      request++
+      clearTimeout(timer)
+      restart = () => {}
       matrix = null
+      captureHint = null
+      void read('Stop')
     }
   }
 </script>
 
+<svelte:window
+  onkeydown={testKey}
+  onkeyup={e => held.delete(e.code)}
+  onpointerdown={() => (keyboardNavigation = false)}
+  onpointerup={e => held.delete(e.pointerId)}
+  onpointercancel={e => held.delete(e.pointerId)}
+  onblur={() => held.clear()}
+/>
+
 <div
   {@attach pollWhileUnlocked}
   class='tester-page'>
-  <div class='page-title'>
+  <div class='page-title' data-tauri-drag-region={macTitlebar}>
     <div>
       <h1 class='text-xl font-semibold tracking-tight text-foreground'>
-        Matrix tester
+        Key test
       </h1>
     </div>
     <div class='page-actions'>
@@ -86,14 +150,14 @@
       <Icon class='text-muted-foreground' icon='lucide:lock-open' width={23} height={23} />
       <h2>Keyboard locked</h2>
       {#if lockable}
-        <p>Unlock to read the key matrix.</p>
+        <p>Unlock the keyboard to test its keys.</p>
         <Button variant='brand' onclick={() => (unlocking = true)}>
           <Icon icon='lucide:lock-open' width={15} height={15} />
           Unlock keyboard
         </Button>
       {:else}
         <p class='text-xs text-muted-foreground'>
-          This firmware has no unlock keys, so the lock is permanent.
+          This keyboard can’t be unlocked.
         </p>
       {/if}
     </div>
@@ -101,31 +165,41 @@
     <Board
       {variant}
       {caps}
-      layer={keyboardStore.config?.keymap[status?.currentLayer ?? 0] ?? []}
+      {layer}
       selected={null}
       {pressed}
       marked={seen}
+      onpress={keyboardStore.isDemo ? press : undefined}
       onselect={(row, col) => { if (keyboardStore.isDemo) seen.add(`${row},${col}`) }}
       onassign={() => {}}
     />
+    {#if captureHint}
+      <p class='text-xs text-muted-foreground' role='status'>
+        {captureHint === 'busy' ? 'A key test is already running on another connection.' : 'Hold each key until it is marked.'}
+      </p>
+    {/if}
     <div class='test-footer'>
       <span class='inline-flex items-center gap-1.5'><i class='test-live'></i>Pressed</span>
       <span class='inline-flex items-center gap-1.5'><i class='
         size-[5px] rounded-full bg-brand
       '></i>Tested</span>
-      <span class='ml-auto whitespace-nowrap'>Layer <b class='text-foreground'>{status?.currentLayer ?? 0}</b></span>
-      <span class='whitespace-nowrap'>WPM <b class='text-foreground'>{status?.wpm ?? 0}</b></span>
-      {#each [['Caps', status?.ledIndicator.caps_lock], ['Num', status?.ledIndicator.num_lock], ['Scroll', status?.ledIndicator.scroll_lock]] as [label, on] (label)}
-        <span class='inline-flex items-center gap-1.5'>
-          <span
-            class={[
-              'size-[5px] rounded-full',
-              on ? 'bg-ok-bright' : 'bg-[#a0a8af]',
-            ]}
-          ></span>
-          {label}
-        </span>
-      {/each}
+      {#if !keyboardStore.isDemo}
+        <span class='ml-auto whitespace-nowrap'>Layer <b class='
+          text-foreground
+        '>{status?.currentLayer ?? 0}</b></span>
+        <span class='whitespace-nowrap'>WPM <b class='text-foreground'>{status?.wpm ?? 0}</b></span>
+        {#each [['Caps', status?.ledIndicator.caps_lock], ['Num', status?.ledIndicator.num_lock], ['Scroll', status?.ledIndicator.scroll_lock]] as [label, on] (label)}
+          <span class='inline-flex items-center gap-1.5'>
+            <span
+              class={[
+                'size-[5px] rounded-full',
+                on ? 'bg-ok-bright' : 'bg-muted-foreground/50',
+              ]}
+            ></span>
+            {label}
+          </span>
+        {/each}
+      {/if}
     </div>
   {/if}
 </div>

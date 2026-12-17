@@ -1,15 +1,16 @@
 <script lang='ts'>
   import type { Combo, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
-  import KeycodeSelect from '../components/KeycodeSelect.svelte'
+  import PickerOverlay from '../components/PickerOverlay.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
-  import Overlay from '../components/ui/Overlay.svelte'
+  import NewRule from '../components/ui/NewRule.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Select from '../components/ui/Select.svelte'
-  import { pickerBindingLabel, ruleLegend } from '../lib/legend'
+  import { ruleLegend } from '../lib/legend'
+  import { emptyComboSlot, ruleSlots } from '../lib/rule-slots'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
@@ -22,20 +23,11 @@
       | { slot: number, kind: 'add' }
 
   let picking = $state<Target | null>(null)
-  /// Slot drafted by "New combo": shown as a card so the combo is built in
-  /// place. Nothing is written until the first edit; deleting a still-blank
-  /// draft touches no storage.
   let draft = $state<number | null>(null)
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const combos = $derived(keyboardStore.config?.combos ?? [])
-  /// A slot with no trigger keys is free; the firmware always reports the full
-  /// array, so a draft claims the first empty one.
-  const visible = $derived(combos
-    .map((combo, slot) => ({ combo, slot }))
-    .filter(e => e.combo.actions.length > 0 || e.slot === draft))
-  const usedCount = $derived(combos.filter(c => c.actions.length > 0).length)
-  const firstFree = $derived(combos.findIndex(c => c.actions.length === 0))
+  const rules = $derived(ruleSlots(combos, draft, emptyComboSlot))
   const maxKeys = $derived(caps?.max_combo_keys ?? 0)
 
   const selectedBinding = $derived.by(() => {
@@ -51,25 +43,17 @@
 
   function removeTrigger() {
     if (picking?.kind === 'trigger') dropKey(picking.slot, picking.at)
-    picking = null
   }
 
   function save(slot: number, combo: Combo) {
-    void keyboardStore.setCombo(slot, combo).mapErr(e => toast.error(describeKeyboardError(e)))
-  }
-
-  function add() {
-    if (firstFree >= 0) draft = firstFree
+    return keyboardStore.setCombo(slot, combo).orTee(e => toast.error(describeKeyboardError(e)))
   }
 
   function remove(slot: number) {
     const combo = combos[slot]
     if (draft === slot) draft = null
-    // A draft nothing was written to has nothing to clear on the keyboard.
-    if (!combo || JSON.stringify(combo) === JSON.stringify(EMPTY)) return
-    const had = combo.actions.length > 0
-    save(slot, { ...EMPTY })
-    if (had) toast.success(`Deleted combo ${slot}`)
+    if (!combo || emptyComboSlot(combo)) return
+    void save(slot, { ...EMPTY }).andTee(() => toast.success(`Deleted combo ${slot}`))
   }
 
   function apply(action: KeyAction) {
@@ -88,7 +72,6 @@
       actions[target.at] = action
       save(target.slot, { ...combo, actions })
     }
-    picking = null
   }
 
   function dropKey(slot: number, at: number) {
@@ -104,33 +87,30 @@
   }
 </script>
 
-<ScreenScroll title='Combos' count={combos.length ? `${usedCount} / ${combos.length}` : undefined}>
+<ScreenScroll title='Combos' count={combos.length ? `${rules.used} / ${combos.length}` : undefined}>
   {#snippet actions()}
     {#if combos.length > 0}
-      <Button variant='brand' disabled={firstFree < 0} onclick={add}>
-        <Icon icon='rmk:plus' width={15} height={15} />
-        New combo
-      </Button>
+      <NewRule label='New combo' firstFree={rules.firstFree} bind:draft />
     {/if}
   {/snippet}
 
   {#if combos.length === 0}
-    <EmptyCard>This firmware was built without combos.</EmptyCard>
-  {:else if visible.length === 0}
+    <EmptyCard>This keyboard doesn’t support combos.</EmptyCard>
+  {:else if rules.visible.length === 0}
     <EmptyCard>No combos yet.</EmptyCard>
   {:else}
     <div class='combo-rule-row rule-head'>
       <span>Rule</span><span>Press together</span><span></span><span>Output</span><span>Active on</span><span></span><span></span>
     </div>
-    {#each visible as { combo, slot } (slot)}
-      <div class='combo-rule-row rule-row' data-editing={picking?.slot === slot || undefined}>
-        <span class='rule-id'>#{slot}{#if combo.actions.length < 2 || combo.output === 'No'}<small>Draft</small>{/if}</span>
+    {#each rules.visible as { item: combo, slot, fresh } (slot)}
+      <div class='combo-rule-row rule-row' data-draft={fresh || undefined} data-editing={picking?.slot === slot || undefined}>
+        <span class='rule-id'>#{slot}{#if fresh}<small>Draft</small>{/if}</span>
         <div>
           <span class='
             mb-1 block text-xs text-muted-foreground
             sm:hidden
           '>Trigger</span>
-          <div class='combo-terms'>
+          <div class='combo-terms' data-picker-origin={(picking?.slot === slot && picking.kind === 'add' && !combo.actions.length) || undefined}>
             {#each combo.actions as action, at (at)}
               {#if at}<span aria-hidden='true'>+</span>{/if}
               <KeyChip
@@ -175,12 +155,11 @@
               ...Array.from({ length: caps?.num_layers ?? 0 }, (_, l) => ({ value: String(l), label: `Layer ${l}` })),
             ]}
             value={combo.layer === undefined ? 'any' : String(combo.layer)}
-            scope
             label='Combo layer'
             onchange={v => setLayer(slot, v)}
           />
         </div>
-        <div class='combo-add'>
+        <div class='combo-add' data-picker-origin={(picking?.slot === slot && picking.kind === 'add') || undefined}>
           {#if combo.actions.length && combo.actions.length < maxKeys}
             <IconBtn icon='rmk:circle-plus' title='Add a trigger key' size={30} onclick={() => (picking = { slot, kind: 'add' })} />
           {/if}
@@ -197,13 +176,14 @@
 </ScreenScroll>
 
 {#if picking}
-  <Overlay
+  <PickerOverlay
+    {caps}
+    target={picking}
     title={pickTitle}
     subtitle='Combo {picking.slot}'
-    current={selectedBinding ? pickerBindingLabel(selectedBinding, caps) : undefined}
+    binding={selectedBinding}
+    onpick={apply}
     onremove={picking.kind === 'trigger' ? removeTrigger : undefined}
     onclose={() => (picking = null)}
-  >
-    <KeycodeSelect {caps} binding={selectedBinding} onpick={apply} />
-  </Overlay>
+  />
 {/if}

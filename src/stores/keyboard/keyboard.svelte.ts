@@ -27,6 +27,11 @@ import { connectClient } from '../../rynk'
 import { createDemoKeyboard } from './demo'
 import { explainKeyboardError, toKeyboardError } from './errors'
 
+type MatrixTestMode = 'Start' | 'Sample' | 'Stop'
+interface MatrixCapture {
+  matrix_test?: (mode: MatrixTestMode) => Promise<{ pressed: MatrixState, tested: MatrixState }>
+}
+
 const session = {
   client: null as RynkClient | null,
   connected: null as ConnectedDevice | null,
@@ -225,6 +230,7 @@ function invalid(cause: string): ResultAsync<void, KeyboardError> {
 
 class KeyboardStoreClass {
   #connection = $state.raw<ConnectionState | null>(null)
+  #handshake?: AbortController
   #device = $state.raw<KeyboardDevice | null>(null)
   #config = $state.raw<KeyboardConfig | null>(null)
   #tapHoldProfileIds = $state.raw<number[]>([])
@@ -286,6 +292,8 @@ class KeyboardStoreClass {
   }
 
   private async teardown(next: ConnectionState | null, fromTopicLoop = false): Promise<void> {
+    this.#handshake?.abort()
+    this.#handshake = undefined
     const connected = session.connected
     const client = session.client
     const topicLoop = fromTopicLoop ? null : session.topicLoop
@@ -313,7 +321,16 @@ class KeyboardStoreClass {
     try {
       this.#connection = { phase: 'connecting', label: connected.label }
 
-      const { client, major, minor } = await connectClient(connected.link)
+      const handshake = new AbortController()
+      this.#handshake = handshake
+      const { client, major, minor } = await connectClient(connected.link, {
+        signal: handshake.signal,
+        onWaiting: (waiting) => {
+          if (!handshake.signal.aborted)
+            this.#connection = { phase: waiting ? 'waiting' : 'connecting', label: connected.label }
+        },
+      })
+      this.#handshake = undefined
       session.client = client
       session.onDeath = (cause) => {
         void this.handleDeath(client, cause, false)
@@ -350,7 +367,8 @@ class KeyboardStoreClass {
       session.chain = Promise.resolve()
       session.topicsReady = true
     } catch (e) {
-      await this.teardown({ phase: 'error', label: connected.label, cause: toKeyboardError(e) })
+      if (session.connected === connected)
+        await this.teardown({ phase: 'error', label: connected.label, cause: toKeyboardError(e) })
       throw e
     }
   }
@@ -564,6 +582,28 @@ class KeyboardStoreClass {
       this.#status.matrixState = state
       return state
     })
+  }
+
+  openMatrixTester() {
+    const client: (RynkClient & MatrixCapture) | null = session.client
+    let capture = client?.matrix_test?.bind(client)
+    return (mode: MatrixTestMode): ResultAsync<{ pressed: MatrixState, tested: MatrixState | null } | null, KeyboardError> =>
+      runCommand(async (c) => {
+        if (c !== client || this.#status?.lockStatus.locked !== false) return null
+        if (capture) {
+          try {
+            return await capture(mode)
+          }
+          catch (cause) {
+            const error = toKeyboardError(cause)
+            if (mode !== 'Start' || error.type !== 'rynk' || !['UnknownCmd', 'Unimplemented'].includes(error.code))
+              throw cause
+            capture = undefined
+          }
+        }
+        if (mode === 'Stop') return null
+        return { pressed: await c.get_matrix_state(), tested: null }
+      })
   }
 
   previewImport(backup: KeyboardBackup): Result<string[], string> {

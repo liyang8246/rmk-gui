@@ -70,6 +70,14 @@ describe('keyActionLabel', () => {
     expect(keyActionText({ Single: { Key: { Hid: 'Kp1' } } })).not.toBe(keyActionText({ Single: { Key: { Hid: 'Kc1' } } }))
   })
 
+  it('uses full names for icons and keeps chord labels in picker order', () => {
+    const mods = { ...NO_MODIFIERS, left_ctrl: true, left_alt: true, left_shift: true, right_gui: true }
+    expect(keyActionText({ Single: { KeyWithModifier: ['Backspace', mods] } }))
+      .toBe('Left Ctrl + Left Shift + Left Alt + Right GUI + Backspace')
+    expect(keyActionText({ TapHold: [{ Key: { Hid: 'KpEnter' } }, { Key: { Hid: 'Left' } }, 0] }))
+      .toBe('Keypad Enter / Left arrow')
+  })
+
   it('marks the empty slots apart', () => {
     expect(keyActionLabel('No')).toEqual({ main: '✕' })
     expect(keyActionLabel('Transparent')).toEqual({ main: '▽' })

@@ -1,7 +1,7 @@
 import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
 import type { KeyIcon } from './icons'
 import { match, P } from 'ts-pattern'
-import { actionLabel, hidLabel, hidLegend, humanize, MOD_FLAGS, modifierLabel } from './keycode'
+import { actionLabel, actionName, hidLabel, hidLegend, humanize, keyActionText, MOD_FLAGS, modifierLabel } from './keycode'
 import { wirelessKey } from './wireless-keys'
 
 /// Which of the design's keycap tints a binding wears. `base` is a plain key.
@@ -61,16 +61,10 @@ function layerLegend(op: string, layer: number): CapLegend {
 function chordLegend(mods: ModifierCombination): string {
   const active = MOD_FLAGS.filter(([flag]) => mods[flag])
   if (active.length > 4) return `${active.length} mods`
-  if (active.length === 1) {
-    const [side, name] = active[0]![0].split('_')
-    return side![0]!.toUpperCase() + (name === 'gui' ? 'Gui' : name![0]!.toUpperCase() + name!.slice(1))
-  }
-  return ['left', 'right'].map((side) => {
-    const letters = ['ctrl', 'alt', 'shift', 'gui']
-      .filter(name => mods[`${side}_${name}` as keyof ModifierCombination])
-      .map(name => name[0]!.toUpperCase())
-      .join('')
-    return letters ? side[0]!.toUpperCase() + letters : ''
+  if (active.length === 1) return active[0]![2].replace('Left ', 'L').replace('Right ', 'R')
+  return ['L', 'R'].map((side) => {
+    const letters = active.filter(([, code]) => code.startsWith(side)).map(([, code]) => code[1]).join('')
+    return letters ? side + letters : ''
   }).filter(Boolean).join(' ')
 }
 
@@ -143,11 +137,17 @@ export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLege
 export function ruleLegend(action: KeyAction, caps?: DeviceCapabilities) {
   const { main, tag, side } = capLegend(action, caps)
   const direction: Record<string, string> = { '↓': 'Down', '↑': 'Up', '←': 'Left', '→': 'Right' }
-  return { label: direction[main] ?? main, side, detail: tag }
+  return { label: direction[main] ?? main, side, detail: tag, description: pickerBindingLabel(action, caps) }
 }
 
 export function pickerBindingLabel(action: KeyAction, caps?: DeviceCapabilities): string {
-  const { label, side, detail } = ruleLegend(action, caps)
-  const qualifier = side === 'L' ? 'left' : side === 'R' ? 'right' : undefined
-  return [label, qualifier, detail].filter(Boolean).join(' · ')
+  function name(action: Action) {
+    if (typeof action === 'object' && 'User' in action) return wirelessKey(action.User, caps)?.label ?? actionName(action)
+    return actionName(action)
+  }
+  if (typeof action === 'object') {
+    if ('Single' in action) return name(action.Single)
+    if ('TapHold' in action) return `${name(action.TapHold[0])} · Hold ${name(action.TapHold[1])}`
+  }
+  return keyActionText(action)
 }

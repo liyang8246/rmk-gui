@@ -1,7 +1,7 @@
 import type { DeviceCapabilities, HidKeyCode } from '../rynk'
 import { describe, expect, it } from 'vitest'
 import { actionCatalog, asAction } from './keycatalog'
-import { basicExtras, indexPicker, pickerGroups, slotKeys } from './picker-groups'
+import { basicExtras, indexPicker, pickerGroups, pickerLabel, slotKeys } from './picker-groups'
 
 /// A stand-in for the firmware table: one code from each family the groups match.
 const HID = [
@@ -31,6 +31,18 @@ const CAPS = {
 } as DeviceCapabilities
 
 describe('actionCatalog', () => {
+  it('keeps the search text visible on icon keys and disambiguates matching keyboard and media actions', () => {
+    const groups = pickerGroups(actionCatalog(CAPS, ['Backspace', 'LCtrl', 'AudioVolUp', 'KbVolumeUp']))
+    const search = indexPicker(groups)
+    const labels = (query: string) => search(query)
+      .flatMap(group => group.entries.map(entry => pickerLabel(entry, query)))
+    expect(labels('backspace')).toEqual(['Backspace'])
+    expect(labels('left ctrl')).toEqual(['Left Ctrl', 'One-shot Left Ctrl'])
+    expect(labels('volume')).toEqual(['Volume Up', 'Keyboard Volume Up'])
+    expect(labels('bksp')).toEqual(['Bksp'])
+    expect(labels('bksp backspace')).toEqual([])
+  })
+
   it('names every group distinctly', () => {
     const names = actionCatalog(CAPS, HID).map(g => g.name)
     expect(new Set(names).size).toBe(names.length)
