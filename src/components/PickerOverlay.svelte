@@ -24,7 +24,7 @@
 {#key target}
   <Overlay {title} {subtitle} {onremove} {onclose} current={binding ? pickerBindingLabel(binding, caps) : undefined}>
     {#snippet children(close)}
-      <KeycodeSelect {caps} {binding} {actionOnly} {macroOnly} onpick={(action) => {
+      <KeycodeSelect {binding} {actionOnly} {macroOnly} onpick={(action) => {
         if (onpick(action) !== false) close()
       }} />
     {/snippet}

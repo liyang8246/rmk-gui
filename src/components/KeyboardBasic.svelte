@@ -27,13 +27,16 @@
   const padWidth = span(NUMPAD_UNITS.w)
 
   const fullWidth = mainWidth + navWidth + padWidth + GAP * 2
-  let available = $state(fullWidth)
+  let available = $state<number>()
   let resizing = $state(false)
   // Keep the navigation keys in place while the sidebar changes the available width.
   const stacked = new MediaQuery('(max-width: 950px)')
   const totalWidth = $derived(stacked.current ? mainWidth : fullWidth)
-  const scale = $derived(Math.min(1, available / totalWidth))
+  const scale = $derived(Math.min(1, (available ?? fullWidth) / totalWidth))
   const scaling = $derived(resizing && !stacked.current && scale < 1)
+  // Resolve the initial fit during layout, before ResizeObserver delivers its first width.
+  const containerZoom = CSS.supports('zoom', 'min(1, round(nearest, 100cqi, 1px) / 1px)')
+  const zoom = $derived(containerZoom && available === undefined ? `min(1, round(nearest, 100cqi, 1px) / ${totalWidth}px)` : scale)
 
   // Scale the painted keys during a resize, then rasterize the labels at their final zoom.
   function fit(node: HTMLElement) {
@@ -93,7 +96,7 @@
     <div
       class='basic-layout'
       data-stacked={stacked.current || undefined}
-      style:zoom={scaling ? 1 : scale}
+      style:zoom={scaling ? 1 : zoom}
       style:transform={scaling ? `scale(${scale})` : undefined}
       style:width='{totalWidth}px'
       style:column-gap='{GAP}px'

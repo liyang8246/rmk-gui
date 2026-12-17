@@ -23,6 +23,7 @@
   let { method = $bindable() }: { method: ConnectionMethod } = $props()
   let layer = $state(0)
   const narrowScreen = new MediaQuery('(max-width: 639px)')
+  const webkit = CSS.supports('font', '-apple-system-body')
   let desktopCollapsed = $state(localStorage.getItem('rmk-sidebar-collapsed') === 'true')
   let narrowCollapsed = $state(true)
   const collapsed = $derived(narrowScreen.current ? narrowCollapsed : desktopCollapsed)
@@ -52,6 +53,7 @@
 
   function switchKeyboard(event: MouseEvent) {
     deviceButton = event.currentTarget as HTMLButtonElement
+    if (webkit && document.activeElement instanceof HTMLElement) document.activeElement.blur()
     void deviceStore.scan()
   }
 
@@ -63,9 +65,15 @@
   }
 </script>
 
-<div inert={!!deviceButton} class={['desktop-shell', collapsed && `
-  desktop-shell-compact
-`]}>
+<!-- WebKit repaints every keyboard shadow when an ancestor becomes inert. -->
+<div
+  inert={!!deviceButton && !webkit}
+  aria-hidden={deviceButton && webkit ? 'true' : undefined}
+  onfocusincapture={(event) => {
+    if (deviceButton && event.target instanceof HTMLElement) event.target.blur()
+  }}
+  class={['desktop-shell', collapsed && 'desktop-shell-compact']}
+>
   <Sidebar {collapsed} {variant} ontoggle={toggleSidebar} onswitch={switchKeyboard} />
 
   <main class={['desktop-content', screens.current !== 'keymap' && `

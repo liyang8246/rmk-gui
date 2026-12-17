@@ -1,14 +1,25 @@
+<script module lang='ts'>
+  import { catalog } from '../lib/catalog.svelte'
+  import { actionCatalog } from '../lib/keycatalog'
+  import { basicExtras, pickerGroups } from '../lib/picker-groups'
+  import { keyboardStore } from '../stores'
+
+  // The dock and dialogs share the device's actions, but each picker filters its own choices.
+  const caps = $derived(keyboardStore.device?.capabilities)
+  const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
+  const available = $derived(pickerGroups(actionCatalog(caps, catalog.hid, morseSlots)).filter(g => g.entries.length))
+  const extras = $derived(basicExtras(available))
+</script>
+
 <script lang='ts'>
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
-  import type { DeviceCapabilities, HidKeyCode, KeyAction } from '../rynk'
+  import type { HidKeyCode, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
   import { prefersReducedMotion } from 'svelte/motion'
   import { revealActiveTab } from '../lib/active-tab'
-  import { catalog } from '../lib/catalog.svelte'
-  import { actionCatalog, asAction, asHidKey } from '../lib/keycatalog'
-  import { basicExtras, categoryRows, indexPicker, pickerGroups, pickerLabel, pickerWidth } from '../lib/picker-groups'
-  import { keyboardStore } from '../stores'
+  import { asAction, asHidKey } from '../lib/keycatalog'
+  import { categoryRows, indexPicker, pickerLabel, pickerWidth } from '../lib/picker-groups'
   import AdvancedBuilder from './AdvancedBuilder.svelte'
   import KeyboardBasic from './KeyboardBasic.svelte'
   import LayerPicker from './LayerPicker.svelte'
@@ -16,7 +27,6 @@
   import IconBtn from './ui/IconBtn.svelte'
 
   interface Props {
-    caps: DeviceCapabilities | undefined
     onpick: (action: KeyAction, step?: boolean) => void
     hidOnly?: boolean
     actionOnly?: boolean
@@ -26,7 +36,7 @@
     target?: string
   }
 
-  const { caps, onpick, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target }: Props = $props()
+  const { onpick, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target }: Props = $props()
 
   const TABS = [
     { name: 'Basic', groups: ['Basic', 'Other'] },
@@ -52,11 +62,9 @@
   let hasPrevious = $state(false)
   let hasNext = $state(false)
 
-  const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
   const groups = $derived.by(() => {
-    const all = pickerGroups(actionCatalog(caps, catalog.hid, morseSlots))
-    if (!hidOnly && !actionOnly && !macroOnly) return all.filter(g => g.entries.length)
-    return all.map(g => ({ ...g, entries: g.entries.filter((entry) => {
+    if (!hidOnly && !actionOnly && !macroOnly) return available
+    return available.map(g => ({ ...g, entries: g.entries.filter((entry) => {
       if (hidOnly) return entry.hid !== undefined
       const action = asAction(entry.action)
       return action !== null && !(macroOnly && typeof action === 'object' && 'TriggerMacro' in action)
@@ -66,7 +74,7 @@
     ? groups.some(g => (tab.groups as readonly string[]).includes(g.name))
     : !hidOnly && (tab.name === 'Modifiers' || (!actionOnly && !macroOnly))))
   const currentAction = $derived(!panel && binding !== undefined ? JSON.stringify(binding) : undefined)
-  const extra = $derived(basicExtras(groups))
+  const extra = $derived(groups === available ? extras : basicExtras(groups))
   const needle = $derived(query.trim().toLowerCase().replace(/^(mo|df|pdf|tg|to|osl|loff|off)\s*(\d+)$/, '$1 $2').replace(/^off /, 'loff '))
   const building = $derived(group === 'Modifiers' || group === 'Tap & Hold')
   const searching = $derived(Boolean(needle) && !building)

@@ -64,6 +64,11 @@ async function checkWorkspace(page) {
   for (const close of [() => page.keyboard.press('Escape'), () => button('Back to workspace').click()]) {
     await device.click()
     await dialog.waitFor()
+    await page.waitForFunction(() => !!document.activeElement?.closest('.device-switcher'))
+    await page.keyboard.press('Shift+Tab')
+    assert.ok(await dialog.evaluate(node => node.contains(document.activeElement)), 'Keep keyboard focus inside the device list')
+    await page.keyboard.press('Control+Shift+z')
+    assert.equal(await key('Q').count(), 1, 'The device list must block workspace redo')
     await close()
     await dialog.waitFor({ state: 'hidden' })
     await page.waitForFunction(() => document.activeElement?.matches('.desktop-device-row'))
@@ -126,7 +131,20 @@ async function checkWorkspace(page) {
   await settle()
   assert.ok(await page.locator('html').evaluate(el => el.classList.contains('dark')))
   assert.equal(await output.getAttribute('data-legend'), 'F3')
-  await nav('keymap')
+  const positions = await page.evaluate(async () => {
+    const sample = () => {
+      const { left, width } = document.querySelector('.basic-layout').getBoundingClientRect()
+      return [left, width]
+    }
+    document.querySelector('.desktop-nav-row[data-page=keymap]').click()
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    const first = sample()
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    return [first, sample()]
+  })
+  assert.deepEqual(positions[0], positions[1], 'The Basic keyboard should fit on its first frame')
+  await checkCandidate('Q')
+  assert.equal(await page.getByRole('searchbox').inputValue(), '')
   await category('Tap & Hold')
   await key('Q').click()
   const candidate = await choice('Q').elementHandle()
@@ -162,7 +180,7 @@ const server = await preview({
 let browser
 try {
   browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' })
-  for (const [width, height, reducedMotion] of [[1360, 820, 'no-preference'], [800, 600, 'reduce']]) {
+  for (const [width, height, reducedMotion] of [[1360, 820, 'no-preference'], [1080, 820, 'no-preference'], [800, 600, 'reduce']]) {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion })
     const errors = []
     page.on('pageerror', error => errors.push(error.message))

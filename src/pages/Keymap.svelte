@@ -156,7 +156,7 @@
   </section>
 
   <section class='desktop-picker-pane desktop-pane' aria-label='Key Picker'>
-    <KeycodeSelect {caps} {binding} target={selected ? `${layer}:${selected.row}:${selected.col}` : ''} panel onpick={assign} />
+    <KeycodeSelect {binding} target={selected ? `${layer}:${selected.row}:${selected.col}` : ''} panel onpick={assign} />
   </section>
 </div>
 

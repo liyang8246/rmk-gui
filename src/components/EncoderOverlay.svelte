@@ -19,7 +19,6 @@
 
   let direction = $state<Direction>('clockwise')
 
-  const caps = $derived(keyboardStore.device?.capabilities)
   const action = $derived(keyboardStore.config?.encoders[encoder]?.[layer])
 
   function assign(picked: KeyAction) {
@@ -64,6 +63,6 @@
       {/each}
     </div>
 
-    <KeycodeSelect {caps} onpick={assign} binding={action?.[direction]} target={direction} />
+    <KeycodeSelect onpick={assign} binding={action?.[direction]} target={direction} />
   </div>
 </Overlay>

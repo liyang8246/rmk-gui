@@ -56,13 +56,14 @@
   overscroll-behavior: contain;
 }
 @utility picker-column { width: min(100% - 42px, 842px); min-width: 0; margin-inline: auto; }
-/* WebKit can reuse the column while resizing. Chromium shifts fractional key positions on a separate layer. */
+/* WebKit can clip the painted keys to the viewport and reuse the column while resizing. */
 @supports (font: -apple-system-body) {
+  .picker-scroll { transform: translateZ(0); }
   .desktop-docked-picker .picker-scroll > .picker-column:has(> .basic-keyboard) {
     will-change: transform;
   }
 }
-@utility basic-keyboard { padding: 8.5px 0 8px; }
+@utility basic-keyboard { container-type: inline-size; padding: 8.5px 0 8px; }
 .basic-keyboard[data-scaling] {
   overflow: clip;
   overflow-clip-margin: 8px;

@@ -17,7 +17,7 @@ export const SCREENS = [
 type ProfileView = 'default' | `profile:${number}` | `morse:${number}`
 
 export function workspaceBlocked() {
-  return !!document.querySelector('.desktop-shell[inert], dialog[open], [role="dialog"][data-state="open"]')
+  return !!document.querySelector('.desktop-shell:is([inert], [aria-hidden]), dialog[open], [role="dialog"][data-state="open"]')
 }
 
 class ScreenState {
