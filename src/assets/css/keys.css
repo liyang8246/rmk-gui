@@ -34,7 +34,7 @@
   --key-face: linear-gradient(calc(159deg - var(--key-rotation, 0deg)), #fff 5%, #fcfdfe 50%, #f9fbfc);
   border-radius: var(--key-radius);
   background: var(--key-face);
-  box-shadow: inset 0 0 0 0.5px #dce4eb, var(--key-shadow);
+  box-shadow: inset 0 0 0 0.5px var(--key-edge, #dce4eb), var(--key-shadow);
   &:disabled { opacity: 0.52; cursor: default; }
 }
 
@@ -142,6 +142,10 @@
   --key-radius: calc(33px * 0.254);
   font-size: 12.5px;
   --key-shadow: 0 0.6px 2.4px rgb(33 43 57 / 10%);
+}
+.desktop-docked-picker .candidate-key {
+  --key-edge: #e3e3e3;
+  --key-shadow: 0 0.4px 1.6px rgb(42 42 42 / 6%);
 }
 .candidate-key .key-letter { font-size: 12.5px; font-weight: 445; line-height: 13.25px; letter-spacing: normal; }
 .candidate-key .key-word { font-size: 11.5px; line-height: 12.19px; }
@@ -283,6 +287,9 @@
   background: linear-gradient(159deg, #2c3239, #252a30 63%, #2b3137);
   border-radius: 9px;
   box-shadow: inset 0 0 0 1px #444e5a, 0 1px 3px #0006;
+}
+.dark .desktop-docked-picker :where(.candidate-key) {
+  box-shadow: inset 0 0 0 1px #4d4d4d, 0 0.67px 2px rgb(0 0 0 / 24%);
 }
 .dark :is(.key-surface,.key-parameter)::before { display: none; }
 .dark .key-engraving svg { color: inherit; }
