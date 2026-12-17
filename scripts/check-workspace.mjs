@@ -20,7 +20,19 @@ async function checkWorkspace(page) {
     await new Promise(resolve => requestAnimationFrame(resolve))
     await Promise.allSettled(document.getAnimations().map(a => a.finished))
   })
-
+  const checkTabFocus = async (name) => {
+    const tab = dialog.getByRole('radio', { name, exact: true })
+    await page.waitForFunction(label => document.activeElement?.textContent.trim() === label, name)
+    await settle()
+    assert.ok(await tab.evaluate((node) => {
+      const strip = node.closest('.picker-tabs').getBoundingClientRect()
+      const rect = node.getBoundingClientRect()
+      const style = getComputedStyle(node)
+      const ring = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset)
+      return node.matches(':focus-visible') && ring > 0
+        && rect.left - ring >= strip.left && rect.right + ring <= strip.right
+    }), `The ${name} focus ring must fit inside the scrollport`)
+  }
   await button('Try a demo keyboard').click()
   await key('MO 1').click()
   await category('Layer')
@@ -30,6 +42,12 @@ async function checkWorkspace(page) {
   assert.equal(await key('Q').getAttribute('aria-pressed'), 'true')
   await checkCandidate('Q')
   const basic = await choice('Q').elementHandle()
+  await category('Media')
+  assert.equal(await basic.evaluate(node => node.isConnected), false)
+  await category('Basic')
+  await choice('Q').waitFor()
+  assert.ok(await basic.evaluate(node => node.isConnected), 'Switching categories should reuse the keyboard')
+  await checkCandidate('Q')
   await page.getByRole('searchbox').fill('volume')
   await page.locator('.picker-results .candidate-key').first().waitFor()
   assert.equal(await basic.evaluate(node => node.isConnected), false)
@@ -91,7 +109,17 @@ async function checkWorkspace(page) {
     const original = await trigger.getAttribute('data-legend')
     await trigger.click()
     await dialog.waitFor()
-    if (id === 'combos') assert.equal(await choice(original).getAttribute('aria-current'), 'true')
+    if (id === 'combos') {
+      assert.equal(await choice(original).getAttribute('aria-current'), 'true')
+      await page.waitForFunction(() => document.activeElement?.closest('.picker-tabs'))
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Shift+Tab')
+      await checkTabFocus('Basic')
+      await page.keyboard.press('End')
+      await checkTabFocus('Device')
+      await page.keyboard.press('Home')
+      await checkTabFocus('Basic')
+    }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     await page.waitForFunction(() => document.activeElement?.matches('main .rule-key'))

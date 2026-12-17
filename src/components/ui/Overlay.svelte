@@ -3,6 +3,7 @@
   import Icon from '@iconify/svelte'
   import { Dialog } from 'bits-ui'
   import { tick } from 'svelte'
+  import { restoreDialogFocus } from '../../lib/dialog-focus'
   import IconBtn from './IconBtn.svelte'
 
   interface Props {
@@ -48,7 +49,7 @@
       : document.querySelector<HTMLElement>('.rule-key[data-state="target"]')
         ?? nearby?.querySelector<HTMLElement>('.rule-key:enabled')
         ?? document.querySelector<HTMLElement>('.page-actions button:enabled')
-    target?.focus({ preventScroll: true })
+    restoreDialogFocus(target)
   }
 
   function position(node: HTMLElement) {
@@ -94,7 +95,8 @@
     const observer = new ResizeObserver(update)
     observer.observe(node)
     observer.observe(workspace)
-    update()
+    // The picker gets its initial position before paint from the resize observer.
+    if (slim) update()
     return () => observer.disconnect()
   }
 </script>

@@ -9,7 +9,8 @@
   padding: 0 var(--tools-inset);
   min-height: var(--picker-header, 48px);
 }
-@utility picker-strip { display: flex; align-items: center; min-width: 0; margin-left: -10px; }
+/* Extend the scrollport past both focus rings without moving the tab labels. */
+@utility picker-strip { display: flex; align-items: center; min-width: 0; margin-inline: -14px -4px; }
 @utility picker-tabs {
   overflow-x: auto;
   min-width: 0;
@@ -26,7 +27,7 @@
   height: 100%;
   align-items: center;
   gap: 4px;
-  padding-inline: 2px;
+  padding-inline: 6px;
 }
 @utility picker-search {
   position: relative;
@@ -58,7 +59,8 @@
 @utility picker-column { width: min(100% - 42px, 842px); min-width: 0; margin-inline: auto; }
 /* WebKit can clip the painted keys to the viewport and reuse the column while resizing. */
 @supports (font: -apple-system-body) {
-  .picker-scroll { transform: translateZ(0); }
+  .key-picker { contain: layout paint style; }
+  .picker-scroll { transform: translateZ(0); contain: layout paint style; }
   .desktop-docked-picker .picker-scroll > .picker-column:has(> .basic-keyboard) {
     will-change: transform;
   }
@@ -216,7 +218,7 @@
 }
 @media (max-width: 740px) {
   .picker-header { display: flex; flex-wrap: wrap; padding: 0 8px 6px; }
-  .picker-strip { flex: 1; min-width: min(100%, 160px); max-width: 100%; margin-left: 0; }
+  .picker-strip { flex: 1; min-width: min(100% + 8px, 168px); max-width: calc(100% + 8px); margin-inline: -4px; }
   .picker-column { width: calc(100% - 16px); }
   .picker-search { flex-grow: 1; }
   .picker-rows .picker-group, .layer-matrix .picker-group { grid-template-columns: minmax(0, 1fr); }

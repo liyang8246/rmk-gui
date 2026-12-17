@@ -107,7 +107,7 @@
     }
   }
 
-  // Keep the basic keys mounted but outside the focus and drag targets while filtering.
+  // Reuse the basic keys without leaving focus or drag targets in other categories.
   function parkBasicKeys(node: HTMLElement) {
     const stored = document.createDocumentFragment()
     stored.append(...node.childNodes)
@@ -227,8 +227,8 @@
   </div>
 
   <div class='picker-scroll' {@attach attachScroll}>
-    {#if catalog.hid.length && group === 'Basic'}
-      <div class='picker-column' {@attach searching ? parkBasicKeys : undefined}>
+    {#if catalog.hid.length}
+      <div class='picker-column' {@attach searching || group !== 'Basic' ? parkBasicKeys : undefined}>
         <KeyboardBasic onpick={pickHid} current={!panel && binding ? asHidKey(binding) : null} />
         {@render rows(extra, true)}
       </div>

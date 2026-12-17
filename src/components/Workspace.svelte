@@ -3,6 +3,7 @@
   import { onDestroy, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { catalog } from '../lib/catalog.svelte'
+  import { restoreDialogFocus } from '../lib/dialog-focus'
   import { renderVariants } from '../lib/layout'
   import { screens } from '../lib/screens.svelte'
   import Behavior from '../pages/Behavior.svelte'
@@ -67,7 +68,7 @@
     const trigger = deviceButton
     deviceButton = undefined
     await tick()
-    trigger?.focus({ preventScroll: true })
+    restoreDialogFocus(trigger)
   }
 </script>
 
