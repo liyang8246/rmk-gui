@@ -37,8 +37,22 @@ describe('toKeyboardError', () => {
 })
 
 describe('describeKeyboardError', () => {
-  it('names the rejection code', () => {
-    expect(describeKeyboardError({ type: 'rynk', code: 'Busy' })).toBe('device rejected Busy')
+  it('uses the same actionable message for a busy keyboard on native and web', () => {
+    for (const error of ['device rejected Busy', named('Rejected', 'device rejected Busy'), new Error('Busy')]) {
+      expect(describeKeyboardError(toKeyboardError(error))).toBe('Keyboard busy. Try again.')
+    }
+  })
+
+  it('keeps rejection codes out of messages and hints', () => {
+    for (const code of Object.keys(RYNK_ERROR_CODES)) {
+      const error = toKeyboardError(named('Rejected', `device rejected ${code}`))
+      const text = describeKeyboardError(error)
+      const { title, hint } = explainKeyboardError(error)
+      for (const message of [text, title, hint ?? '']) {
+        expect(message).not.toContain('device rejected')
+        expect(message).not.toContain(code)
+      }
+    }
   })
 
   it('points a locked rejection at the unlock flow', () => {
@@ -46,11 +60,15 @@ describe('describeKeyboardError', () => {
       .toBe('Keyboard locked. Select the lock icon in the sidebar to unlock.')
   })
 
-  it('describes the non-rynk variants', () => {
-    expect(describeKeyboardError({ type: 'transport', cause: new Error('x') })).toBe('link lost')
-    expect(describeKeyboardError({ type: 'invalid', cause: 'not connected' })).toBe('not connected')
-    expect(describeKeyboardError({ type: 'unknown', cause: new Error('boom') })).toBe('boom')
-    expect(describeKeyboardError({ type: 'unknown', cause: 42 })).toBe('unknown error')
+  it('gives the next step without exposing transport or validation details', () => {
+    expect(describeKeyboardError({ type: 'transport', cause: new Error('x') })).toBe('Connection lost. Reconnect your keyboard.')
+    expect(describeKeyboardError({ type: 'invalid', cause: 'not connected' })).toBe('Connect your keyboard first.')
+    expect(describeKeyboardError({ type: 'unknown', cause: new Error('boom') })).toBe('Couldn’t complete this action. Try again.')
+    expect(describeKeyboardError({ type: 'invalid', cause: 'ble profile 3 out of range' })).toBe('This setting isn’t available on this keyboard.')
+    expect(describeKeyboardError({ type: 'invalid', cause: 'device has no BLE' })).toBe('This keyboard doesn’t support Bluetooth.')
+    expect(describeKeyboardError({ type: 'invalid', cause: 'keymap: 3 layers, expected 2' })).toBe('The keymap doesn’t match this keyboard.')
+    expect(describeKeyboardError({ type: 'invalid', cause: 'Macros are read-only' })).toBe('Macros are read-only')
+    expect(describeKeyboardError({ type: 'unknown', cause: 42 })).toBe('Couldn’t complete this action. Try again.')
   })
 })
 
@@ -90,23 +108,24 @@ describe('explainKeyboardError', () => {
     }
   })
 
-  it('explains a protocol version mismatch with rynk\'s message', () => {
+  it('explains how to resolve a version mismatch', () => {
     const message = 'protocol version mismatch: firmware speaks v0.2, this tool speaks v0.3. Update the firmware or the tool so both speak the same version.'
     const help = explainKeyboardError(toKeyboardError(named('VersionMismatch', message)))
-    expect(help).toEqual({ title: 'Firmware and app versions don’t match', hint: message })
+    expect(help).toEqual({ title: 'Firmware and app versions don’t match', hint: 'Update RMK GUI or the keyboard firmware.' })
   })
 
-  it('falls back to the raw message as the hint', () => {
-    const help = explainKeyboardError({ type: 'unknown', cause: new Error('boom') })
-    expect(help).toEqual({ title: 'Connection failed', hint: 'boom' })
-    // A bare-string rejection (Tauri) must keep its message as the hint too.
-    expect(explainKeyboardError(toKeyboardError('boom'))).toEqual({ title: 'Connection failed', hint: 'boom' })
+  it('keeps unknown native and web error details out of connection hints', () => {
+    for (const cause of ['boom', new Error('boom')]) {
+      const error = toKeyboardError(cause)
+      expect(error).toMatchObject({ type: 'unknown', cause: { message: 'boom' } })
+      expect(explainKeyboardError(error)).toEqual({ title: 'Connection failed', hint: 'Check the keyboard connection and try again.' })
+    }
     expect(explainKeyboardError({ type: 'unknown', cause: 42 })).toEqual({ title: 'Connection failed' })
   })
 
-  it('names the rejection code in the hint', () => {
+  it('provides a next step when the keyboard is locked', () => {
     const help = explainKeyboardError({ type: 'rynk', code: 'Locked' })
-    expect(help.hint).toContain('Locked')
+    expect(help.hint).toContain('unlock')
   })
 
   it('reads NotReady as a device that is not ready, not a rejection', () => {

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { pressedCells } from './matrix'
+import { demoKeyboardCode, pressedCells } from './matrix'
+
+it('matches demo bindings to browser key positions, including the keypad and modifier side', () => {
+  expect(demoKeyboardCode('W')).toBe('KeyW')
+  expect(demoKeyboardCode('Dot')).toBe('Period')
+  expect(demoKeyboardCode('Kc1')).toBe('Digit1')
+  expect(demoKeyboardCode('Kp1')).toBe('Numpad1')
+  expect(demoKeyboardCode('RCtrl')).toBe('ControlRight')
+  expect(demoKeyboardCode('Enter')).toBe('Enter')
+})
 
 describe('pressedCells', () => {
   it('decodes bit 0 as column 0, row-major', () => {

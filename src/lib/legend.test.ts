@@ -40,7 +40,7 @@ describe('capLegend', () => {
     expect(capLegend({ TapHold: [{ Key: { Hid: 'J' } }, { Key: { Hid: 'RAlt' } }, 255] }).tag)
       .toBe('Hold RAlt')
     expect(capLegend({ Single: { KeyWithModifier: ['J', { ...NO_MODIFIERS, left_ctrl: true, left_alt: true, left_shift: true }] } }).tag)
-      .toBe('+ LCAS')
+      .toBe('+ LCSA')
   })
 
   it.each([['LShift', 'L'], ['RShift', 'R'], ['LCtrl', 'L'], ['RAlt', 'R']] as const)(
@@ -49,7 +49,7 @@ describe('capLegend', () => {
       const action = { TapHold: [{ Key: { Hid: code } }, { Key: { Hid: 'K' } }, 0] } satisfies KeyAction
       expect(capLegend(action)).toMatchObject({ side, tag: 'Hold K' })
       expect(ruleLegend(action)).toMatchObject({ side, detail: 'Hold K' })
-      expect(pickerBindingLabel(action)).toContain(side === 'L' ? 'left · Hold K' : 'right · Hold K')
+      expect(pickerBindingLabel(action)).toBe(`${side === 'L' ? 'Left' : 'Right'} ${code.slice(1)} · Hold K`)
     },
   )
 
@@ -74,10 +74,11 @@ describe('capLegend', () => {
 })
 
 it('keeps the binding qualifier visible in rule picker headers', () => {
-  expect(pickerBindingLabel({ Single: { Key: { Hid: 'LGui' } } })).toBe('GUI · left')
-  expect(pickerBindingLabel({ Single: { Key: { Hid: 'RShift' } } })).toBe('Shift · right')
-  expect(pickerBindingLabel({ Single: { Key: { Hid: 'Escape' } } })).toBe('Esc')
-  expect(pickerBindingLabel({ TapHold: [{ Key: { Hid: 'J' } }, { Key: { Hid: 'RAlt' } }, 0] })).toBe('J · Hold RAlt')
+  expect(pickerBindingLabel({ Single: { Key: { Hid: 'LGui' } } })).toBe('Left GUI')
+  expect(pickerBindingLabel({ Single: { Key: { Hid: 'RShift' } } })).toBe('Right Shift')
+  expect(pickerBindingLabel({ Single: { Key: { Hid: 'Escape' } } })).toBe('Escape')
+  expect(pickerBindingLabel({ TapHold: [{ Key: { Hid: 'J' } }, { Key: { Hid: 'RAlt' } }, 0] })).toBe('J · Hold Right Alt')
+  expect(pickerBindingLabel({ TapHold: [{ Key: { Hid: 'Backspace' } }, { User: 8 }, 0] }, CAPS)).toBe('Backspace · Hold Dongle')
 })
 
 it('uses the tap face for picker icons without displaying a hold target', () => {

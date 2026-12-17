@@ -1,5 +1,6 @@
 <script lang='ts'>
   import type { KeyAction, Variant } from '../rynk'
+  import { onDestroy } from 'svelte'
   import Board from '../components/Board.svelte'
   import EncoderOverlay from '../components/EncoderOverlay.svelte'
   import KeycodeSelect from '../components/KeycodeSelect.svelte'
@@ -8,6 +9,8 @@
   import Select from '../components/ui/Select.svelte'
   import { drag } from '../lib/drag.svelte'
   import { History } from '../lib/history.svelte'
+  import { workspaceBlocked } from '../lib/screens.svelte'
+  import { macTitlebar } from '../lib/titlebar'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import { demoSelection } from '../stores/keyboard/demo'
@@ -25,6 +28,9 @@
   let selected = $state<{ row: number, col: number } | null>(keyboardStore.isDemo ? demoSelection : null)
   let autoAdvance = $state(false)
   let editingEncoder = $state<number | null>(null)
+  let needsTarget = $state(false)
+  let hintTimer: ReturnType<typeof setTimeout>
+  onDestroy(() => clearTimeout(hintTimer))
 
   const history = new History()
 
@@ -37,6 +43,7 @@
   function switchLayer(next: number) {
     onlayer(next)
     selected = null
+    needsTarget = false
   }
 
   function write(row: number, col: number, action: KeyAction) {
@@ -60,7 +67,12 @@
   }
 
   function assign(action: KeyAction, step = true) {
-    if (!selected) return
+    if (!selected) {
+      clearTimeout(hintTimer)
+      needsTarget = true
+      hintTimer = setTimeout(() => (needsTarget = false), 1400)
+      return
+    }
     write(selected.row, selected.col, action)
     if (autoAdvance && step) advance()
   }
@@ -73,21 +85,20 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    const target = e.target as HTMLElement | null
-    if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
+    if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return
+    if (e.target instanceof HTMLElement && (e.target.matches('input, textarea') || e.target.isContentEditable)) return
+    if (workspaceBlocked()) return
     e.preventDefault()
-    const edit = e.shiftKey ? history.redo() : history.undo()
-    if (!edit) return
-    // Undo is another write, not a rollback: the keyboard already has the edit.
-    void keyboardStore
-      .setKey(edit.layer, edit.row, edit.col, e.shiftKey ? edit.after : edit.before)
-      .mapErr(err => toast.error(describeKeyboardError(err)))
+    step(e.shiftKey ? 'redo' : 'undo')
   }
 
   function step(direction: 'undo' | 'redo') {
     const edit = direction === 'undo' ? history.undo() : history.redo()
     if (!edit) return
+    if (edit.layer !== layer) {
+      switchLayer(edit.layer)
+      selected = { row: edit.row, col: edit.col }
+    }
     void keyboardStore
       .setKey(edit.layer, edit.row, edit.col, direction === 'undo' ? edit.before : edit.after)
       .mapErr(err => toast.error(describeKeyboardError(err)))
@@ -96,9 +107,10 @@
 
 <svelte:window {onkeydown} />
 
-<div class='desktop-keymap'>
-  <section class='desktop-board-pane desktop-pane' aria-label='Keyboard'>
-    <div class='board-toolbar'>
+<div class='desktop-keymap' data-tauri-drag-region={macTitlebar}>
+  <section class='desktop-board-pane desktop-pane' aria-label='Keyboard' data-needs-target={(needsTarget && !selected) || undefined}>
+    <span class='sr-only' role='status'>{needsTarget && !selected ? 'Select a key on the keyboard first.' : ''}</span>
+    <div class='board-toolbar' data-tauri-drag-region={macTitlebar}>
       <div class='layer-tools'>
         <LayerTabs
           count={caps?.num_layers ?? 1}
@@ -155,3 +167,17 @@
     onclose={() => (editingEncoder = null)}
   />
 {/if}
+
+<style>
+  .desktop-board-pane[data-needs-target] :global(.physical-key) {
+    outline: 1px solid color-mix(in srgb, var(--rmk-brand-darker) 54%, transparent);
+    outline-offset: -1px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .desktop-board-pane[data-needs-target] :global(.physical-key) { animation: suggest 1.4s ease-out; }
+    @keyframes suggest {
+      from, to { outline-color: transparent; }
+      10%, 50% { outline-color: color-mix(in srgb, var(--rmk-brand-darker) 54%, transparent); }
+    }
+  }
+</style>

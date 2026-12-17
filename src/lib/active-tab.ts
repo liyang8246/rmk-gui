@@ -5,8 +5,9 @@ export function revealActiveTab(tab: HTMLElement) {
     if (strip.scrollWidth <= strip.clientWidth) return
     const bounds = strip.getBoundingClientRect()
     const item = tab.getBoundingClientRect()
-    if (item.left < bounds.left) strip.scrollLeft -= bounds.left - item.left + 4
-    else if (item.right > bounds.right) strip.scrollLeft += item.right - bounds.right + 4
+    const inset = strip.hasAttribute('data-start-hidden') || strip.hasAttribute('data-end-hidden') ? 13 : 4
+    if (item.left < bounds.left + inset) strip.scrollLeft -= bounds.left - item.left + inset
+    else if (item.right > bounds.right - inset) strip.scrollLeft += item.right - bounds.right + inset
   })
   observer.observe(strip)
   observer.observe(tab)

@@ -1,0 +1,93 @@
+<script lang='ts'>
+  import type { MorseProfile } from '../rynk'
+  import { RadioGroup } from 'bits-ui'
+  import { capLegend } from '../lib/legend'
+  import { DEFAULT_PROFILE } from '../lib/morse-profiles'
+  import { screens } from '../lib/screens.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import { describeKeyboardError, keyboardStore } from '../stores'
+  import MorseProfileFields from './MorseProfileFields.svelte'
+
+  const behavior = $derived(keyboardStore.config?.behavior)
+  const morses = $derived(keyboardStore.config?.morses ?? [])
+  const profileIds = $derived(keyboardStore.tapHoldProfileIds)
+  const slot = $derived(screens.profileView.startsWith('morse:') ? Number(screens.profileView.slice(6)) : null)
+  const id = $derived(screens.profileView.startsWith('profile:') ? Number(screens.profileView.slice(8)) : null)
+  const compiled = $derived(id !== null && profileIds.includes(id))
+  const view = $derived(compiled || slot !== null ? screens.profileView : 'default')
+  const entries = $derived(morses.map((morse, index) => ({ morse, index }))
+    .filter(entry => entry.morse.actions.length > 0 || entry.index === slot))
+  const selected = $derived(slot === null ? undefined : morses[slot])
+  const profile = $derived(selected?.profile ?? behavior?.morse_default_profile)
+
+  const references = $derived.by(() => {
+    if (slot !== null) return []
+    const target = compiled ? id : DEFAULT_PROFILE
+    const users: string[] = []
+    for (const [layer, rows] of (keyboardStore.config?.keymap ?? []).entries()) {
+      for (const row of rows) {
+        for (const action of row) {
+          if (typeof action === 'object' && 'TapHold' in action && action.TapHold[2] === target)
+            users.push(`Layer ${layer} · ${capLegend(action, keyboardStore.device?.capabilities).main}`)
+        }
+      }
+    }
+    if (target === DEFAULT_PROFILE) {
+      for (const { morse, index } of entries) {
+        if (Object.values(morse.profile).every(value => value == null)) users.push(`Morse ${index}`)
+      }
+    }
+    return users
+  })
+
+  function updateProfile(patch: Partial<MorseProfile>) {
+    if (slot !== null && selected) {
+      void keyboardStore.setMorse(slot, { ...selected, profile: { ...selected.profile, ...patch } })
+        .mapErr(e => toast.error(describeKeyboardError(e)))
+    }
+    else if (behavior) {
+      void keyboardStore.setBehavior({ ...behavior, morse_default_profile: { ...behavior.morse_default_profile, ...patch } })
+        .mapErr(e => toast.error(describeKeyboardError(e)))
+    }
+  }
+</script>
+
+{#if profile}
+  <div class='profile-layout'>
+    <RadioGroup.Root
+      class='profile-list'
+      onmousedown={event => event.preventDefault()}
+      orientation='vertical'
+      aria-label='Morse Profiles'
+      bind:value={() => view, value => (screens.profileView = value as typeof view)}
+    >
+      <RadioGroup.Item class='desktop-tab' value='default'><span class='
+        desktop-hover tab-face
+      '>Default</span></RadioGroup.Item>
+      {#each profileIds as profileId (profileId)}
+        <RadioGroup.Item class='desktop-tab' value={`profile:${profileId}`}>
+          <span class='desktop-hover tab-face'>Profile {profileId}</span>
+        </RadioGroup.Item>
+      {/each}
+      {#each entries as entry (entry.index)}
+        <RadioGroup.Item class='desktop-tab' value={`morse:${entry.index}`}>
+          <span class='desktop-hover tab-face'>Morse {entry.index}</span>
+        </RadioGroup.Item>
+      {/each}
+    </RadioGroup.Root>
+    <div class='profile-fields'>
+      {#if compiled}
+        <h3 class='mb-2 text-[13px] font-medium'>Profile {id}</h3>
+        <p class='text-xs text-muted-foreground'>This profile is read-only.</p>
+      {:else}
+        <h3 class='mb-2 text-[13px] font-medium'>{selected ? `Morse ${slot}` : 'Default'}</h3>
+        <MorseProfileFields {profile} defaults={selected ? behavior?.morse_default_profile : undefined} onchange={updateProfile} />
+      {/if}
+      {#if references.length}
+        <p class='profile-usages'><span>Used by</span>{references.join(' · ')}</p>
+      {/if}
+    </div>
+  </div>
+{:else}
+  <p>Profiles are unavailable on this keyboard.</p>
+{/if}

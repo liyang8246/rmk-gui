@@ -8,6 +8,7 @@ export interface JsByteLink {
 }
 
 const GET_VERSION = 0x0001
+const PROBE_SEQ = 1
 
 /// cmd (LE u16) + seq, ahead of every reply payload.
 const RYNK_HEADER_SIZE = 3
@@ -16,6 +17,7 @@ const RYNK_HEADER_SIZE = 3
 /// declaration order in rmk-types, frozen there by a wire snapshot, so a
 /// renumber is a protocol version bump.
 const RESULT_OK = 0
+const RESULT_ERR = 1
 const RYNK_ERROR_NOT_READY = 1
 
 /// A device can open the port and then never answer. Without a watchdog the
@@ -23,6 +25,13 @@ const RYNK_ERROR_NOT_READY = 1
 /// idle time, not a cap on the whole probe: every answer rearms the clock, so
 /// a slow link that is still talking gets to keep going — only silence gives up.
 const PROBE_TIMEOUT_MS = 5_000
+// A reset receiver can enumerate before the keyboard's six-second BLE timeout expires.
+const KEYBOARD_WAIT_MS = 8_000
+
+interface HandshakeOptions {
+  signal?: AbortSignal
+  onWaiting?: (waiting: boolean) => void
+}
 
 /// Each zero-free run is prefixed by its length + 1; 0x00 delimits frames.
 export function cobsEncode(data: Uint8Array): Uint8Array {
@@ -95,20 +104,11 @@ export async function withDeadline<T>(promise: Promise<T>, ms: number, message: 
   }
 }
 
-/// A rejected handshake, not a silent one: a keyboard's own `GetVersion` handler
-/// cannot fail, so this is a dongle answering for a keyboard it cannot reach.
-/// The bare name is what `toKeyboardError` turns back into a Rynk error code.
-function versionRejected(code: number | undefined): Error {
-  if (code === RYNK_ERROR_NOT_READY) return new Error('NotReady')
-  return new Error(`device rejected the version handshake (error ${code})`)
-}
+class KeyboardNotReady extends Error {}
 
 // Observe the same byte stream as WASM. A separate reader could steal a capability or topic frame.
-async function watchVersion<T>(
-  link: JsByteLink,
-  timeoutMs: number,
-  connect: (peer: JsByteLink, ready: () => boolean) => Promise<T>,
-) {
+async function watchVersion(link: JsByteLink, timeoutMs: number, signal?: AbortSignal, core?: Core) {
+  signal?.throwIfAborted()
   let version: ProtocolVersion | undefined
   let rx: Uint8Array = new Uint8Array(0)
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -131,9 +131,14 @@ async function watchVersion<T>(
       if (delim === -1) return
       const frame = cobsDecode(rx.subarray(0, delim))
       rx = rx.subarray(delim + 1)
-      if (frame.length <= RYNK_HEADER_SIZE || frame[2] !== 1) continue
+      if (frame.length <= RYNK_HEADER_SIZE || frame[2] !== PROBE_SEQ) continue
       if ((frame[0]! | (frame[1]! << 8)) !== GET_VERSION) continue
-      if (frame[RYNK_HEADER_SIZE] !== RESULT_OK) throw versionRejected(frame[RYNK_HEADER_SIZE + 1])
+      const status = frame[RYNK_HEADER_SIZE]
+      if (status !== RESULT_OK) {
+        const code = frame[RYNK_HEADER_SIZE + 1]
+        if (status === RESULT_ERR && code === RYNK_ERROR_NOT_READY) throw new KeyboardNotReady('NotReady')
+        throw new Error(`device rejected the version handshake (error ${code})`)
+      }
       if (frame.length >= 6) {
         version = { major: frame[4]!, minor: frame[5]! }
         return
@@ -158,13 +163,23 @@ async function watchVersion<T>(
       }
     },
   }
+  const abort = () => fail(signal?.reason)
+  signal?.addEventListener('abort', abort)
   try {
     arm()
-    const result = await Promise.race([connect(peer, () => !!version), deadline])
-    if (!version) throw transportError('missing version reply')
-    return { version, result }
+    if (core) {
+      const client = await Promise.race([core.connect(peer), deadline])
+      if (!version) throw transportError('missing version reply')
+      return { version, client }
+    }
+    await peer.send(cobsEncode(new Uint8Array([GET_VERSION & 0xFF, GET_VERSION >> 8, PROBE_SEQ])))
+    for (;;) {
+      await peer.recv()
+      if (version) return { version, client: undefined }
+    }
   }
   finally {
+    signal?.removeEventListener('abort', abort)
     clearTimeout(timer)
     timer = undefined
     peer.send = frame => link.send(frame)
@@ -172,12 +187,51 @@ async function watchVersion<T>(
   }
 }
 
-export async function probeVersion(link: JsByteLink, timeoutMs = PROBE_TIMEOUT_MS) {
-  const { version } = await watchVersion(link, timeoutMs, async (peer, ready) => {
-    await peer.send(cobsEncode(new Uint8Array([GET_VERSION & 0xFF, GET_VERSION >> 8, 1])))
-    while (!ready()) await peer.recv()
-  })
-  return version
+async function handshake(link: JsByteLink, timeoutMs: number, wait?: HandshakeOptions, core?: Core) {
+  try {
+    return await watchVersion(link, timeoutMs, wait?.signal, core)
+  }
+  catch (error) {
+    if (!(error instanceof KeyboardNotReady) || !wait?.onWaiting) throw error
+
+    // Poll only GetVersion on the open receiver until its keyboard returns.
+    const controller = new AbortController()
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
+    let wake: (() => void) | undefined
+    const stop = (cause: unknown) => {
+      controller.abort(cause)
+      wake?.()
+    }
+    const cancel = () => stop(wait.signal?.reason)
+    wait.signal?.throwIfAborted()
+    wait.signal?.addEventListener('abort', cancel)
+    const deadline = setTimeout(stop, KEYBOARD_WAIT_MS, error)
+    try {
+      wait.onWaiting(true)
+      for (let delay = 150; ; delay = Math.min(500, delay * 2)) {
+        await new Promise<void>((resolve) => {
+          wake = resolve
+          retryTimer = setTimeout(resolve, delay)
+        })
+        try {
+          return await watchVersion(link, timeoutMs, controller.signal)
+        }
+        catch (cause) {
+          if (controller.signal.aborted || !(cause instanceof KeyboardNotReady)) throw cause
+        }
+      }
+    }
+    finally {
+      wait.signal?.removeEventListener('abort', cancel)
+      clearTimeout(retryTimer)
+      clearTimeout(deadline)
+      wait.onWaiting(false)
+    }
+  }
+}
+
+export async function probeVersion(link: JsByteLink, timeoutMs = PROBE_TIMEOUT_MS, wait?: HandshakeOptions) {
+  return (await handshake(link, timeoutMs, wait)).version
 }
 
 type Core = typeof import('./wasm/rynk_wasm.js')
@@ -203,20 +257,15 @@ export function activeConnection(status: ConnectionStatus) {
 
 /// `wasm` overrides where the module is fetched from. The browser default
 /// resolves it next to the JS glue, which Node's fetch cannot do (file: URL).
-export async function connectClient(link: JsByteLink, wasm?: BufferSource, timeoutMs?: number) {
-  // Once loaded, the driver already requests the version and capabilities together.
-  if (initializedCore) {
-    const { version, result: client } = await watchVersion(link, timeoutMs ?? PROBE_TIMEOUT_MS, initializedCore.connect)
-    return { client, ...version }
-  }
-
-  // Run the first probe during loading and settle it before the driver takes over.
-  const loading = loadCore(wasm)
+export async function connectClient(link: JsByteLink, options: HandshakeOptions & { wasm?: BufferSource, timeoutMs?: number } = {}) {
+  // A warm driver already requests the version and capabilities together.
+  const loading = loadCore(options.wasm)
   loading.catch(() => {})
-  const { major, minor } = await probeVersion(link, timeoutMs)
+  const { version, client } = await handshake(link, options.timeoutMs ?? PROBE_TIMEOUT_MS, options, initializedCore)
+  if (client) return { client, ...version }
   const core = await loading
-  const client = await core.connect(link)
-  return { client, major, minor }
+  options.signal?.throwIfAborted()
+  return { client: await core.connect(link), ...version }
 }
 
 /// The keycode tables the firmware understands, straight out of `rmk-types`.

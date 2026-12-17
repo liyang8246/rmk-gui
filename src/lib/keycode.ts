@@ -187,15 +187,15 @@ export function hidLabel(code: HidKeyCode): string {
 }
 
 export const MOD_FLAGS = [
-  ['left_ctrl', 'LC'],
-  ['left_shift', 'LS'],
-  ['left_alt', 'LA'],
-  ['left_gui', 'LG'],
-  ['right_ctrl', 'RC'],
-  ['right_shift', 'RS'],
-  ['right_alt', 'RA'],
-  ['right_gui', 'RG'],
-] as const satisfies readonly (readonly [keyof ModifierCombination, string])[]
+  ['left_ctrl', 'LC', 'Left Ctrl'],
+  ['left_shift', 'LS', 'Left Shift'],
+  ['left_alt', 'LA', 'Left Alt'],
+  ['left_gui', 'LG', 'Left GUI'],
+  ['right_ctrl', 'RC', 'Right Ctrl'],
+  ['right_shift', 'RS', 'Right Shift'],
+  ['right_alt', 'RA', 'Right Alt'],
+  ['right_gui', 'RG', 'Right GUI'],
+] as const satisfies readonly (readonly [keyof ModifierCombination, string, string])[]
 
 export const NO_MODIFIERS: ModifierCombination = {
   left_ctrl: false,
@@ -219,6 +219,19 @@ function hidText(code: HidKeyCode): string {
     return `${qualifier === 'left' ? 'Left' : 'Right'} ${label === 'Gui' ? 'GUI' : label}`
   if (qualifier === 'num') return code === 'KpEqualAs400' ? 'Keypad = AS/400' : `Keypad ${label}`
   return label
+}
+
+export function hidName(code: HidKeyCode): string {
+  const { qualifier, label } = hidLegend(code)
+  if (qualifier === 'left' || qualifier === 'right' || qualifier === 'num') return hidText(code)
+  if (code === 'Left' || code === 'Right' || code === 'Up' || code === 'Down') return `${code} arrow`
+  if (qualifier === 'kbd') return `Keyboard ${humanize(code.slice(2))}`
+  if (qualifier === 'web') return `Web ${humanize(code.slice(3))}`
+  if (qualifier === 'click') return `Mouse ${label.replace('Btn', 'Button').replace('Fwd', 'Forward')} click`
+  if (code === 'AudioVolUp') return 'Volume Up'
+  if (code === 'AudioVolDown') return 'Volume Down'
+  if (/^Kc\d$/.test(code)) return label
+  return humanize(code)
 }
 
 export function keyCodeLabel(code: KeyCode): string {
@@ -272,8 +285,30 @@ export function keyActionLabel(action: KeyAction): KeyLabel {
     .exhaustive()
 }
 
-/// Flat text for lists and pickers, where two lines do not fit.
+function modifierNames(mods: ModifierCombination) {
+  return MOD_FLAGS.filter(([flag]) => mods[flag]).map(([, , name]) => name).join(' + ')
+}
+
+export function actionName(action: Action): string {
+  if (action === 'No') return 'No action'
+  if (typeof action === 'object') {
+    if ('Key' in action && 'Hid' in action.Key) return hidName(action.Key.Hid)
+    if ('KeyWithModifier' in action) {
+      const [code, mods] = action.KeyWithModifier
+      return [modifierNames(mods), hidName(code)].filter(Boolean).join(' + ')
+    }
+    if ('Modifier' in action) return modifierNames(action.Modifier)
+    if ('OneShotModifier' in action) return `One-shot ${modifierNames(action.OneShotModifier)}`
+  }
+  return actionLabel(action)
+}
+
+/// Flat text for lists, pickers and the accessible name of a keycap.
 export function keyActionText(action: KeyAction): string {
-  const { main, sub } = keyActionLabel(action)
-  return sub ? `${main} / ${sub}` : main
+  if (action === 'No') return 'No action'
+  if (action === 'Transparent') return 'Transparent'
+  if ('Single' in action) return actionName(action.Single)
+  if ('Tap' in action) return `${actionName(action.Tap)} / tap`
+  if ('TapHold' in action) return `${actionName(action.TapHold[0])} / ${actionName(action.TapHold[1])}`
+  return `Morse ${action.Morse}`
 }

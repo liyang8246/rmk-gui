@@ -5,18 +5,18 @@
   import { tick } from 'svelte'
   import { flip } from 'svelte/animate'
   import { prefersReducedMotion } from 'svelte/motion'
-  import KeycodeSelect from '../components/KeycodeSelect.svelte'
-  import Button from '../components/ui/Button.svelte'
+  import PickerOverlay from '../components/PickerOverlay.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
-  import Overlay from '../components/ui/Overlay.svelte'
+  import NewRule from '../components/ui/NewRule.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
-  import { pickerBindingLabel, ruleLegend } from '../lib/legend'
-  import { fromSteps, MAX_DELAY_MS, moveStep, stepKeys, toSteps, validateMacro } from '../lib/macro-editor'
+  import { ruleLegend } from '../lib/legend'
+  import { fromSteps, MACRO_TEXT_HINT, MAX_DELAY_MS, moveStep, stepKeys, toSteps } from '../lib/macro-editor'
+  import { ruleSlots } from '../lib/rule-slots'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
@@ -38,35 +38,20 @@
   const macros = $derived(keyboardStore.config?.macros ?? [])
   const demo = $derived(keyboardStore.isDemo)
   const space = $derived(demo ? macros.length : caps?.max_macros ? caps.macro_space_size : 0)
-  const used = $derived(demo ? macros.filter(ops => ops.length).length : keyboardStore.macroBytes)
   const slots = $derived(macros.map(toSteps))
+  const rules = $derived(ruleSlots(slots, draft, steps => !steps.length))
+  const used = $derived(demo ? rules.used : keyboardStore.macroBytes)
   const locked = $derived(!caps?.macros_writable)
-  const visible = $derived(slots.map((steps, slot) => ({ steps, slot }))
-    .filter(e => e.steps.length > 0 || e.slot === draft))
-  const firstFree = $derived(slots.findIndex(s => s.length === 0))
-  const newTitle = $derived(locked ? 'Macros are read-only on this keyboard' : firstFree < 0 ? 'Every slot is in use' : undefined)
 
   function update(slot: number, steps: MacroStep[]) {
-    const ops = fromSteps(steps)
-    const error = validateMacro(ops)
-    if (error) {
-      toast.warning(error)
-      return
-    }
-    void keyboardStore.setMacro(slot, ops).mapErr(e => toast.error(describeKeyboardError(e)))
-  }
-
-  function add() {
-    if (firstFree >= 0) draft = firstFree
+    return keyboardStore.setMacro(slot, fromSteps(steps)).orTee(e => toast.error(describeKeyboardError(e)))
   }
 
   function remove(slot: number) {
     const steps = slots[slot]
     if (draft === slot) draft = null
-    // A draft nothing was written to has nothing to clear on the keyboard.
     if (!steps || steps.length === 0) return
-    update(slot, [])
-    toast.success(`Deleted macro ${slot}`)
+    void update(slot, []).andTee(() => toast.success(`Deleted macro ${slot}`))
   }
 
   function addStep(slot: number, kind: StepKind) {
@@ -81,7 +66,16 @@
   }
 
   function replaceStep(slot: number, at: number, step: MacroStep) {
-    update(slot, (slots[slot] ?? []).map((s, i) => (i === at ? step : s)))
+    return update(slot, (slots[slot] ?? []).map((s, i) => (i === at ? step : s)))
+  }
+
+  function changeText(slot: number, at: number, input: HTMLInputElement) {
+    if (!input.validity.valid) return
+    const value = input.value
+    void replaceStep(slot, at, { kind: 'text', value }).orTee(() => {
+      const saved = slots[slot]?.[at]
+      if (saved?.kind === 'text' && input.value === value) input.value = saved.value
+    })
   }
 
   function removeStep(slot: number, at: number) {
@@ -141,7 +135,6 @@
   function pickKey(pick: KeyAction) {
     const target = picking
     const action = asAction(pick)
-    picking = null
     if (!target || action === null || (typeof action === 'object' && 'TriggerMacro' in action)) return
     const step = slots[target.slot]?.[target.at]
     if (step && 'action' in step) replaceStep(target.slot, target.at, { ...step, action })
@@ -149,38 +142,33 @@
 
 </script>
 
-<ScreenScroll title='Macros'>
+<ScreenScroll title='Macros' count={space ? `${used} / ${space} ${demo ? 'slots' : 'bytes'}` : undefined}>
   {#snippet actions()}
     {#if space > 0}
-      <span class='page-count'>
-        {used} / {space} {demo ? 'slots' : 'bytes'}
-      </span>
-      <Button
-        variant='brand'
-        disabled={locked || firstFree < 0}
-        title={newTitle}
-        onclick={add}
-      >
-        <Icon icon='rmk:plus' width={15} height={15} />
-        New macro
-      </Button>
+      <NewRule
+        label='New macro'
+        firstFree={rules.firstFree}
+        disabled={locked}
+        title={locked ? 'Macros are read-only on this keyboard' : undefined}
+        bind:draft
+      />
     {/if}
   {/snippet}
 
   {#if space === 0}
-    <EmptyCard>This firmware has no macro slots.</EmptyCard>
+    <EmptyCard>This keyboard doesn’t support macros.</EmptyCard>
   {:else}
     {#if locked}
       <p class='mb-3 text-sm text-muted-foreground'>Macros are read-only on this keyboard.</p>
     {/if}
 
     <div class='rule-list'>
-      {#each visible as entry (entry.slot)}
-        {@const steps = entry.steps}
+      {#each rules.visible as entry (entry.slot)}
+        {@const steps = entry.item}
         {@const keys = stepKeys(steps)}
         <SlotCard
           label='Macro {entry.slot}'
-          fresh={entry.slot === draft && steps.length === 0}
+          fresh={entry.fresh}
           deleteTitle='Delete macro'
           deleteDisabled={locked}
           ondelete={() => remove(entry.slot)}
@@ -213,6 +201,7 @@
                   ]}
                   role='listitem'
                   data-step
+                  data-editing={(picking?.slot === entry.slot && picking.at === i) || undefined}
                   animate:flip={{ duration: prefersReducedMotion.current ? 0 : 150 }}
                   ondragover={e => dragOver(e, entry.slot, i)}
                 >
@@ -252,11 +241,18 @@
                   </span>
 
                   {#if step.kind === 'text'}
-                    <input class='macro-text' aria-label='Text for step {i + 1}'
-                           disabled={locked}
-                           value={step.value}
-                           onchange={e => replaceStep(entry.slot, i, { kind: 'text', value: e.currentTarget.value })}
-                    />
+                    <div class='macro-text-field'>
+                      <input
+                        class='macro-text'
+                        aria-label='Text for step {i + 1}'
+                        aria-errormessage='macro-error-{entry.slot}-{i}'
+                        pattern='[\x00-\x7f]*'
+                        disabled={locked}
+                        value={step.value}
+                        onchange={e => changeText(entry.slot, i, e.currentTarget)}
+                      />
+                      <span id='macro-error-{entry.slot}-{i}' role='alert'>Not saved. {MACRO_TEXT_HINT}</span>
+                    </div>
                   {:else if step.kind === 'delay'}
                     <input class='desktop-number'
                            type='number'
@@ -312,7 +308,7 @@
         </SlotCard>
       {/each}
 
-      {#if visible.length === 0}
+      {#if rules.visible.length === 0}
         <EmptyCard>No macros yet.</EmptyCard>
       {/if}
     </div>
@@ -321,12 +317,14 @@
 
 {#if picking}
   {@const step = slots[picking.slot]?.[picking.at]}
-  <Overlay
+  <PickerOverlay
+    {caps}
+    target={picking}
+    macroOnly
     title='Change step key'
-    current={step && 'action' in step ? pickerBindingLabel({ Single: step.action }, caps) : undefined}
+    binding={step && 'action' in step ? { Single: step.action } : undefined}
+    onpick={pickKey}
     subtitle='Macro {picking.slot} · Step {picking.at + 1}'
     onclose={() => (picking = null)}
-  >
-    <KeycodeSelect {caps} macroOnly binding={step && 'action' in step ? { Single: step.action } : undefined} onpick={pickKey} />
-  </Overlay>
+  />
 {/if}

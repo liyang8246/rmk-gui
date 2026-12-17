@@ -607,6 +607,25 @@ describe('connect', () => {
     expect(client.matrixReads).toBe(0)
   })
 
+  it('cancels a waiting receiver without treating disconnect as an error', async () => {
+    const device = connect(new FakeClient())
+    const close = vi.spyOn(device.link, 'close')
+    connectClient.mockImplementationOnce((_link, { signal, onWaiting }) => {
+      onWaiting(true)
+      return new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      })
+    })
+    const result = keyboardStore.initStore(device)
+    expect(keyboardStore.connection).toMatchObject({ phase: 'waiting', label: 'fake' })
+    await keyboardStore.disconnect()
+    expect((await result).isErr()).toBe(true)
+    expect(keyboardStore.connection?.phase).toBe('disconnected')
+    expect(close).toHaveBeenCalledOnce()
+    await connected()
+    expect(keyboardStore.connection?.phase).toBe('connected')
+  })
+
   it('reports a failed handshake as an error phase', async () => {
     connectClient.mockRejectedValue(rejection('Rejected', 'device rejected Busy'))
     const result = await keyboardStore.initStore(
@@ -747,6 +766,67 @@ describe('matrix polling', () => {
     vi.spyOn(client, 'get_matrix_state').mockRejectedValueOnce(rejection('Rejected', 'device rejected Busy'))
     expect((await keyboardStore.refreshMatrixState())._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
     expect((await keyboardStore.refreshMatrixState())._unsafeUnwrap()).toEqual({ pressed_bitmap: [0] })
+  })
+})
+
+describe('matrix tester capture', () => {
+  const released = { pressed_bitmap: [0] }
+  const visited = { pressed_bitmap: [2] }
+
+  it('returns released taps from firmware and resets and stops the capture', async () => {
+    const capture = vi.fn()
+      .mockResolvedValueOnce({ pressed: released, tested: released })
+      .mockResolvedValueOnce({ pressed: released, tested: visited })
+      .mockResolvedValue({ pressed: released, tested: released })
+    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
+    const tester = keyboardStore.openMatrixTester()
+    const matrixReads = client.matrixReads
+
+    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: released })
+    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: visited })
+    expect((await tester('Start'))._unsafeUnwrap()?.tested).toEqual(released)
+    await tester('Stop')
+    expect(capture.mock.calls).toEqual([['Start'], ['Sample'], ['Start'], ['Stop']])
+    expect(client.matrixReads).toBe(matrixReads)
+  })
+
+  it('uses snapshots when the client lacks matrix capture', async () => {
+    const client = await connected()
+    const tester = keyboardStore.openMatrixTester()
+    const matrixReads = client.matrixReads
+
+    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
+    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
+    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
+    expect(client.matrixReads).toBe(matrixReads + 2)
+  })
+
+  it('uses snapshots for older firmware after a single rejected Start', async () => {
+    const capture = vi.fn().mockRejectedValue(rejection('Rejected', 'device rejected UnknownCmd'))
+    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
+    const tester = keyboardStore.openMatrixTester()
+    const matrixReads = client.matrixReads
+
+    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
+    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
+    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
+    expect(capture.mock.calls).toEqual([['Start']])
+    expect(client.matrixReads).toBe(matrixReads + 2)
+  })
+
+  it('preserves Busy and prevents an old capture from reaching a replacement connection', async () => {
+    const capture = vi.fn().mockRejectedValue(rejection('Rejected', 'device rejected Busy'))
+    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
+    const tester = keyboardStore.openMatrixTester()
+    const matrixReads = client.matrixReads
+    expect((await tester('Start'))._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
+    expect(client.matrixReads).toBe(matrixReads)
+
+    await keyboardStore.resetStore()
+    const replacement = vi.fn()
+    await connected(Object.assign(new FakeClient(), { matrix_test: replacement }))
+    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
+    expect(replacement).not.toHaveBeenCalled()
   })
 })
 

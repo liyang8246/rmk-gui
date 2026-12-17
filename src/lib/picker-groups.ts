@@ -187,7 +187,7 @@ const labels: Record<string, string> = {
   Repeat: 'Repeat last key',
 }
 
-export function pickerLabel(entry: CatalogEntry) {
+function compactLabel(entry: CatalogEntry) {
   const { id, label } = entry
   if (id in labels) return labels[id]!
   if (/^Ac[A-Z]/.test(id)) return id.slice(2)
@@ -197,6 +197,13 @@ export function pickerLabel(entry: CatalogEntry) {
   if (id.startsWith('Language')) return `Lang ${id.slice(8)}`
   if (id.startsWith('LOFF ')) return id.replace('LOFF', 'Off')
   return label === 'Gui' ? 'GUI' : label
+}
+
+export function pickerLabel(entry: CatalogEntry, query = '') {
+  const compact = compactLabel(entry)
+  if (!query) return compact
+  return [entry.title, compact, entry.label, entry.id]
+    .find(text => text && text.length <= 32 && text.toLowerCase().includes(query)) ?? compact
 }
 
 export function pickerWidth(label: string) {
@@ -228,7 +235,7 @@ export function indexPicker(groups: CatalogGroup[]) {
     else if (id.startsWith('Kp') || id === 'NumLock') section = 'Numpad'
     else if (id.startsWith('Nonus')) section = 'Non-US'
     const keywords = [entry.label, pickerLabel(entry), entry.title, id, section, entry.sub]
-    return { entry, section, text: keywords.join(' ').toLowerCase() }
+    return { entry, section, text: keywords.join('\0').toLowerCase() }
   }))
 
   return (term: string): CatalogGroup[] => {

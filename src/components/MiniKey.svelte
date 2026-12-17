@@ -14,6 +14,7 @@
     draggable?: boolean
     title?: string
     action: KeyAction
+    highlight?: string
     onpick: () => void
   }
 
@@ -26,10 +27,12 @@
     draggable = true,
     title,
     action,
+    highlight,
     onpick,
   }: Props = $props()
 
-  const icon = $derived(label === 'Shift' ? 'rmk:key-shift' : pickerIcon(action))
+  const hit = $derived(highlight ? label.toLowerCase().indexOf(highlight) : -1)
+  const icon = $derived(highlight ? undefined : label === 'Shift' ? 'rmk:key-shift' : pickerIcon(action))
   const iconSize = $derived(icon === 'rmk:key-space' ? 22 : icon?.startsWith('rmk:arrow') ? 14 : 16)
 </script>
 
@@ -42,6 +45,8 @@
   style={width === 33 && height === 33 ? undefined : `width: ${width}px; height: ${height}px; --key-radius: ${Math.min(width, height) * 0.254}px`}
   type='button'
   aria-label={title ?? label}
+  aria-current={current || undefined}
+  title={icon ? title : undefined}
   onpointerover={aimKey}
   onpointermove={aimKey}
   onpointerdown={aimKey}
@@ -59,9 +64,13 @@
   }}
 >
   <!-- Plain keys only need one reactive branch when filtering a large list. -->
-  {#if icon || side}
+  {#if icon || side || hit >= 0}
     {#if icon}
       <span class='key-engraving'><KeyGlyph {icon} size={iconSize} /></span>
+    {:else if highlight && hit >= 0}
+      <span class='key-engraving key-letter' class:key-word={label.length > 1}>
+        <span>{label.slice(0, hit)}<mark>{label.slice(hit, hit + highlight.length)}</mark>{label.slice(hit + highlight.length)}</span>
+      </span>
     {:else}
       {@render letter()}
     {/if}

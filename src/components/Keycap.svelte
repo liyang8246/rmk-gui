@@ -24,6 +24,7 @@
     /// Physically held right now — the tester's live highlight.
     pressed?: boolean
     onclick?: () => void
+    onpress?: (pointerId: number) => void
     ondropaction?: () => void
     ondragstate?: (over: boolean) => void
   }
@@ -41,6 +42,7 @@
     dragOver = false,
     pressed = false,
     onclick,
+    onpress,
     ondropaction,
     ondragstate,
   }: Props = $props()
@@ -83,7 +85,10 @@
     data-live={pressed || undefined}
     onpointerenter={aimKey}
     onpointermove={aimKey}
-    onpointerdown={aimKey}
+    onpointerdown={(event) => {
+      aimKey(event)
+      if (event.button === 0) onpress?.(event.pointerId)
+    }}
     tabindex={i === 0 ? 0 : -1}
     aria-pressed={selected}
     {onclick}
@@ -120,7 +125,7 @@
       </span>
       {#if legend.side}<span class='key-side' aria-hidden='true'>{legend.side}</span>{/if}
       {#if profileId !== undefined}
-        <span class='key-profile' aria-hidden='true'>@profile {profileId}</span>
+        <span class='key-profile' aria-hidden='true'>Profile {profileId}</span>
       {/if}
     {/if}
   </button>

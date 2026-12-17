@@ -8,7 +8,7 @@ export const SCREENS = [
   { id: 'combos', icon: 'rmk:blend', label: 'Combos' },
   { id: 'morse', icon: 'rmk:morse', label: 'Morse' },
   { id: 'forks', icon: 'rmk:split', label: 'Fork' },
-  { id: 'tester', icon: 'rmk:activity', label: 'Test' },
+  { id: 'tester', icon: 'rmk:activity', label: 'Key test' },
   { id: 'device', icon: 'rmk:cpu', label: 'Device' },
   { id: 'behavior', icon: 'rmk:sliders-horizontal', label: 'Behavior' },
   { id: 'settings', icon: 'rmk:settings', label: 'Settings' },
@@ -16,14 +16,20 @@ export const SCREENS = [
 
 type ProfileView = 'default' | `profile:${number}` | `morse:${number}`
 
+export function workspaceBlocked() {
+  return !!document.querySelector('.desktop-shell[inert], dialog[open], [role="dialog"][data-state="open"]')
+}
+
 class ScreenState {
   current = $state<ScreenId>('keymap')
 
   profileView = $state<ProfileView>('default')
+  profileTrigger = $state<HTMLElement>()
 
   openProfile(view: ProfileView) {
     this.profileView = view
-    this.go('behavior')
+    this.profileTrigger = document.querySelector<HTMLElement>('.profile-select[aria-expanded=true]')
+      ?? (document.activeElement instanceof HTMLElement ? document.activeElement : document.body)
   }
 
   go(id: ScreenId) { this.current = id }

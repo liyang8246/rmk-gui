@@ -1,7 +1,8 @@
 <script lang='ts'>
   import type { Cell } from '../lib/picker-layout'
   import type { HidKeyCode } from '../rynk'
-  import { hidLegend } from '../lib/keycode'
+  import { MediaQuery } from 'svelte/reactivity'
+  import { hidLegend, hidName } from '../lib/keycode'
   import {
     MAIN_ROWS,
     NAV_CLUSTER,
@@ -25,12 +26,36 @@
   const navWidth = 3 * 44 - 3
   const padWidth = span(NUMPAD_UNITS.w)
 
-  let available = $state(880)
-
   const fullWidth = mainWidth + navWidth + padWidth + GAP * 2
-  const stacked = $derived(available < fullWidth)
-  const totalWidth = $derived(stacked ? mainWidth : fullWidth)
+  let available = $state(fullWidth)
+  let resizing = $state(false)
+  // Keep the navigation keys in place while the sidebar changes the available width.
+  const stacked = new MediaQuery('(max-width: 950px)')
+  const totalWidth = $derived(stacked.current ? mainWidth : fullWidth)
   const scale = $derived(Math.min(1, available / totalWidth))
+  const scaling = $derived(resizing && !stacked.current && scale < 1)
+
+  // Scale the painted keys during a resize, then rasterize the labels at their final zoom.
+  function fit(node: HTMLElement) {
+    let previous = 0
+    let timer: ReturnType<typeof setTimeout>
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.round(entry!.contentRect.width)
+      if (!width || width === previous) return
+      available = width
+      if (previous && width < fullWidth) {
+        resizing = true
+        clearTimeout(timer)
+        timer = setTimeout(() => (resizing = false), 64)
+      }
+      previous = width
+    })
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      clearTimeout(timer)
+    }
+  }
 </script>
 
 {#snippet keyMini(code: HidKeyCode, w = 1, h = 1, wide = false)}
@@ -41,7 +66,7 @@
     width={wide ? 41 : span(w)}
     height={span(h)}
     current={current === code}
-    title={code}
+    title={hidName(code)}
     action={{ Single: { Key: { Hid: code } } }}
     onpick={() => onpick(code)}
   />
@@ -63,12 +88,13 @@
   </div>
 {/snippet}
 
-<div class='basic-keyboard' bind:clientWidth={available}>
-  <div class='flex justify-center'>
+<div class='basic-keyboard' data-scaling={scaling || undefined} {@attach fit}>
+  <div class='flex justify-center' style:height={scaling ? `${span(MAIN_ROWS.length) * scale}px` : undefined}>
     <div
       class='basic-layout'
-      data-stacked={stacked || undefined}
-      style:zoom={scale}
+      data-stacked={stacked.current || undefined}
+      style:zoom={scaling ? 1 : scale}
+      style:transform={scaling ? `scale(${scale})` : undefined}
       style:width='{totalWidth}px'
       style:column-gap='{GAP}px'
     >

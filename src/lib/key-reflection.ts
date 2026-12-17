@@ -5,7 +5,6 @@ let moveFrame: number | undefined
 
 function reflect(event: PointerEvent, paint: (node: HTMLElement, point: PointerEvent) => void) {
   if (event.pointerType === 'touch' || reducedEffects.matches || !document.hasFocus()) return
-  if (document.documentElement.classList.contains('dark')) return
 
   const node = event.currentTarget as HTMLElement
   if (moveFrame !== undefined) cancelAnimationFrame(moveFrame)

@@ -1,4 +1,4 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source('../../');
 @import './desktop.css';
 @import './keys.css';
 @import './picker.css';
@@ -8,6 +8,10 @@
 
 :root {
   --rmk-accent: #406f9b;
+  --state-ink: color-mix(in srgb, var(--rmk-accent) 70%, #20252b);
+  --accent-line: var(--rmk-accent);
+  --accent-wash: color-mix(in srgb, var(--rmk-accent) 8%, var(--surface));
+  --switch-on: var(--rmk-accent);
   --rmk-brand-darker: color-mix(in srgb, var(--rmk-accent) 76%, #152739);
   --rmk-brand-dark: var(--rmk-accent);
   --rmk-brand: var(--rmk-accent);
@@ -49,22 +53,31 @@
 
 .dark {
   color-scheme: dark;
-  --surface: #22272c;
-  --rmk-brand-darker: color-mix(in srgb, var(--rmk-accent) 42%, white);
-  --background: 240 10% 3.9%;
-  --foreground: 0 0% 98%;
-  --card: 240 10% 3.9%;
-  --popover: 240 10% 3.9%;
-  --muted: 240 3.7% 15.9%;
-  --muted-foreground: 240 5% 64.9%;
-  --destructive: 0 62.8% 30.6%;
-  --border: 240 3.7% 15.9%;
-  --input: 240 3.7% 15.9%;
-  --ring: 240 4.9% 83.9%;
+  --surface: #21252b;
+  --state-ink: color-mix(in srgb, var(--rmk-accent) 24%, #f2f7ff);
+  --accent-line: color-mix(in srgb, var(--rmk-accent) 40%, #f2f7ff);
+  --accent-wash: color-mix(in srgb, var(--accent-line) 13%, var(--surface));
+  --switch-on: var(--accent-line);
+  --rmk-brand-darker: var(--state-ink);
+  --rmk-brand-dark: var(--accent-line);
+  --rmk-brand: var(--accent-line);
+  --rmk-brand-light: var(--accent-wash);
+  --background: 218 16% 10%;
+  --foreground: 210 29% 95%;
+  --card: 216 14% 19%;
+  --popover: 216 14% 18%;
+  --muted: 215 12% 22%;
+  --muted-foreground: 214 14% 72%;
+  --destructive: 355 89% 77%;
+  --border: 216 12% 28%;
+  --input: 216 12% 32%;
+  --ring: 213 32% 76%;
+  --color-ok: #72d5a7;
+  --color-info: #8ebffc;
 
-  --base-100: 240 5% 15%;
-  --base-200: 240 5% 23%;
-  --base-300: 240 4% 31%;
+  --base-100: 216 13% 15%;
+  --base-200: 215 12% 22%;
+  --base-300: 215 12% 33%;
 
 
   --kc-top: 240 4% 25%;
@@ -81,6 +94,15 @@
   --kc-blue-top: #26344b;
   --kc-blue-border: #35496a;
   --kc-blue-fg: #a9c8f2;
+}
+
+/* Maintain contrast for custom accents, including black and saturated blues. */
+@supports (color: oklch(from red l min(c, 0.1) h)) {
+  .dark {
+    --state-ink: oklch(from var(--rmk-accent) 87% min(c, 0.05) h);
+    --accent-line: oklch(from var(--rmk-accent) 78% min(c, 0.08) h);
+    --switch-on: oklch(from var(--rmk-accent) 72% min(c, 0.1) h);
+  }
 }
 
 @theme {
@@ -106,13 +128,10 @@
   --color-brand: var(--rmk-brand);
   --color-brand-dark: var(--rmk-brand-dark);
   --color-brand-darker: var(--rmk-brand-darker);
-  /* Primary-action fill: the brand scale's `light` stop — solid in both
-     themes. Ink is the light-theme foreground, pinned so it never inverts. */
   --color-brand-fill: var(--rmk-brand-light);
   --color-brand-fill-fg: var(--rmk-brand-darker);
-  /* The amber wash behind selected tabs/rows, at the design's three strengths. */
-  --color-brand-tint: color-mix(in srgb, var(--rmk-accent) 10%, transparent);
-  --color-brand-tint-strong: color-mix(in srgb, var(--rmk-accent) 16%, transparent);
+  --color-brand-tint: color-mix(in srgb, var(--accent-line) 10%, transparent);
+  --color-brand-tint-strong: color-mix(in srgb, var(--accent-line) 16%, transparent);
   --color-ok: hsl(160 70% 34%);
   --color-ok-bright: hsl(160 70% 42%);
   --color-info: hsl(217 80% 52%);
@@ -132,17 +151,11 @@
   --color-kc-blue-border: var(--kc-blue-border);
   --color-kc-blue-fg: var(--kc-blue-fg);
 
-  /* The floating panels: warm, wide, low-contrast lift. */
   --shadow-card: var(--panel-shadow);
   --shadow-bar: var(--white-lift);
 
-  --animate-toast: toast 0.2s ease;
   --animate-fade: fade 0.15s ease;
 
-  @keyframes toast {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: none; }
-  }
   @keyframes fade {
     from { opacity: 0; }
     to { opacity: 1; }
@@ -195,29 +208,6 @@
   }
 }
 
-@media (max-width: 639px) {
-  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row, .macro-step-head).rule-head {
-    display: none;
-  }
-
-  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row).rule-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-block: 8px;
-  }
-
-  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row).rule-row > :last-child {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  :is(.combo-rule-row, .fork-rule-row, .morse-rule-row).rule-row > :not(:first-child, :last-child) {
-    grid-column: 1 / -1;
-  }
-
-  :is(.combo-rule-row, .morse-rule-row).rule-row > svg { display: none; }
-  .macro-step-kind { flex: 1 1 70px; }
-}
-
 @utility settings-row {
   display: flex;
   justify-content: space-between;
@@ -251,7 +241,7 @@
   appearance: textfield;
 }
 
-.desktop-number:focus-visible { outline: 2px solid var(--rmk-accent); outline-offset: 1px; }
+.desktop-number:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
 
 .desktop-number::-webkit-inner-spin-button,
 .desktop-number::-webkit-outer-spin-button { appearance: none; }

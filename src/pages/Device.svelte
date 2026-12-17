@@ -22,12 +22,24 @@
   })
   const layoutName = $derived(formFactor(device))
   const profiles = $derived(caps?.ble_enabled ? status?.connectionStatus.ble ?? [] : [])
+  const selectedSlot = $derived(status?.connectionStatus.selected)
+  const activeProfile = $derived(selectedSlot === undefined ? undefined : profiles[selectedSlot])
   const locked = $derived(status?.lockStatus.locked ?? true)
 
   const bluetoothSession = $derived(deviceStore.connectedKind === 'hid' || deviceStore.connectedKind === 'ble')
 
-  type Confirmation = { kind: 'reset' } | { kind: 'pairing' | 'switch' | 'clear', slot: number }
-  let confirming = $state<Confirmation | null>(null)
+  type ProfileChange = { kind: 'pairing' | 'switch' | 'clear', slot: number }
+  const progress = { pairing: 'Starting pairing…', switch: 'Switching…', clear: 'Clearing…' }
+  let confirming = $state<{ kind: 'reset' } | ProfileChange | null>(null)
+  let pending = $state<(ProfileChange & { queued: boolean }) | null>(null)
+
+  const confirmed = $derived.by(() => {
+    if (!pending) return false
+    const profile = profiles[pending.slot]
+    if (pending.kind === 'switch') return selectedSlot === pending.slot
+    if (pending.kind === 'pairing') return profile?.state === 'Advertising' && !profile.bonded
+    return profile?.bonded === false
+  })
 
   function reboot() {
     void deviceStore.reboot().match(
@@ -38,7 +50,7 @@
 
   function resetStorage() {
     void keyboardStore.storageReset('Full').match(
-      () => toast.info('Reset requested', 'Reconnect to check the default settings.'),
+      () => toast.info('Restarting keyboard…', 'Reconnect to check the default settings.'),
       (error) => {
         if (error.type === 'transport')
           toast.info('Connection ended during reset', 'Reconnect to check the stored settings.')
@@ -48,25 +60,33 @@
     )
   }
 
-  function switchProfile(slot: number) {
-    void keyboardStore.switchBleProfile(slot).match(
-      () => toast.info('Profile switch requested'),
-      e => toast.error(describeKeyboardError(e)),
-    )
+  async function changeProfile(kind: ProfileChange['kind'], slot: number) {
+    if (pending) return
+    pending = { kind, slot, queued: false }
+    const result = await (kind === 'switch'
+      ? keyboardStore.switchBleProfile(slot)
+      : kind === 'pairing'
+      ? keyboardStore.disconnectBleProfile(slot)
+      : keyboardStore.clearBleProfile(slot))
+    if (result.isOk()) {
+      pending.queued = true
+      return
+    }
+    pending = null
+    if (result.error.type !== 'transport') toast.error(describeKeyboardError(result.error))
   }
 
-  function rePairProfile(slot: number) {
-    void keyboardStore.disconnectBleProfile(slot).match(
-      () => toast.info('Pairing requested'),
-      e => toast.error(describeKeyboardError(e)),
-    )
-  }
-
-  function clearProfile(slot: number) {
-    void keyboardStore.clearBleProfile(slot).match(
-      () => toast.info('Bond removal requested'),
-      e => toast.error(describeKeyboardError(e)),
-    )
+  function watchProfile() {
+    if (!pending?.queued) return
+    if (confirmed) {
+      pending = null
+      return
+    }
+    const timer = setTimeout(() => {
+      pending = null
+      toast.warning('Change unconfirmed. Reconnect to check the Bluetooth profile.')
+    }, 5000)
+    return () => clearTimeout(timer)
   }
 </script>
 
@@ -116,36 +136,48 @@
     </section>
   </div>
   {#if caps?.ble_enabled}
-    <section>
+    <section {@attach watchProfile}>
       <h2>Bluetooth profiles</h2>
       {#each profiles.entries() as [slot, profile] (slot)}
-        {@const selected = slot === status?.connectionStatus.selected}
+        {@const selected = slot === selectedSlot}
         {@const dongle = slot === caps.dongle_profile}
         <div class='device-profile'>
-          <div class='profile-name'>
+          <div class='profile-name' aria-live='polite'>
             {dongle ? 'Dongle' : `Profile ${slot}`}
             {#if selected}<span class='active-profile'><Icon icon='rmk:check' width={13} />Active</span>{/if}
-            <span class='readout'>{profile.state === 'Inactive' ? (profile.bonded ? 'Paired' : 'Unpaired') : profile.state}</span>
+            <span class='readout'>
+              {#if pending?.slot === slot && !confirmed}
+                {progress[pending.kind]}
+              {:else if profile.state === 'Advertising'}
+                {profile.bonded ? 'Reconnecting…' : 'Ready to pair'}
+              {:else}
+                {profile.state === 'Connected' ? 'Connected' : profile.bonded ? 'Paired' : 'Unpaired'}
+              {/if}
+            </span>
           </div>
           <div class='flex max-w-full flex-wrap items-center gap-2'>
             {#if !selected}
-              <Button onclick={() => {
+              <Button disabled={!!pending} onclick={() => {
                 if (bluetoothSession && caps?.max_connections === 1 && !profile.bonded) confirming = { kind: 'switch', slot }
-                else switchProfile(slot)
+                else void changeProfile('switch', slot)
               }}>Switch</Button>
             {:else if profile.state === 'Connected'}
-              <Button disabled={locked} onclick={() => (confirming = { kind: 'pairing', slot })}>Re-pair…</Button>
+              <Button disabled={locked || !!pending} onclick={() => (confirming = { kind: 'pairing', slot })}>Re-pair…</Button>
             {/if}
             <IconBtn
               icon='rmk:trash-2'
               title='Clear profile {slot}'
-              disabled={locked}
+              disabled={locked || !!pending}
               onclick={() => (confirming = { kind: 'clear', slot })}
             />
           </div>
         </div>
       {/each}
-      <p class='device-helper'>Start pairing on the keyboard.</p>
+      {#if activeProfile?.state === 'Advertising' && !activeProfile.bonded}
+        <p class='device-helper'>
+          {selectedSlot === caps.dongle_profile ? 'Put your RMK dongle into pairing mode.' : 'Pair the keyboard in your system’s Bluetooth settings.'}
+        </p>
+      {/if}
     </section>
   {/if}
   <section>
@@ -166,24 +198,26 @@
 
 {#if confirming?.kind === 'reset'}
   <ConfirmOverlay
+    destructive
     title='Reset stored settings?'
     confirmLabel='Reset everything'
     onconfirm={resetStorage}
     onclose={() => (confirming = null)}
   >
-    Keymap, combos, macros, morse keys and Bluetooth bonds will be replaced by the firmware defaults.
+    This restores the default keymap, rules and macros. It also clears all Bluetooth pairings.
   </ConfirmOverlay>
 {:else if confirming?.kind === 'clear'}
   {@const { slot } = confirming}
   <ConfirmOverlay
+    destructive
     title={slot === caps?.dongle_profile ? 'Clear the dongle pairing?' : `Clear pairing for Profile ${slot}?`}
     confirmLabel='Clear pairing'
-    onconfirm={() => clearProfile(slot)}
+    onconfirm={() => changeProfile('clear', slot)}
     onclose={() => (confirming = null)}
   >
-    The keyboard will forget this pairing and disconnect the profile if it is connected.
+    The keyboard will forget this pairing. Any active connection on this profile will close.
     {#if slot !== caps?.dongle_profile}
-      To pair the same host again, first forget the keyboard in that host's Bluetooth settings.
+      To pair again, first forget the keyboard in your Bluetooth settings.
     {/if}
   </ConfirmOverlay>
 {:else if confirming?.kind === 'pairing'}
@@ -192,14 +226,14 @@
   <ConfirmOverlay
     title={dongle ? 'Re-pair the dongle?' : 'Re-pair this profile?'}
     confirmLabel='Start pairing'
-    onconfirm={() => rePairProfile(slot)}
+    onconfirm={() => changeProfile('pairing', slot)}
     onclose={() => (confirming = null)}
   >
     {#if dongle}
       The current dongle will disconnect. Put the new RMK dongle into pairing mode.
     {:else}
-      The current host will disconnect. Pair from the new host's Bluetooth settings,
-      or select this profile on the keyboard to return to the saved pairing before pairing again.
+      The current device will disconnect. Pair the keyboard in the new device’s Bluetooth settings.
+      To cancel, select this profile again on the keyboard before pairing.
     {/if}
   </ConfirmOverlay>
 {:else if confirming?.kind === 'switch'}
@@ -208,7 +242,7 @@
   <ConfirmOverlay
     title={dongle ? 'Switch to an unpaired dongle?' : 'Switch to an unpaired profile?'}
     confirmLabel='Switch profile'
-    onconfirm={() => switchProfile(slot)}
+    onconfirm={() => changeProfile('switch', slot)}
     onclose={() => (confirming = null)}
   >
     This closes the current Bluetooth connection.

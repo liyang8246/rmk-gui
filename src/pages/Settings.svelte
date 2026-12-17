@@ -80,7 +80,6 @@
     <h2 class='mb-2 text-sm font-medium'>Appearance</h2>
     <FieldRow label='Color scheme'>
       <Select
-        plain
         label='Color scheme'
         items={[
           { value: 'light', label: 'Light' },
@@ -142,17 +141,16 @@
 
   <section class='mb-6'>
     <h2 class='mb-2 text-sm font-medium'>Startup</h2>
-    <FieldRow label='Language'><span class='readout'>English (US)</span></FieldRow>
-    <FieldRow label='Start on last device'>
+    <FieldRow label='Connect on launch'>
       <button
-        class='desktop-hover startup-status'
+        class='desktop-hover auto-advance'
         type='button'
         role='switch'
         aria-label='Connect on launch'
         aria-checked={deviceStore.autoConnect}
         onclick={() => deviceStore.setAutoConnect(!deviceStore.autoConnect)}
       >
-        {#if deviceStore.autoConnect}<Icon icon='rmk:check' width={13} />On{:else}Off{/if}
+        <span class='desktop-switch' aria-hidden='true'></span>
       </button>
     </FieldRow>
   </section>
@@ -183,20 +181,21 @@
     <h2>About</h2>
     <div class='about-app'>
       <img src={logo} alt='' width={54} height={27} />
-      <div><b>RMK GUI</b><p>Rynk protocol · RMK keyboard firmware</p></div>
+      <b>RMK GUI</b>
     </div>
   </section>
 </ScreenScroll>
 
 {#if pending && keyboardStore.device}
   <ConfirmOverlay
+    destructive
     title='Restore backup?'
     confirmLabel='Restore backup'
     onconfirm={applyImport}
     onclose={() => (pending = null)}
   >
     <div class='backup-file'><Icon icon='lucide:folder-open' width={17} /><b>{pending.fileName}</b></div>
-    Replace the keyboard’s keymap, combos, macros, morse keys and timing with this backup.
+    This backup will replace your keymap, rules, macros and timing settings.
     {#if pending.notes.length}
       <ul class='mt-2 max-h-[30vh] list-disc space-y-1 overflow-y-auto pl-5'>
         {#each pending.notes as note (note)}

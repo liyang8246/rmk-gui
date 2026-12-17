@@ -28,7 +28,7 @@ beforeAll(async () => {
   const fixture = await spawnQemu()
   qemu = fixture.qemu
   sock = await dial(fixture.port, 30_000)
-  client = (await connectClient(socketLink(sock), WASM)).client
+  client = (await connectClient(socketLink(sock), { wasm: WASM })).client
 })
 
 afterAll(() => {

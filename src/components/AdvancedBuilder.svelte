@@ -2,7 +2,7 @@
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
   import type { Action, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
   import { asAction } from '../lib/keycatalog'
-  import { actionLabel, hidLabel, MOD_FLAGS, NO_MODIFIERS } from '../lib/keycode'
+  import { actionName, NO_MODIFIERS } from '../lib/keycode'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { basicExtras, pickerLabel, pickerWidth, slotKeys } from '../lib/picker-groups'
   import { screens } from '../lib/screens.svelte'
@@ -10,9 +10,9 @@
   import KeyboardBasic from './KeyboardBasic.svelte'
   import LayerPicker from './LayerPicker.svelte'
   import MiniKey from './MiniKey.svelte'
+  import ModifierChips from './ModifierChips.svelte'
   import IconBtn from './ui/IconBtn.svelte'
   import Select from './ui/Select.svelte'
-  import ToggleChip from './ui/ToggleChip.svelte'
 
   type Slot = 'tap' | 'hold'
 
@@ -21,26 +21,28 @@
     groups: CatalogGroup[]
     query: string
     binding?: KeyAction
+    target?: string
+    activeSlot: Slot
+    showCurrent: boolean
     onpick: (action: KeyAction, step?: boolean) => void
     onslot: (role: Slot) => void
   }
 
-  const { kind, groups, query, binding, onpick, onslot }: Props = $props()
+  const { kind, groups, query, binding, target, activeSlot: slot, showCurrent, onpick, onslot }: Props = $props()
 
-  let slot = $state<Slot>('tap')
-  let draft = $state.raw<{ binding: KeyAction | undefined, tap?: Action, hold?: Action }>()
-  let draftProfile = $state.raw<{ binding: KeyAction | undefined, id: number }>()
-  let editedMods = $state<ModifierCombination>()
-  const mods = $derived(editedMods ?? (
-    binding && typeof binding === 'object' && 'Single' in binding && typeof binding.Single === 'object' && 'KeyWithModifier' in binding.Single
-      ? binding.Single.KeyWithModifier[1]
-      : NO_MODIFIERS
-  ))
+  // Reset edits when the target changes without rebuilding the candidate grid.
+  let draft = $derived<{ target?: string, mods?: ModifierCombination }>({ target })
+  const modified = $derived(binding && typeof binding === 'object' && 'Single' in binding && typeof binding.Single === 'object' && 'KeyWithModifier' in binding.Single
+    ? binding.Single.KeyWithModifier
+    : undefined)
+  const mods = $derived(draft.mods ?? modified?.[1] ?? NO_MODIFIERS)
+  const currentHid = $derived(showCurrent ? modified?.[0] : undefined)
 
   const tapHold = $derived(binding && typeof binding === 'object' && 'TapHold' in binding ? binding.TapHold : undefined)
-  const tap = $derived(draft && draft.binding === binding ? draft.tap : tapHold?.[0])
-  const hold = $derived(draft && draft.binding === binding ? draft.hold : tapHold?.[1])
-  const profile = $derived(draftProfile && draftProfile.binding === binding ? draftProfile.id : tapHold?.[2] ?? DEFAULT_PROFILE)
+  let pair = $derived({ target, binding, tap: tapHold?.[0], hold: tapHold?.[1], profile: tapHold?.[2] ?? DEFAULT_PROFILE })
+  const { tap, hold, profile } = $derived(pair)
+  const selected = $derived(slot === 'tap' ? tap : hold)
+  const current = $derived(!showCurrent || selected === undefined ? undefined : JSON.stringify(selected === 'No' ? 'No' : { Single: selected }))
   const profiles = $derived.by(() => {
     const ids = [...keyboardStore.tapHoldProfileIds]
     if (profile !== DEFAULT_PROFILE && !ids.includes(profile)) ids.push(profile)
@@ -53,7 +55,7 @@
       return
     }
     const id = Number(next)
-    draftProfile = { binding, id }
+    pair = { ...pair, profile: id }
     if (tap !== undefined && hold !== undefined) onpick({ TapHold: [tap, hold, id] }, false)
   }
   const armed = $derived(Object.values(mods).some(Boolean))
@@ -81,14 +83,7 @@
 
   function slotName(action: Action) {
     if (typeof action === 'object' && 'LayerOn' in action) return `Layer ${action.LayerOn}`
-    if (typeof action === 'object' && 'Key' in action && typeof action.Key === 'object' && 'Hid' in action.Key && action.Key.Hid.startsWith('Kp'))
-      return hidLabel(action.Key.Hid)
-    return actionLabel(action)
-  }
-
-  function switchSlot(next: Slot) {
-    slot = next
-    onslot(next)
+    return actionName(action)
   }
 
   function pickHid(code: HidKeyCode) {
@@ -102,14 +97,12 @@
     }
     const action = asAction(entry.action)
     if (action === null) return
-    const next = { binding, tap, hold, [slot]: action }
-    draft = next
-    const other = slot === 'tap' ? 'hold' : 'tap'
-    if (next.tap !== undefined && next.hold !== undefined) {
-      onpick({ TapHold: [next.tap, next.hold, profile] })
+    pair = { ...pair, [slot]: action }
+    if (pair.tap !== undefined && pair.hold !== undefined) {
+      onpick({ TapHold: [pair.tap, pair.hold, pair.profile] })
     }
     else {
-      switchSlot(other)
+      onslot(slot === 'tap' ? 'hold' : 'tap')
     }
   }
 </script>
@@ -117,9 +110,13 @@
 {#snippet choices(entries: CatalogEntry[], modifier = false)}
   <div class='picker-key-row'>
     {#each entries as entry (entry.id)}
-      {@const label = pickerLabel(entry)}
+      {@const label = pickerLabel(entry, query)}
       <MiniKey
         {label}
+        highlight={query}
+        current={kind === 'modifiers'
+          ? currentHid !== undefined && entry.hid === currentHid
+          : current !== undefined && current === JSON.stringify(entry.action)}
         height={kind === 'tap-hold' ? 28 : 32}
         width={modifier ? 59 : pickerWidth(label)}
         action={entry.action}
@@ -136,10 +133,10 @@
     <section class='picker-group'>
       <h3>{row.name}</h3>
       {#if !query && row.name === 'Momentary layers'}
-        <LayerPicker entries={row.entries} momentary onpick={pick} />
+        <LayerPicker entries={row.entries} {current} momentary onpick={pick} />
       {:else if !query && (row.name === 'Layer' || row.name === 'Other layer actions')}
-        <LayerPicker entries={row.entries} onpick={pick} />
-      {:else if row.name === 'Modifiers' && slot === 'hold'}
+        <LayerPicker entries={row.entries} {current} onpick={pick} />
+      {:else if !query && row.name === 'Modifiers'}
         {#each ['Left', 'Right'] as side (side)}
           <div class='modifier-row'>
             <span class='modifier-side'>{side}</span>
@@ -159,10 +156,10 @@
   {#if kind === 'tap-hold'}
     <div class='picker-builder-toolbar'>
       <div class='tap-hold-slots' role='group' aria-label='Tap and Hold'>
-        <button class='slot-choice' type='button' data-active={slot === 'tap' || undefined} aria-pressed={slot === 'tap'} onclick={() => switchSlot('tap')}>
+        <button class='slot-choice' type='button' data-active={slot === 'tap' || undefined} aria-pressed={slot === 'tap'} onclick={() => onslot('tap')}>
           Tap <span>{tap === undefined ? '—' : slotName(tap)}</span>
         </button>
-        <button class='slot-choice' type='button' data-active={slot === 'hold' || undefined} aria-pressed={slot === 'hold'} onclick={() => switchSlot('hold')}>
+        <button class='slot-choice' type='button' data-active={slot === 'hold' || undefined} aria-pressed={slot === 'hold'} onclick={() => onslot('hold')}>
           Hold <span>{hold === undefined ? '—' : slotName(hold)}</span>
         </button>
       </div>
@@ -183,24 +180,16 @@
   {:else}
     <div class='picker-builder-toolbar modifier-toolbar'>
       <span class='text-xs text-muted-foreground'>With modifiers</span>
-      {#each ['left', 'right'] as side (side)}
-        <div class='modifier-cluster' role='group' aria-label={`${side} modifiers`}>
-          {#each MOD_FLAGS.filter(([flag]) => flag.startsWith(side)) as [flag] (flag)}
-            <ToggleChip pressed={mods[flag]} onclick={() => (editedMods = { ...mods, [flag]: !mods[flag] })}>
-              {flag.replace('_ctrl', ' Ctrl').replace('_shift', ' Shift').replace('_alt', ' Alt').replace('_gui', ' GUI').replace(/^./, letter => letter.toUpperCase())}
-            </ToggleChip>
-          {/each}
-        </div>
-      {/each}
+      <ModifierChips {mods} ontoggle={flag => (draft = { target, mods: { ...mods, [flag]: !mods[flag] } })} />
       {#if armed}
-        <IconBtn icon='lucide:x' title='Clear modifiers' onclick={() => (editedMods = { ...NO_MODIFIERS })} />
+        <IconBtn icon='lucide:x' title='Clear modifiers' onclick={() => (draft = { target, mods: NO_MODIFIERS })} />
       {/if}
     </div>
   {/if}
 
   {#if kind === 'modifiers' && armed && !query}
     <h3 class='modifier-caption'>Key</h3>
-    <KeyboardBasic onpick={pickHid} />
+    <KeyboardBasic onpick={pickHid} current={currentHid} />
   {/if}
   {#if kind === 'tap-hold' && !query}
     {#if slot === 'hold'}
@@ -216,6 +205,8 @@
       {@render choiceGroups(shown.filter(g => !quickLeft.includes(g.name) && !quickRight.includes(g.name)
         && !(slot === 'hold' && (g.name === 'Modifiers' || g.name === 'Momentary layers'))))}
     </div>
+  {:else if query && !shown.length && (kind === 'tap-hold' || armed)}
+    <p class='text-xs text-muted-foreground'>No matching keys.</p>
   {:else if kind === 'tap-hold' || armed}
     <div class={kind === 'modifiers' && !query
       ? 'picker-groups picker-rows'

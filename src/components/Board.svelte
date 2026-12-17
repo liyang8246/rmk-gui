@@ -12,6 +12,7 @@
     layer: KeyAction[][]
     selected: { row: number, col: number } | null
     onselect: (row: number, col: number) => void
+    onpress?: (pointerId: number, cell: string) => void
     onassign: (row: number, col: number) => void
     /// When set, encoders become clickable and open their editor.
     onencoder?: (id: number) => void
@@ -21,7 +22,7 @@
     marked?: ReadonlySet<string>
   }
 
-  const { variant, caps, layer, selected, onselect, onassign, onencoder, pressed, marked }: Props = $props()
+  const { variant, caps, layer, selected, onselect, onpress, onassign, onencoder, pressed, marked }: Props = $props()
 
   let boxWidth = $state(0)
   let boxHeight = $state(0)
@@ -110,6 +111,7 @@
           tested={marked?.has(position) ?? false}
           dragOver={dragOver === position}
           pressed={pressed?.has(position) ?? false}
+          onpress={onpress ? id => onpress(id, position) : undefined}
           onclick={() => onselect(key.row, key.col)}
           ondropaction={() => onassign(key.row, key.col)}
           ondragstate={(over) => { dragOver = over ? position : null }}

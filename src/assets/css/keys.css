@@ -203,7 +203,7 @@
 }
 
 .key-surface:where(:hover,:active), .key-parameter {
-  --glint: calc(0.8 * var(--key-light));
+  --glint: calc(var(--reflection-strength, 0.8) * var(--key-light));
   --rim-angle: var(--aim-angle, calc(153deg - var(--key-rotation, 0deg)));
   --shine: radial-gradient(ellipse var(--aim-rx, 69%) var(--aim-ry, 23%) at var(--aim-x, 35%) var(--aim-y, 0%),
     rgb(255 255 255 / var(--glint)), rgb(255 255 255 / calc(0.55 * var(--glint))) 39%, transparent 100%),
@@ -275,31 +275,65 @@
   --key-light: 0.93;
   --key-ink: var(--rmk-accent);
 }
-.desktop-docked-picker .candidate-key[data-state='rest']:enabled:active { --key-face: var(--selected-face); }
+:where(.desktop-docked-picker) .candidate-key[data-state='rest']:enabled:active { --key-face: var(--selected-face); }
 .key-surface:is([data-state='target'],[data-state='match']):enabled:active, .key-parameter[aria-pressed='true']:active {
   --held-tint: color-mix(in srgb, var(--rmk-accent) 7%, transparent);
   --key-face: linear-gradient(var(--held-tint), var(--held-tint)), var(--selected-face);
   --key-depth: 91%;
   --key-light: 0.77;
 }
-.dark :is(.key-surface,.key-parameter) {
-  color: #f1f3f5;
-  background: linear-gradient(159deg, #2c3239, #252a30 63%, #2b3137);
-  border-radius: 9px;
-  box-shadow: inset 0 0 0 1px #444e5a, 0 1px 3px #0006;
+.key-parameter[aria-pressed='false'] { --key-face: #f9fafb; color: #222a33; }
+
+.dark :is(.key-surface, .key-parameter) {
+  --reflection-strength: 0.38;
+  --key-face: linear-gradient(calc(158deg - var(--key-rotation, 0deg)), #373d45, #30353d 62%, #323841);
+  --key-edge: #ffffff1a;
+  --key-shadow: inset 0 1px 0.5px #ffffff0f, 0 1px 1px #05090f4d, 0 2px 4px -2px #05090f70;
+  --key-top: #515b68;
+  --key-side: #3d444d;
+  --key-end: #424a55;
+  --key-ink: #91a2b5;
+  --selected-face: linear-gradient(calc(158deg - var(--key-rotation, 0deg)),
+    color-mix(in srgb, var(--rmk-accent) 46%, #3b434e),
+    color-mix(in srgb, var(--rmk-accent) 38%, #242931) 76%,
+    color-mix(in srgb, var(--rmk-accent) 38%, #2a3139));
+  color: #edf1f5;
 }
-.dark .desktop-docked-picker :where(.candidate-key) {
-  box-shadow: inset 0 0 0 1px #4d4d4d, 0 0.67px 2px rgb(0 0 0 / 24%);
+.dark .physical-key {
+  --key-face: linear-gradient(calc(158deg - var(--key-rotation)), #3c434c, #323840 58%, #353c45);
+  --key-shadow: inset 0 1px 0.5px #ffffff13, 0 1px 1.5px #06090d66, 0 3px 6px -2px #090c1166;
 }
-.dark :is(.key-surface,.key-parameter)::before { display: none; }
-.dark .key-engraving svg { color: inherit; }
+.dark .desktop-docked-picker .candidate-key {
+  --key-edge: #ffffff17;
+  --key-shadow: inset 0 1px 0.5px #ffffff0d, 0 1px 1.5px #090d144d;
+}
+.dark :is(.key-surface, .key-parameter):not(:hover, :active) { --shine: none; }
 .dark .key-side { color: var(--label-ink); }
-.dark :is(.key-surface,.key-parameter):is([aria-pressed=true],[data-state=target],[data-drop],[data-state=match],:active) {
-  background: color-mix(in srgb, var(--rmk-accent) 35%, #252a30);
-  box-shadow: inset 0 0 0 1px var(--rmk-accent);
+.dark .key-surface[data-state='target'], .dark .key-parameter[aria-pressed='true'] {
+  --key-face: var(--selected-face);
+  --key-top: var(--state-ink);
+  --key-side: var(--accent-line);
+  --key-end: var(--accent-line);
+  --key-ink: var(--accent-line);
+  color: var(--state-ink);
 }
-.dark :is(.key-surface,.key-parameter):hover { box-shadow: inset 0 0 0 1px var(--rmk-brand-darker); }
-.dark .key-surface[data-drop] { box-shadow: inset 0 0 0 2px var(--rmk-brand-darker); }
+.dark .key-surface[data-state='match'] {
+  --key-face: color-mix(in srgb, var(--rmk-accent) 20%, #2e343c);
+  --key-top: var(--accent-line);
+  --key-side: color-mix(in srgb, var(--accent-line) 60%, #30353d);
+  --key-end: var(--key-side);
+}
+.dark .key-surface[data-drop] {
+  --key-face: var(--selected-face);
+  background: var(--state-ink);
+}
+.dark .key-surface:enabled:active, .dark .key-parameter:enabled:active, .dark .physical-key[data-live] {
+  --key-ink: var(--accent-line);
+  --key-face: color-mix(in srgb, var(--rmk-accent) 30%, #191e26);
+  box-shadow: inset 0 1px 2px #0a0f1666, 0 1px 0 #ffffff0a;
+}
+.dark .physical-key[data-live] { --key-rim: 2px; }
+.dark .tested-dot { background: var(--accent-line); }
 .desktop-backplate[data-inactive] :is(.key-surface, .key-parameter) { --shine: none; }
 @media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .key-surface, .key-parameter {
@@ -314,7 +348,6 @@
   :is(.key-surface,.key-parameter):is([aria-pressed=true],[data-state=target],[data-state=match],:active,[data-drop]) { outline: 2px solid Highlight; }
 }
 
-.key-parameter[aria-pressed='false'] { --key-face: #f9fafb; color: #222a33; }
 .rule-key[aria-disabled=true] { pointer-events: none; }
 
 .physical-key[data-legend='Caps Word'] .key-long { font-size: 10.75px; }

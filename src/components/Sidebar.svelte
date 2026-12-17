@@ -4,6 +4,7 @@
   import Icon from '@iconify/svelte'
   import { aimControl } from '../lib/key-reflection'
   import { SCREENS, screens } from '../lib/screens.svelte'
+  import { macTitlebar } from '../lib/titlebar'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import LayoutProjection from './LayoutProjection.svelte'
@@ -14,7 +15,7 @@
     collapsed: boolean
     variant?: Variant
     ontoggle: () => void
-    onswitch: () => void
+    onswitch: (event: MouseEvent) => void
   }
 
   const { collapsed, variant, ontoggle, onswitch }: Props = $props()
@@ -43,19 +44,19 @@
     aria-current={current ? 'page' : undefined}
     data-page={entry.id}
     aria-label={entry.label}
+    title={collapsed ? entry.label : undefined}
     onpointerenter={current ? aimControl : undefined}
     onpointermove={current ? aimControl : undefined}
     onpointerdown={current ? aimControl : undefined}
     onclick={() => screens.go(entry.id)}
   >
     <Icon icon={entry.icon} width={16} height={16} />
-    {#if !collapsed}<span>{entry.label}</span>{/if}
+    <span class='desktop-nav-label'>{entry.label}</span>
   </button>
 {/snippet}
 
 <aside class='desktop-sidebar' aria-label='Workspace'>
-  <div class='desktop-sidebar-tools'>
-    <div class='window-lights' aria-hidden='true'><i></i><i></i><i></i></div>
+  <div class='desktop-sidebar-tools' data-tauri-drag-region={macTitlebar}>
     <IconBtn icon='rmk:panel-left' size={29} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onclick={ontoggle} />
   </div>
 
@@ -79,12 +80,12 @@
         onclick={() => (unlocking = true)}
       >
         <Icon icon='lucide:lock' width={16} height={16} />
-        {#if !collapsed}<span>Locked</span>{/if}
+        <span class='desktop-nav-label'>Locked</span>
       </button>
     {:else if lockable}
       <button type='button' class='desktop-hover desktop-nav-row' aria-label='Lock keyboard' onclick={relock}>
         <Icon icon='lucide:lock-open' width={16} height={16} />
-        {#if !collapsed}<span>Lock keyboard</span>{/if}
+        <span class='desktop-nav-label'>Lock keyboard</span>
       </button>
     {/if}
     {@render link('settings')}
@@ -92,6 +93,7 @@
       class='desktop-hover desktop-device-row desktop-nav-row'
       type='button'
       aria-label='Switch keyboard, {name}'
+      title={collapsed ? name : undefined}
       onclick={onswitch}
     >
       <span class='desktop-device-icon'>
@@ -101,10 +103,10 @@
           <Icon icon='lucide:keyboard' width={14} height={14} />
         {/if}
       </span>
-      {#if !collapsed}
-        <span>{name}</span>
+      <span class='desktop-nav-label'>
+        <span class='truncate'>{name}</span>
         <Icon icon='rmk:chevrons-up-down' width={12} height={12} />
-      {/if}
+      </span>
     </button>
   </div>
 </aside>

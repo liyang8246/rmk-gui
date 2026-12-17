@@ -14,6 +14,9 @@
     "windows": [
       {
         "title": "RMK GUI",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 13, "y": 32 },
         "width": 1360,
         "height": 820,
         "minWidth": 800,

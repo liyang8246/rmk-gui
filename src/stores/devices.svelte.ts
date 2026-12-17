@@ -164,7 +164,7 @@ class DeviceStoreClass {
     try {
       const result = await keyboardStore.initStore(await connectWithDeadline(info))
       if (result.isErr()) {
-        this.fail(result.error, info.id)
+        if (keyboardStore.connection?.phase === 'error') this.fail(result.error, info.id)
         return
       }
       this.#connectedId = info.id
