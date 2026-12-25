@@ -4,8 +4,7 @@
   import { keyActionText } from '../lib/keycode'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
-  import KeycodeSelect from './KeycodeSelect.svelte'
-  import Overlay from './ui/Overlay.svelte'
+  import PickerOverlay from './PickerOverlay.svelte'
 
   interface Props {
     encoder: number
@@ -21,9 +20,9 @@
 
   const action = $derived(keyboardStore.config?.encoders[encoder]?.[layer])
 
-  function assign(picked: KeyAction) {
+  function assign(picked: KeyAction): false {
     const current = action
-    if (!current) return
+    if (!current) return false
     const filled = direction
     void keyboardStore
       .setEncoder(encoder, layer, { ...current, [filled]: picked })
@@ -32,6 +31,7 @@
         () => { if (filled === 'clockwise') direction = 'counter_clockwise' },
         e => toast.error(describeKeyboardError(e)),
       )
+    return false
   }
 
   const DIRECTIONS = [
@@ -40,12 +40,17 @@
   ] as const satisfies readonly { value: Direction, label: string, icon: string }[]
 </script>
 
-<Overlay
+<PickerOverlay
+  target={encoder}
   title='Encoder {encoder}'
   subtitle='Layer {layer}'
+  binding={action?.[direction]}
+  pickerTarget={direction}
+  showCurrent={false}
+  onpick={assign}
   {onclose}
 >
-  <div class='dialog-content flex-col'>
+  {#snippet header()}
     <div class='encoder-slots tap-hold-slots' role='group' aria-label='Encoder direction'>
       {#each DIRECTIONS as dir (dir.value)}
         {@const on = direction === dir.value}
@@ -62,7 +67,5 @@
         </button>
       {/each}
     </div>
-
-    <KeycodeSelect onpick={assign} binding={action?.[direction]} target={direction} />
-  </div>
-</Overlay>
+  {/snippet}
+</PickerOverlay>

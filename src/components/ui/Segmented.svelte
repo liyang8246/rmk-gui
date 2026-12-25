@@ -10,44 +10,41 @@
   }
 
   interface Props {
-    items: Item[]
+    items: readonly Item[]
     value: T
-    /// Stretch each segment to fill the track, as the USB/BLE switches do.
-    fill?: boolean
-    height?: number
+    label?: string
+    variant?: 'tabs' | 'capsule' | 'compact'
     disabled?: boolean
     onchange: (value: T) => void
   }
 
-  const { items, value, fill = false, height = 30, disabled = false, onchange }: Props = $props()
+  const { items, value, label, variant = 'tabs', disabled = false, onchange }: Props = $props()
+  const capsule = $derived(variant !== 'tabs')
 </script>
 
-<!-- A radio group rather than a row of buttons: exactly one segment is on,
-     and the arrow keys walk the track. The binding stays a function pair so
-     the pressed segment is whatever `value` confirms, not the last click. -->
+<!-- Function binding keeps the active segment driven by confirmed `value`. -->
 <RadioGroup.Root
   class={[
-    'flex items-center gap-1',
+    capsule ? 'capsule-track' : 'flex items-center gap-1',
+    variant === 'compact' && 'capsule-compact',
     disabled && 'opacity-45',
-    fill && 'w-full',
   ]}
-  onmousedown={event => event.preventDefault()}
+  aria-label={label}
   orientation='horizontal'
-  bind:value={() => value, v => onchange(v as T)}
   {disabled}
+  onmousedown={event => event.preventDefault()}
+  bind:value={() => value, v => onchange(v as T)}
 >
   {#each items as item (item.value)}
-    <RadioGroup.Item
-      class={[`desktop-tab`, fill && `flex-1`]}
-      style='height: {height}px'
-      value={item.value}
-    >
-      <span class='desktop-hover tab-face' {@attach value === item.value ? revealActiveTab : undefined}>
-        {#if item.icon}
-          <Icon icon={item.icon} width={15} height={15} />
-        {/if}
+    <RadioGroup.Item class={capsule ? 'capsule-tab' : 'desktop-tab'} value={item.value}>
+      {#if capsule}
+        {#if item.icon}<Icon icon={item.icon} width={13} height={13} />{/if}
         <span class='tab-caption' data-caption={item.label}><span>{item.label}</span></span>
-      </span>
+      {:else}
+        <span class='desktop-hover tab-face' {@attach value === item.value ? revealActiveTab : undefined}>
+          <span class='tab-caption' data-caption={item.label}><span>{item.label}</span></span>
+        </span>
+      {/if}
     </RadioGroup.Item>
   {/each}
 </RadioGroup.Root>

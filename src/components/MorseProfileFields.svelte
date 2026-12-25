@@ -11,6 +11,7 @@
   }
 
   const { profile, defaults, onchange }: Props = $props()
+  const baseId = $props.id()
 
   const TRI = [
     { value: 'default', label: 'Default' },
@@ -61,9 +62,11 @@
 {/snippet}
 
 {#snippet timing(t: typeof TIMEOUTS[number])}
-  <FieldRow label={t.label}>
+  {@const id = `${baseId}-${t.field}`}
+  <FieldRow label={t.label} for={id}>
     {@render source(t.field, t.label)}
     <input
+      {id}
       class='desktop-number'
       type='number'
       min='0'

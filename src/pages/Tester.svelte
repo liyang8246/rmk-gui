@@ -147,10 +147,9 @@
 
   {#if locked}
     <div class='tester-lock'>
-      <Icon class='text-muted-foreground' icon='lucide:lock-open' width={23} height={23} />
+      <Icon class='text-muted-foreground' icon='lucide:lock' width={23} height={23} />
       <h2>Keyboard locked</h2>
       {#if lockable}
-        <p>Unlock the keyboard to test its keys.</p>
         <Button variant='brand' onclick={() => (unlocking = true)}>
           <Icon icon='lucide:lock-open' width={15} height={15} />
           Unlock keyboard
@@ -173,16 +172,16 @@
       onselect={(row, col) => { if (keyboardStore.isDemo) seen.add(`${row},${col}`) }}
       onassign={() => {}}
     />
-    {#if captureHint}
-      <p class='text-xs text-muted-foreground' role='status'>
-        {captureHint === 'busy' ? 'A key test is already running on another connection.' : 'Hold each key until it is marked.'}
-      </p>
-    {/if}
     <div class='test-footer'>
       <span class='inline-flex items-center gap-1.5'><i class='test-live'></i>Pressed</span>
       <span class='inline-flex items-center gap-1.5'><i class='
         size-[5px] rounded-full bg-brand
       '></i>Tested</span>
+      {#if captureHint}
+        <span class='text-muted-foreground' role='status'>
+          {captureHint === 'busy' ? 'Key test busy on another connection' : 'Hold each key to mark'}
+        </span>
+      {/if}
       {#if !keyboardStore.isDemo}
         <span class='ml-auto whitespace-nowrap'>Layer <b class='
           text-foreground

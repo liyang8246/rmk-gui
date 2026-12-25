@@ -42,7 +42,7 @@
   background: color-mix(in srgb, #f1f3f5, #f0efec var(--warmth));
   box-shadow: inset 0 0 0 0.5px rgb(48 68 87 / 4.7%);
   & > svg { position: absolute; left: 9px; pointer-events: none; }
-  & input { min-width: 0; width: 100%; height: 100%; padding: 1px 10px 1px 28px; outline: none; color: #283849; font-size: 12px; }
+  & input { min-width: 0; width: 100%; height: 100%; padding: 1px 28px 1px 28px; outline: none; color: #283849; font-size: 12px; }
   & input::-webkit-search-cancel-button { appearance: none; }
   & input::placeholder { color: #61666c; }
   &:focus-within { outline: 2px solid var(--accent-line); outline-offset: 1px; }
@@ -264,8 +264,20 @@
 }
 .picker-results .picker-group { grid-template-columns: 120px minmax(0, 1fr); column-gap: 16px; }
 .picker-results .picker-group h3 { overflow-wrap: anywhere; }
-.picker-search .desktop-icon { visibility: hidden; }
+.picker-search .desktop-icon { position: absolute; right: 3px; visibility: hidden; }
 .picker-search:is(:hover,:focus-within) .desktop-icon { visibility: visible; }
+@utility picker-skeleton {
+  height: 196px;
+  margin-top: 8.5px;
+  border-radius: 12px;
+  background: color-mix(in srgb, hsl(var(--muted)) 72%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .picker-skeleton { animation: skeleton-pulse 1.6s ease-in-out infinite; }
+}
+@keyframes skeleton-pulse {
+  50% { opacity: 0.55; }
+}
 @media (max-width: 739px) {
   .picker-results { width: calc(100% - 16px); }
   .picker-results .picker-group { grid-template-columns: minmax(0, 1fr); }

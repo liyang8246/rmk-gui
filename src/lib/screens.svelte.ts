@@ -1,6 +1,6 @@
 export type ScreenId
   = | 'keymap' | 'macros' | 'combos' | 'morse' | 'forks' | 'tester'
-    | 'device' | 'behavior' | 'settings'
+    | 'device' | 'settings'
 
 export const SCREENS = [
   { id: 'keymap', icon: 'rmk:keyboard', label: 'Keymap' },
@@ -9,12 +9,11 @@ export const SCREENS = [
   { id: 'morse', icon: 'rmk:morse', label: 'Morse' },
   { id: 'forks', icon: 'rmk:split', label: 'Fork' },
   { id: 'tester', icon: 'rmk:activity', label: 'Key test' },
-  { id: 'device', icon: 'rmk:cpu', label: 'Device' },
-  { id: 'behavior', icon: 'rmk:sliders-horizontal', label: 'Behavior' },
+  { id: 'device', icon: 'rmk:cpu', label: 'Keyboard' },
   { id: 'settings', icon: 'rmk:settings', label: 'Settings' },
 ] as const satisfies readonly { id: ScreenId, icon: string, label: string }[]
 
-type ProfileView = 'default' | `profile:${number}` | `morse:${number}`
+export type ProfileView = 'default' | `profile:${number}` | `morse:${number}`
 
 export function workspaceBlocked() {
   return !!document.querySelector('.desktop-shell:is([inert], [aria-hidden]), dialog[open], [role="dialog"][data-state="open"]')

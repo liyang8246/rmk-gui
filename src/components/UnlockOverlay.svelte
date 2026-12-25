@@ -60,29 +60,33 @@
   {onclose}
 >
   {#snippet children(close)}
-    <div class='unlock-content'>
-      <p>
-        Press and hold {positions.length === 1 ? 'this key' : positions.length === 2 ? 'both keys' : `all ${positions.length} keys`} on the keyboard.
-      </p>
+    <div class='flex flex-1 flex-col gap-4'>
+      <div class='unlock-content'>
+        <p>
+          Press and hold {positions.length === 1 ? 'this key' : positions.length === 2 ? 'both keys' : `all ${positions.length} keys`} on the keyboard.
+        </p>
 
-      <div class='unlock-challenge'>
-        {#each positions as [row, col], i ([row, col].join())}
-          {#if i > 0}
-            <span class='text-muted-foreground' aria-hidden='true'>+</span>
+        <div class='unlock-challenge'>
+          {#each positions as [row, col], i ([row, col].join())}
+            {#if i > 0}
+              <span class='text-muted-foreground' aria-hidden='true'>+</span>
+            {/if}
+            <KeyChip {...keyLabel(row, col)} readonly />
+          {/each}
+        </div>
+
+        <div class='unlock-progress' role='status'>
+          {#if status?.unlocking}
+            <span class='size-2 animate-pulse rounded-full bg-brand'></span>
+            <span class='text-foreground'>{held} of {positions.length} keys held…</span>
+          {:else}
+            <span class='text-muted-foreground'>Waiting for the keyboard…</span>
           {/if}
-          <KeyChip {...keyLabel(row, col)} readonly />
-        {/each}
+        </div>
       </div>
-
-      <div class='unlock-progress' role='status'>
-        {#if status?.unlocking}
-          <span class='size-2 animate-pulse rounded-full bg-brand'></span>
-          <span class='text-foreground'>{held} of {positions.length} keys held…</span>
-        {:else}
-          <span class='text-muted-foreground'>Waiting for the keyboard…</span>
-        {/if}
+      <div class='confirm-actions'>
+        <Button onclick={close}>Cancel</Button>
       </div>
-      <Button onclick={close}>Cancel</Button>
     </div>
   {/snippet}
 </Overlay>

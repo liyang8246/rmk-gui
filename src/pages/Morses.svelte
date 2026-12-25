@@ -2,6 +2,9 @@
   import type { MorseStep } from '../lib/morse'
   import type { Action, KeyAction, Morse } from '../rynk'
   import Icon from '@iconify/svelte'
+  import { tick } from 'svelte'
+  import BehaviorTimingField from '../components/BehaviorTimingField.svelte'
+  import MorseProfiles from '../components/MorseProfiles.svelte'
   import PickerOverlay from '../components/PickerOverlay.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
@@ -9,6 +12,7 @@
   import KeyChip from '../components/ui/KeyChip.svelte'
   import NewRule from '../components/ui/NewRule.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
+  import Segmented from '../components/ui/Segmented.svelte'
   import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
@@ -21,18 +25,26 @@
   import { emptyMorse } from '../stores/keyboard/slots'
 
   const PRESETS = [TAP, HOLD, DOUBLE_TAP, HOLD_AFTER_TAP]
+  const TABS = [
+    { value: 'morse', label: 'Morse' },
+    { value: 'timing', label: 'Timing' },
+  ] as const
 
+  let tab = $state<'morse' | 'timing'>('morse')
   /// Set while the action picker overlay is open: which slot, and which
   /// pattern the picked action will be bound to.
   let picking = $state<{ slot: number, pattern: number } | null>(null)
   /// Custom-pattern draft, one card at a time.
   let building = $state<{ slot: number, steps: MorseStep[] } | null>(null)
   let draft = $state<number | null>(null)
+  let profilesEl: HTMLElement | null = null
 
   const caps = $derived(keyboardStore.device?.capabilities)
+  const behavior = $derived(keyboardStore.config?.behavior)
   const morses = $derived(keyboardStore.config?.morses ?? [])
   const rules = $derived(ruleSlots(morses, draft, emptyMorseSlot))
   const maxPatterns = $derived(caps?.max_patterns_per_key ?? 0)
+  const hasTiming = $derived(!!behavior)
 
   function save(slot: number, morse: Morse) {
     return keyboardStore.setMorse(slot, morse).orTee(e => toast.error(describeKeyboardError(e)))
@@ -94,11 +106,27 @@
     pickFor(b.slot, pattern)
   }
 
+  function attachProfiles(node: HTMLElement) {
+    profilesEl = node
+    return () => {
+      if (profilesEl === node) profilesEl = null
+    }
+  }
+
   function selectProfile(slot: number, value: string) {
     const morse = morses[slot]
     if (!morse) return
-    if (value === 'manage') screens.openProfile(`morse:${slot}`)
-    else if (value === 'default') save(slot, { ...morse, profile: emptyMorse().profile })
+    if (value === 'manage') {
+      screens.profileView = `morse:${slot}`
+      tab = 'timing'
+      void tick().then(() => {
+        if (tab !== 'timing') return
+        profilesEl?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true })
+      })
+    }
+    else if (value === 'default') {
+      save(slot, { ...morse, profile: emptyMorse().profile })
+    }
   }
 </script>
 
@@ -115,14 +143,31 @@
   </span>
 {/snippet}
 
-<ScreenScroll title='Morse' count={morses.length ? `${rules.used} / ${morses.length}` : undefined}>
+{#snippet tabs()}
+  <Segmented variant='capsule' items={TABS} value={tab} label='Morse sections' onchange={next => (tab = next)} />
+{/snippet}
+
+<ScreenScroll
+  title='Morse'
+  count={tab === 'morse' && morses.length ? `${rules.used} / ${morses.length}` : undefined}
+  heading={hasTiming ? tabs : undefined}
+>
   {#snippet actions()}
-    {#if morses.length > 0}
+    {#if tab === 'morse' && morses.length > 0}
       <NewRule label='New Morse key' firstFree={rules.firstFree} bind:draft />
     {/if}
   {/snippet}
 
-  {#if morses.length === 0}
+  {#if tab === 'timing' && hasTiming}
+    {#if behavior?.morse_default_profile}
+      <section class='profiles-section timing-section' {@attach attachProfiles}>
+        <MorseProfiles />
+      </section>
+    {/if}
+    <section class='timing-section'>
+      <BehaviorTimingField field='morse_prior_idle_time_ms' label='Flow tap window' />
+    </section>
+  {:else if morses.length === 0}
     <EmptyCard>This keyboard doesn’t support Morse keys.</EmptyCard>
   {:else}
     <div class='rule-list'>
@@ -144,7 +189,7 @@
               items={[
                 { value: 'default', label: 'Default' },
                 ...(mode === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
-                { value: 'manage', label: 'Manage Profiles…' },
+                { value: 'manage', label: 'Manage profiles…' },
               ]}
               onchange={v => selectProfile(entry.slot, v)}
             />
@@ -183,7 +228,7 @@
               {/each}
             </div>
           {:else}
-            <p class='text-xs text-muted-foreground'>
+            <p class='py-2.5 text-xs text-muted-foreground'>
               No patterns yet.
             </p>
           {/if}
@@ -197,7 +242,7 @@
                 {#if b.steps.length}
                   {@render patternChips(encodePattern(b.steps))}
                 {:else}
-                  <span class='text-xs text-muted-foreground'>tap or hold…</span>
+                  <span class='text-xs text-muted-foreground'>Tap or hold…</span>
                 {/if}
               </span>
               <Button size='sm' disabled={b.steps.length >= MAX_PATTERN_STEPS} onclick={() => { b.steps = [...b.steps, 'tap'] }}>Tap</Button>

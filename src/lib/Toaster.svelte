@@ -27,11 +27,7 @@
       <div
         role='status'
         transition:fly={{ duration, y: 8 }}
-        class='
-          pointer-events-auto flex max-w-[420px] items-start gap-2.5 rounded-md
-          border border-border bg-card px-[18px] py-[11px] text-foreground
-          shadow-card
-        '
+        class='toast-card'
         onmouseenter={() => toast.hold(t.id)}
         onmouseleave={() => toast.release(t.id)}
       >
@@ -45,7 +41,7 @@
           height={16}
         />
         <span class='min-w-0'>
-          <span class='block text-[13.5px] font-semibold'>{t.title}</span>
+          <span class='block text-[13px] font-medium'>{t.title}</span>
           {#if t.detail}
             <span class='mt-0.5 block text-xs/relaxed text-muted-foreground'>
               {t.detail}

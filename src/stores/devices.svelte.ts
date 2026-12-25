@@ -95,6 +95,7 @@ class DeviceStoreClass {
     if (this.#booted) return
     this.#booted = true
     this.#autoConnect = localStorage.getItem(AUTO_CONNECT_KEY) !== 'false'
+    this.#scanning = true
     // Native only: a reloaded frontend leaves the Rust side holding the port.
     if (isTauri()) await closeAllSessions().catch(() => {})
     await this.scan()

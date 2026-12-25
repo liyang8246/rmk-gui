@@ -14,12 +14,13 @@
     origin?: HTMLElement | null
     current?: string
     tools?: Snippet
+    onback?: () => void
     onremove?: () => void
     onclose: () => void
     children: Snippet<[close: () => void]>
   }
 
-  const { title, subtitle, current, tools, onremove, slim = false, class: klass, origin, onclose, children }: Props = $props()
+  const { title, subtitle, current, tools, onback, onremove, slim = false, class: klass, origin, onclose, children }: Props = $props()
   const animated = $derived(!slim || !!origin)
   let open = $state(true)
   let trigger: HTMLElement | null = null
@@ -112,11 +113,20 @@
         inert={!open}
         onOpenAutoFocus={focusCategory}
         onCloseAutoFocus={restoreFocus}
+        onEscapeKeydown={onback
+          ? (event) => {
+            event.preventDefault()
+            onback()
+          }
+          : undefined}
         {@attach position}
       >
         <div class='dialog-header'>
+          {#if onback}
+            <IconBtn icon='rmk:arrow-left' title='Back' onclick={onback} />
+          {/if}
           <Dialog.Title class='dialog-title'>
-            {#if !slim}<Icon icon='rmk:keyboard' width={18} />{/if}
+            {#if !slim && !onback}<Icon icon='rmk:keyboard' width={18} />{/if}
             {title}
           </Dialog.Title>
           {#if subtitle}

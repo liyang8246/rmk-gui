@@ -6,7 +6,6 @@
   import { restoreDialogFocus } from '../lib/dialog-focus'
   import { renderVariants } from '../lib/layout'
   import { screens } from '../lib/screens.svelte'
-  import Behavior from '../pages/Behavior.svelte'
   import Combos from '../pages/Combos.svelte'
   import Connect from '../pages/Connect.svelte'
   import Device from '../pages/Device.svelte'
@@ -110,8 +109,6 @@
       <Tester />
     {:else if screens.current === 'device'}
       <Device />
-    {:else if screens.current === 'behavior'}
-      <Behavior />
     {:else if screens.current === 'settings'}
       <Settings />
     {/if}
@@ -123,7 +120,7 @@
 {/if}
 
 {#if screens.profileTrigger}
-  <Overlay slim class='profile-dialog' title='Morse Profiles' origin={screens.profileTrigger} onclose={() => (screens.profileTrigger = undefined)}>
+  <Overlay slim class='profile-dialog' title='Morse profiles' origin={screens.profileTrigger} onclose={() => (screens.profileTrigger = undefined)}>
     <MorseProfiles />
   </Overlay>
 {/if}

@@ -1,6 +1,7 @@
 <script lang='ts'>
   import type { Combo, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
+  import BehaviorTimingField from '../components/BehaviorTimingField.svelte'
   import PickerOverlay from '../components/PickerOverlay.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
@@ -8,6 +9,7 @@
   import KeyChip from '../components/ui/KeyChip.svelte'
   import NewRule from '../components/ui/NewRule.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
+  import Segmented from '../components/ui/Segmented.svelte'
   import Select from '../components/ui/Select.svelte'
   import { ruleLegend } from '../lib/legend'
   import { emptyComboSlot, ruleSlots } from '../lib/rule-slots'
@@ -15,6 +17,10 @@
   import { describeKeyboardError, keyboardStore } from '../stores'
 
   const EMPTY: Combo = { actions: [], output: 'No', layer: undefined }
+  const TABS = [
+    { value: 'combos', label: 'Combos' },
+    { value: 'timing', label: 'Timing' },
+  ] as const
 
   /// Which chip the picker overlay is currently filling.
   type Target
@@ -22,13 +28,16 @@
       | { slot: number, kind: 'trigger', at: number }
       | { slot: number, kind: 'add' }
 
+  let tab = $state<'combos' | 'timing'>('combos')
   let picking = $state<Target | null>(null)
   let draft = $state<number | null>(null)
 
   const caps = $derived(keyboardStore.device?.capabilities)
+  const behavior = $derived(keyboardStore.config?.behavior)
   const combos = $derived(keyboardStore.config?.combos ?? [])
   const rules = $derived(ruleSlots(combos, draft, emptyComboSlot))
   const maxKeys = $derived(caps?.max_combo_keys ?? 0)
+  const hasTiming = $derived(combos.length > 0 && !!behavior)
 
   const selectedBinding = $derived.by(() => {
     if (!picking) return undefined
@@ -87,14 +96,26 @@
   }
 </script>
 
-<ScreenScroll title='Combos' count={combos.length ? `${rules.used} / ${combos.length}` : undefined}>
+{#snippet tabs()}
+  <Segmented variant='capsule' items={TABS} value={tab} label='Combos sections' onchange={next => (tab = next)} />
+{/snippet}
+
+<ScreenScroll
+  title='Combos'
+  count={tab === 'combos' && combos.length ? `${rules.used} / ${combos.length}` : undefined}
+  heading={hasTiming ? tabs : undefined}
+>
   {#snippet actions()}
-    {#if combos.length > 0}
+    {#if tab === 'combos' && combos.length > 0}
       <NewRule label='New combo' firstFree={rules.firstFree} bind:draft />
     {/if}
   {/snippet}
 
-  {#if combos.length === 0}
+  {#if tab === 'timing' && hasTiming}
+    <section class='timing-section'>
+      <BehaviorTimingField field='combo_timeout_ms' label='Combo term' />
+    </section>
+  {:else if combos.length === 0}
     <EmptyCard>This keyboard doesn’t support combos.</EmptyCard>
   {:else if rules.visible.length === 0}
     <EmptyCard>No combos yet.</EmptyCard>
@@ -167,11 +188,6 @@
         <IconBtn icon='rmk:trash-2' size={30} title='Delete combo {slot}' onclick={() => remove(slot)} />
       </div>
     {/each}
-    {#if keyboardStore.config?.behavior}
-      <div class='combo-term'>
-        <Icon icon='rmk:clock-3' width={15} /><span>Combo term</span><b>{keyboardStore.config.behavior.combo_timeout_ms} ms</b>
-      </div>
-    {/if}
   {/if}
 </ScreenScroll>
 

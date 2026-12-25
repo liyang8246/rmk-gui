@@ -18,14 +18,15 @@
   // When the old connection closes, carry the device list into the standalone view.
   function moveDeviceList() {
     if (connected || keyboardStore.isDemo) return
-    const list = document.querySelector('.device-switcher .connect-list')
-    if (!list) return
-    const before = list.getBoundingClientRect()
-    const scrollTop = list.scrollTop
+    const region = document.querySelector('.device-switcher .connect-region')
+    if (!region) return
+    const before = region.getBoundingClientRect()
+    const scrollTop = region.querySelector('.connect-stack')?.scrollTop ?? 0
     void tick().then(() => {
-      const next = document.querySelector('.connect-page .connect-list')
+      const next = document.querySelector('.connect-page .connect-region')
       if (!next) return
-      next.scrollTop = scrollTop
+      const nextStack = next.querySelector('.connect-stack')
+      if (nextStack) nextStack.scrollTop = scrollTop
       if (prefersReducedMotion.current) return
       const after = next.getBoundingClientRect()
       const dx = before.left - after.left + (before.width - after.width) / 2

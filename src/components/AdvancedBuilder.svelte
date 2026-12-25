@@ -1,5 +1,6 @@
 <script lang='ts'>
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
+  import type { ProfileView } from '../lib/screens.svelte'
   import type { Action, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
   import { asAction } from '../lib/keycatalog'
   import { actionName, NO_MODIFIERS } from '../lib/keycode'
@@ -26,9 +27,10 @@
     showCurrent: boolean
     onpick: (action: KeyAction, step?: boolean) => void
     onslot: (role: Slot) => void
+    onmanageprofile?: (view: ProfileView) => void
   }
 
-  const { kind, groups, query, binding, target, activeSlot: slot, showCurrent, onpick, onslot }: Props = $props()
+  const { kind, groups, query, binding, target, activeSlot: slot, showCurrent, onpick, onslot, onmanageprofile }: Props = $props()
 
   // Reset edits when the target changes without rebuilding the candidate grid.
   let draft = $derived<{ target?: string, mods?: ModifierCombination }>({ target })
@@ -51,7 +53,9 @@
 
   function chooseProfile(next: string) {
     if (next === 'manage') {
-      screens.openProfile(profile === DEFAULT_PROFILE ? 'default' : `profile:${profile}`)
+      const view: ProfileView = profile === DEFAULT_PROFILE ? 'default' : `profile:${profile}`
+      if (onmanageprofile) onmanageprofile(view)
+      else screens.openProfile(view)
       return
     }
     const id = Number(next)
@@ -171,7 +175,7 @@
           items={[
             { value: String(DEFAULT_PROFILE), label: 'Default' },
             ...profiles,
-            { value: 'manage', label: 'Manage Profiles…' },
+            { value: 'manage', label: 'Manage profiles…' },
           ]}
           onchange={chooseProfile}
         />
@@ -181,9 +185,9 @@
     <div class='picker-builder-toolbar modifier-toolbar'>
       <span class='text-xs text-muted-foreground'>With modifiers</span>
       <ModifierChips {mods} ontoggle={flag => (draft = { target, mods: { ...mods, [flag]: !mods[flag] } })} />
-      {#if armed}
-        <IconBtn icon='lucide:x' title='Clear modifiers' onclick={() => (draft = { target, mods: NO_MODIFIERS })} />
-      {/if}
+      <span class={['inline-flex', !armed && 'pointer-events-none invisible']} aria-hidden={!armed || undefined}>
+        <IconBtn icon='lucide:x' title='Clear modifiers' disabled={!armed} onclick={() => (draft = { target, mods: NO_MODIFIERS })} />
+      </span>
     </div>
   {/if}
 
