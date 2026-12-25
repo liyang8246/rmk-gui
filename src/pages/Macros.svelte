@@ -261,9 +261,7 @@
                            onchange={e => replaceStep(entry.slot, i, { kind: 'delay', ms: e.currentTarget.valueAsNumber || 0 })}
                     />
                     <span class='text-xs text-muted-foreground'>ms</span>
-                  {:else if step.kind === 'pause'}
-                    <span class='text-xs text-muted-foreground'>Continue when the macro key is released</span>
-                  {:else}
+                  {:else if step.kind !== 'pause'}
                     <KeyChip
                       {...ruleLegend({ Single: step.action }, caps)}
                       selected={picking?.slot === entry.slot && picking.at === i}
@@ -285,7 +283,7 @@
               {/each}
             </div>
           {:else}
-            <p class='text-xs text-muted-foreground'>
+            <p class='py-2.5 text-xs text-muted-foreground'>
               No steps yet.
             </p>
           {/if}

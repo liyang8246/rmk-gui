@@ -11,6 +11,7 @@
   }
 
   const { profile, defaults, onchange }: Props = $props()
+  const baseId = $props.id()
 
   const TRI = [
     { value: 'default', label: 'Default' },
@@ -61,9 +62,11 @@
 {/snippet}
 
 {#snippet timing(t: typeof TIMEOUTS[number])}
-  <FieldRow label={t.label}>
+  {@const id = `${baseId}-${t.field}`}
+  <FieldRow label={t.label} for={id}>
     {@render source(t.field, t.label)}
     <input
+      {id}
       class='desktop-number'
       type='number'
       min='0'
@@ -77,9 +80,10 @@
   </FieldRow>
 {/snippet}
 {@render timing(TIMEOUTS[0])}
-<FieldRow label='Decision mode'>
+<FieldRow label='Decision mode' for={`${baseId}-mode`}>
   {@render source('mode', 'Decision mode')}
   <Select
+    id={`${baseId}-mode`}
     items={MODES}
     value={profile.mode ?? defaults?.mode ?? 'default'}
     label='Decision mode'
@@ -90,18 +94,20 @@
 <details class='profile-advanced'>
   <summary><Icon icon='rmk:chevron-right' width={13} />Advanced</summary>
   {@render timing(TIMEOUTS[2])}
-  <FieldRow label='Unilateral tap'>
+  <FieldRow label='Unilateral tap' for={`${baseId}-unilateral`}>
     {@render source('unilateral_tap', 'Unilateral tap')}
     <Select
+      id={`${baseId}-unilateral`}
       items={TRI}
       value={triValue(profile.unilateral_tap ?? defaults?.unilateral_tap)}
       label='Unilateral tap'
       onchange={v => onchange({ unilateral_tap: triSet(v) })}
     />
   </FieldRow>
-  <FieldRow label='Flow tap'>
+  <FieldRow label='Flow tap' for={`${baseId}-flow`}>
     {@render source('enable_flow_tap', 'Flow tap')}
     <Select
+      id={`${baseId}-flow`}
       items={TRI}
       value={triValue(profile.enable_flow_tap ?? defaults?.enable_flow_tap)}
       label='Flow tap'

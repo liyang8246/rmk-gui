@@ -58,7 +58,7 @@
       class='profile-list'
       onmousedown={event => event.preventDefault()}
       orientation='vertical'
-      aria-label='Morse Profiles'
+      aria-label='Morse profiles'
       bind:value={() => view, value => (screens.profileView = value as typeof view)}
     >
       <RadioGroup.Item class='desktop-tab' value='default'><span class='

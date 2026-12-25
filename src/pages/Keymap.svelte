@@ -155,7 +155,7 @@
     {/if}
   </section>
 
-  <section class='desktop-picker-pane desktop-pane' aria-label='Key Picker'>
+  <section class='desktop-picker-pane desktop-pane' aria-label='Key picker'>
     <KeycodeSelect {binding} target={selected ? `${layer}:${selected.row}:${selected.col}` : ''} panel onpick={assign} />
   </section>
 </div>

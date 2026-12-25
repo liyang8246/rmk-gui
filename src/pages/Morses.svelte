@@ -107,8 +107,14 @@
   function selectProfile(slot: number, value: string) {
     const morse = morses[slot]
     if (!morse) return
-    if (value === 'manage') screens.openProfile(`morse:${slot}`)
-    else if (value === 'default') save(slot, { ...morse, profile: emptyMorse().profile })
+    if (value === 'manage') {
+      screens.profileView = `morse:${slot}`
+      if (hasTiming) tab = 'timing'
+      else screens.openProfile(`morse:${slot}`)
+    }
+    else if (value === 'default') {
+      save(slot, { ...morse, profile: emptyMorse().profile })
+    }
   }
 </script>
 
@@ -171,7 +177,7 @@
               items={[
                 { value: 'default', label: 'Default' },
                 ...(mode === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
-                { value: 'manage', label: 'Manage Profiles…' },
+                { value: 'manage', label: 'Manage profiles…' },
               ]}
               onchange={v => selectProfile(entry.slot, v)}
             />
@@ -210,7 +216,7 @@
               {/each}
             </div>
           {:else}
-            <p class='text-xs text-muted-foreground'>
+            <p class='py-2.5 text-xs text-muted-foreground'>
               No patterns yet.
             </p>
           {/if}
@@ -224,7 +230,7 @@
                 {#if b.steps.length}
                   {@render patternChips(encodePattern(b.steps))}
                 {:else}
-                  <span class='text-xs text-muted-foreground'>tap or hold…</span>
+                  <span class='text-xs text-muted-foreground'>Tap or hold…</span>
                 {/if}
               </span>
               <Button size='sm' disabled={b.steps.length >= MAX_PATTERN_STEPS} onclick={() => { b.steps = [...b.steps, 'tap'] }}>Tap</Button>

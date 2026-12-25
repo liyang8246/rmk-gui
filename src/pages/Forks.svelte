@@ -33,6 +33,7 @@
   }
 
   function openConditions(slot: number, fork: Fork, origin: HTMLElement) {
+    picking = null
     conditions = { slot, origin, suppress: names(fork.match_none).length > 0, keep: Object.values(fork.kept_modifiers).some(Boolean) }
   }
 
@@ -106,7 +107,10 @@
     {...ruleLegend(action, caps)}
     selected={picking?.slot === slot && picking.field === field}
     title={FIELD_TITLES[field]}
-    onclick={() => (picking = { slot, field })}
+    onclick={() => {
+      conditions = null
+      picking = { slot, field }
+    }}
   />
 {/snippet}
 
@@ -231,18 +235,16 @@
             <ModifierChips mods={fork.kept_modifiers} ontoggle={flag => toggleMod(slot, 'kept', flag)} />
           </div>
         </details>
-        <FieldRow label='Chainable'>
-          <button
-            type='button'
-            class='desktop-hover auto-advance'
-            aria-label='Chainable'
-            role='switch'
-            aria-checked={fork.bindable}
-            onclick={() => save(slot, { ...fork, bindable: !fork.bindable })}
-          >
-            <span class='desktop-switch' aria-hidden='true'></span>
-          </button>
-        </FieldRow>
+        <button
+          type='button'
+          class='desktop-hover settings-row settings-switch-row'
+          role='switch'
+          aria-checked={fork.bindable}
+          onclick={() => save(slot, { ...fork, bindable: !fork.bindable })}
+        >
+          <span>Chainable</span>
+          <span class='desktop-switch' aria-hidden='true'></span>
+        </button>
       </div>
     </Overlay>
   {/if}

@@ -10,6 +10,10 @@
   let custom = $state(false)
   let hex = $state(theme.accent)
   let invalidHex = $state(false)
+  const baseId = $props.id()
+  const schemeId = `${baseId}-scheme`
+  const accentId = `${baseId}-accent`
+  const hexId = `${baseId}-hex`
 
   function chooseAccent(value: string) {
     custom = value === 'custom'
@@ -25,10 +29,11 @@
 </script>
 
 <ScreenScroll title='Settings' narrow>
-  <section class='mb-6'>
-    <h2 class='mb-2 text-sm font-medium'>Appearance</h2>
-    <FieldRow label='Color scheme'>
+  <section>
+    <h2>Appearance</h2>
+    <FieldRow label='Color scheme' for={schemeId}>
       <Select
+        id={schemeId}
         label='Color scheme'
         items={[
           { value: 'light', label: 'Light' },
@@ -38,8 +43,9 @@
         onchange={v => theme.set(v === 'dark' ? 'dark' : 'light')}
       />
     </FieldRow>
-    <FieldRow label='Accent color'>
+    <FieldRow label='Accent color' for={accentId}>
       <Select
+        id={accentId}
         label='Accent color'
         swatch={theme.accent}
         items={[...ACCENTS, { value: 'custom', label: 'Custom…' }]}
@@ -52,7 +58,7 @@
         event.preventDefault()
         applyAccent()
       }}>
-        <FieldRow label='Hex color'>
+        <FieldRow label='Hex color' for={hexId}>
           <input
             class='desktop-number accent-well'
             type='color'
@@ -64,6 +70,7 @@
             }}
           />
           <input
+            id={hexId}
             class='desktop-number accent-hex'
             aria-label='Hex color'
             autocomplete='off'
@@ -88,20 +95,18 @@
     {/if}
   </section>
 
-  <section class='mb-6'>
-    <h2 class='mb-2 text-sm font-medium'>Startup</h2>
-    <FieldRow label='Connect on launch'>
-      <button
-        class='desktop-hover auto-advance'
-        type='button'
-        role='switch'
-        aria-label='Connect on launch'
-        aria-checked={deviceStore.autoConnect}
-        onclick={() => deviceStore.setAutoConnect(!deviceStore.autoConnect)}
-      >
-        <span class='desktop-switch' aria-hidden='true'></span>
-      </button>
-    </FieldRow>
+  <section>
+    <h2>Startup</h2>
+    <button
+      class='desktop-hover settings-row settings-switch-row'
+      type='button'
+      role='switch'
+      aria-checked={deviceStore.autoConnect}
+      onclick={() => deviceStore.setAutoConnect(!deviceStore.autoConnect)}
+    >
+      <span>Connect on launch</span>
+      <span class='desktop-switch' aria-hidden='true'></span>
+    </button>
   </section>
 
   <section>

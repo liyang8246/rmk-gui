@@ -13,6 +13,7 @@
 
 <script lang='ts'>
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
+  import type { ProfileView } from '../lib/screens.svelte'
   import type { HidKeyCode, KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { RadioGroup } from 'bits-ui'
@@ -34,9 +35,10 @@
     panel?: boolean
     binding?: KeyAction
     target?: string
+    onmanageprofile?: (view: ProfileView) => void
   }
 
-  const { onpick, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target }: Props = $props()
+  const { onpick, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target, onmanageprofile }: Props = $props()
 
   const TABS = [
     { name: 'Basic', groups: ['Basic', 'Other'] },
@@ -234,7 +236,9 @@
       </div>
     {/if}
     {#if catalog.hid.length === 0}
-      <p class='picker-column text-xs text-muted-foreground'>Loading keycodes…</p>
+      <div class='picker-column picker-skeleton' role='status' aria-label='Loading keycodes'>
+        <span class='sr-only'>Loading keycodes…</span>
+      </div>
     {:else if building}
       {#key group}
         <AdvancedBuilder
@@ -246,6 +250,7 @@
           {binding}
           showCurrent={!panel}
           {onpick}
+          {onmanageprofile}
           onslot={(slot) => {
             editor = { target, slot }
             query = ''

@@ -1,10 +1,13 @@
 <script lang='ts'>
+  import type { ProfileView } from '../lib/screens.svelte'
   import type { KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { keyActionText } from '../lib/keycode'
+  import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import KeycodeSelect from './KeycodeSelect.svelte'
+  import MorseProfiles from './MorseProfiles.svelte'
   import Overlay from './ui/Overlay.svelte'
 
   interface Props {
@@ -18,8 +21,14 @@
   type Direction = 'clockwise' | 'counter_clockwise'
 
   let direction = $state<Direction>('clockwise')
+  let managingProfiles = $state(false)
 
   const action = $derived(keyboardStore.config?.encoders[encoder]?.[layer])
+
+  function openProfiles(view: ProfileView) {
+    screens.profileView = view
+    managingProfiles = true
+  }
 
   function assign(picked: KeyAction) {
     const current = action
@@ -41,11 +50,12 @@
 </script>
 
 <Overlay
-  title='Encoder {encoder}'
-  subtitle='Layer {layer}'
+  title={managingProfiles ? 'Morse profiles' : `Encoder ${encoder}`}
+  subtitle={managingProfiles ? undefined : `Layer ${layer}`}
+  onback={managingProfiles ? () => (managingProfiles = false) : undefined}
   {onclose}
 >
-  <div class='dialog-content flex-col'>
+  <div class={['dialog-content flex-col', managingProfiles && 'hidden']}>
     <div class='encoder-slots tap-hold-slots' role='group' aria-label='Encoder direction'>
       {#each DIRECTIONS as dir (dir.value)}
         {@const on = direction === dir.value}
@@ -63,6 +73,11 @@
       {/each}
     </div>
 
-    <KeycodeSelect onpick={assign} binding={action?.[direction]} target={direction} />
+    <KeycodeSelect onpick={assign} onmanageprofile={openProfiles} binding={action?.[direction]} target={direction} />
   </div>
+  {#if managingProfiles}
+    <div class='dialog-profiles'>
+      <MorseProfiles />
+    </div>
+  {/if}
 </Overlay>

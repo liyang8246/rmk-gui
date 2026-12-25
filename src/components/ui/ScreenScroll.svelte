@@ -4,7 +4,6 @@
 
   interface Props {
     title: string
-    desc?: string
     count?: string
     narrow?: boolean
     heading?: Snippet
@@ -12,7 +11,7 @@
     children: Snippet
   }
 
-  const { title, desc, count, narrow = false, heading, actions, children }: Props = $props()
+  const { title, count, narrow = false, heading, actions, children }: Props = $props()
 </script>
 
 <div class='page-scroll' data-tauri-drag-region={macTitlebar}>
@@ -25,7 +24,6 @@
         {:else}
           <h1>{title}</h1>
         {/if}
-        {#if desc}<p class='mt-1 text-xs text-muted-foreground'>{desc}</p>{/if}
       </div>
       {#if actions || count}
         <div class='page-actions'>

@@ -3,18 +3,20 @@
 
   interface Props {
     label: string
-    /// Muted explanation after the control.
-    hint?: string
+    for?: string
     children: Snippet
   }
 
-  const { label, hint, children }: Props = $props()
+  const { label, for: htmlFor, children }: Props = $props()
 </script>
 
 <div class='settings-row'>
-  <span>{label}</span>
+  {#if htmlFor}
+    <label for={htmlFor}>{label}</label>
+  {:else}
+    <span>{label}</span>
+  {/if}
   <div class='settings-value'>
     {@render children()}
-    {#if hint}<span class='text-xs text-muted-foreground'>{hint}</span>{/if}
   </div>
 </div>

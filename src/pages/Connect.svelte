@@ -100,7 +100,7 @@
       {#each METHODS as item (item.value)}
         <RadioGroup.Item class='r1-tab' value={item.value}>
           <Icon icon={item.icon} width={13} height={13} />
-          <span>{item.label}</span>
+          <span class='tab-caption' data-caption={item.label}><span>{item.label}</span></span>
         </RadioGroup.Item>
       {/each}
     </RadioGroup.Root>
@@ -109,6 +109,7 @@
       class='desktop-hover connect-refresh'
       title='Scan for keyboards'
       aria-label='Scan for keyboards'
+      data-scanning={deviceStore.scanning || undefined}
       disabled={deviceStore.scanning || busy}
       onclick={() => deviceStore.scan()}
     >
@@ -123,65 +124,87 @@
     {@render controls()}
   </div>
 
-  {#if found.length > 0}
-    <div class='connect-stack'>
-      {#each found as device (device.id)}
-        {@const active = device.id === deviceStore.connectedId}
-        {@const pending = deviceStore.connecting === device.id}
-        {@const statusText = pending && waiting ? 'Waiting for keyboard…' : deviceStore.hasFailed(device.id) ? 'Connection failed' : KIND_LABELS[device.kind]}
-        {#if pending && waiting}
-          <div class='key-surface connect-strip' data-state='target'>
-            <span class='connect-strip-ic'>
-              {#if active && variant}
-                <LayoutProjection {variant} class='h-5 w-8' />
-              {:else}
-                <Icon icon='rmk:keyboard' width={20} />
-              {/if}
-            </span>
-            <div class='connect-strip-text'>
-              <b class='truncate'>{device.label}</b>
-              <span aria-live='polite'>{statusText}</span>
+  <div class='connect-region'>
+    {#if found.length > 0}
+      <div class='connect-stack'>
+        {#each found as device (device.id)}
+          {@const active = device.id === deviceStore.connectedId}
+          {@const pending = deviceStore.connecting === device.id}
+          {@const failed = deviceStore.hasFailed(device.id)}
+          {@const detail = pending && waiting ? 'Waiting for keyboard…' : device.kind === 'tcp' ? KIND_LABELS.tcp : undefined}
+          {#if pending && waiting}
+            <div class='key-surface connect-strip' data-state='target'>
+              <span class='connect-strip-ic'>
+                {#if active && variant}
+                  <LayoutProjection {variant} class='h-5 w-8' />
+                {:else}
+                  <Icon icon='rmk:keyboard' width={20} />
+                {/if}
+              </span>
+              <div class='connect-strip-text'>
+                <b class='truncate'>{device.label}</b>
+                {#if detail}<span aria-live='polite'>{detail}</span>{/if}
+              </div>
+              <div class='ml-auto'>
+                <Button onclick={() => deviceStore.disconnect()}>Cancel</Button>
+              </div>
             </div>
-            <div class='ml-auto'>
-              <Button onclick={() => deviceStore.disconnect()}>Cancel</Button>
-            </div>
-          </div>
-        {:else}
-          <button
-            type='button'
-            class='key-surface connect-strip'
-            data-state={active ? 'target' : 'rest'}
-            disabled={busy || (active && !trigger)}
-            onpointerenter={aimKey}
-            onpointermove={aimKey}
-            onpointerdown={aimKey}
-            onclick={() => active ? (open = false) : deviceStore.connect(device)}
-          >
-            <span class='connect-strip-ic'>
-              {#if active && variant}
-                <LayoutProjection {variant} class='h-5 w-8' />
-              {:else}
-                <Icon icon='rmk:keyboard' width={20} />
-              {/if}
-            </span>
-            <div class='connect-strip-text'>
-              <b class='truncate'>{device.label}</b>
-              <span aria-live='polite'>{statusText}</span>
-            </div>
-            <span class='connect-strip-go'>
-              {pending ? 'Connecting…' : active ? 'Connected' : 'Connect'}
-              {#if !pending && !active}<Icon icon='rmk:arrow-right' width={14} />{/if}
-            </span>
-          </button>
-        {/if}
-      {/each}
-    </div>
-  {:else}
-    <div class='connect-empty-hairline'>
-      <b>{deviceStore.scanning ? 'Looking for keyboards…' : `No ${method === 'usb' ? 'USB' : 'Bluetooth'} keyboards found`}</b>
-      {#if !deviceStore.scanning}<span>{HINTS[method]}</span>{/if}
-    </div>
-  {/if}
+          {:else}
+            <button
+              type='button'
+              class='key-surface connect-strip'
+              data-state={active ? 'target' : 'rest'}
+              disabled={busy || (active && !trigger)}
+              onpointerenter={aimKey}
+              onpointermove={aimKey}
+              onpointerdown={aimKey}
+              onclick={() => active ? (open = false) : deviceStore.connect(device)}
+            >
+              <span class='connect-strip-ic'>
+                {#if active && variant}
+                  <LayoutProjection {variant} class='h-5 w-8' />
+                {:else}
+                  <Icon icon='rmk:keyboard' width={20} />
+                {/if}
+              </span>
+              <div class='connect-strip-text'>
+                <b class='truncate'>{device.label}</b>
+                {#if detail}<span aria-live='polite'>{detail}</span>{/if}
+              </div>
+              <span class='connect-strip-go'>
+                {#if pending}
+                  Connecting…
+                {:else if active}
+                  Connected
+                {:else}
+                  {#if failed}<span class='status-exception' aria-live='polite'>Connection failed</span>{/if}
+                  <Icon icon='rmk:chevron-right' width={15} />
+                {/if}
+              </span>
+            </button>
+          {/if}
+        {/each}
+      </div>
+    {:else if deviceStore.scanning}
+      <div class='connect-stack'>
+        <div class='connect-skeleton' role='status' aria-live='polite'>
+          <span class='connect-strip-ic connect-skeleton-ic' aria-hidden='true'>
+            <Icon icon='rmk:keyboard' width={20} />
+          </span>
+          <span class='connect-skeleton-bar' aria-hidden='true'></span>
+          <span class='connect-skeleton-status'>
+            <i aria-hidden='true'></i>
+            Scanning…
+          </span>
+        </div>
+      </div>
+    {:else}
+      <div class='connect-empty-hairline'>
+        <b>No {method === 'usb' ? 'USB' : 'Bluetooth'} keyboards found</b>
+        <span>{HINTS[method]}</span>
+      </div>
+    {/if}
+  </div>
 
   <div class='connect-actions'>
     {#if trigger}

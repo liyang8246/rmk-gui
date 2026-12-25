@@ -120,7 +120,7 @@
 {/if}
 
 {#if screens.profileTrigger}
-  <Overlay slim class='profile-dialog' title='Morse Profiles' origin={screens.profileTrigger} onclose={() => (screens.profileTrigger = undefined)}>
+  <Overlay slim class='profile-dialog' title='Morse profiles' origin={screens.profileTrigger} onclose={() => (screens.profileTrigger = undefined)}>
     <MorseProfiles />
   </Overlay>
 {/if}

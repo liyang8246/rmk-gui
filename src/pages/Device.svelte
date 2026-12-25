@@ -25,6 +25,11 @@
     return variants[device?.layout.default_variant ?? 0] ?? variants[0]
   })
   const layoutName = $derived(formFactor(device))
+  const identityDetail = $derived.by(() => {
+    if (caps?.is_split) return 'Split keyboard'
+    if (!layoutName || layoutName === 'default' || layoutName === keyboardStore.connection?.label) return ''
+    return layoutName
+  })
   const profiles = $derived(caps?.ble_enabled ? status?.connectionStatus.ble ?? [] : [])
   const selectedSlot = $derived(status?.connectionStatus.selected)
   const activeProfile = $derived(selectedSlot === undefined ? undefined : profiles[selectedSlot])
@@ -151,19 +156,14 @@
     {/if}
     <div class='min-w-0'>
       <h2>{keyboardStore.connection?.label}</h2>
-      <p>{caps?.is_split ? 'Split keyboard' : layoutName === 'default' ? 'Keyboard' : layoutName}</p>
+      {#if identityDetail}<p>{identityDetail}</p>{/if}
     </div>
-    {#if output !== '—' || !keyboardStore.isDemo}
+    {#if output !== '—'}
       <div class='kb-status-meta'>
-        {#if output !== '—'}
-          <span class='readout'>
-            <Icon icon={output === 'USB' ? 'rmk:usb' : 'rmk:bluetooth'} width={14} />
-            {output}
-          </span>
-        {/if}
-        {#if !keyboardStore.isDemo}
-          <span class='device-connected'><Icon icon='rmk:check' width={13} />Connected</span>
-        {/if}
+        <span class='readout'>
+          <Icon icon={output === 'USB' ? 'rmk:usb' : 'rmk:bluetooth'} width={14} />
+          {output}
+        </span>
       </div>
     {/if}
   </div>
@@ -192,27 +192,53 @@
       {#each profiles.entries() as [slot, profile] (slot)}
         {@const selected = slot === selectedSlot}
         {@const dongle = slot === caps.dongle_profile}
+        {@const label = dongle ? 'Dongle' : `Profile ${slot}`}
         <div class='device-profile'>
-          <div class='profile-name' aria-live='polite'>
-            {dongle ? 'Dongle' : `Profile ${slot}`}
-            {#if selected}<span class='active-profile'><Icon icon='rmk:check' width={13} />Active</span>{/if}
-            <span class='readout'>
+          {#if selected}
+            <div class='profile-name' aria-live='polite'>
+              <span>{label}</span>
               {#if pending?.slot === slot && !confirmed}
-                {progress[pending.kind]}
+                <span class='readout'>{progress[pending.kind]}</span>
+              {:else if profile.state === 'Connected'}
+                <span class='active-profile'><Icon icon='rmk:check' width={13} />Connected</span>
               {:else if profile.state === 'Advertising'}
-                {profile.bonded ? 'Reconnecting…' : 'Ready to pair'}
+                <span class='active-profile'><Icon icon='rmk:check' width={13} />Active</span>
+                <span class='status-exception status-exception-info'>
+                  {profile.bonded ? 'Reconnecting…' : 'Ready to pair'}
+                </span>
               {:else}
-                {profile.state === 'Connected' ? 'Connected' : profile.bonded ? 'Paired' : 'Unpaired'}
+                <span class='active-profile'><Icon icon='rmk:check' width={13} />Active</span>
+                <span class='readout'>{profile.bonded ? 'Paired' : 'Unpaired'}</span>
               {/if}
-            </span>
-          </div>
-          <div class='flex max-w-full flex-wrap items-center gap-2'>
-            {#if !selected}
-              <Button disabled={!!pending} onclick={() => {
+            </div>
+          {:else}
+            <button
+              type='button'
+              class='desktop-hover device-profile-trigger'
+              disabled={!!pending}
+              onclick={() => {
                 if (bluetoothSession && caps?.max_connections === 1 && !profile.bonded) confirming = { kind: 'switch', slot }
                 else void changeProfile('switch', slot)
-              }}>Switch</Button>
-            {:else if profile.state === 'Connected'}
+              }}
+            >
+              <span class='profile-name' aria-live='polite'>
+                <span>{label}</span>
+                <span class='readout'>
+                  {#if pending?.slot === slot && !confirmed}
+                    {progress[pending.kind]}
+                  {:else}
+                    {profile.bonded ? 'Paired' : 'Unpaired'}
+                  {/if}
+                </span>
+              </span>
+              <span class='device-profile-switch' aria-hidden='true'>
+                Switch
+                <Icon icon='rmk:chevron-right' width={13} />
+              </span>
+            </button>
+          {/if}
+          <div class='flex flex-none items-center gap-2'>
+            {#if selected && profile.state === 'Connected'}
               <Button disabled={locked || !!pending} onclick={() => (confirming = { kind: 'pairing', slot })}>Re-pair…</Button>
             {/if}
             <IconBtn
@@ -241,7 +267,7 @@
   {/if}
   <section>
     <h2>Backup</h2>
-    <FieldRow label='Keymap and keyboard configuration'>
+    <FieldRow label='Configuration'>
       <input
         class='hidden'
         type='file'

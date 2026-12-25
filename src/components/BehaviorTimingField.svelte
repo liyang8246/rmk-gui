@@ -10,6 +10,7 @@
   }
 
   const { field, label }: Props = $props()
+  const id = $props.id()
   const behavior = $derived(keyboardStore.config?.behavior)
 
   function update(input: HTMLInputElement) {
@@ -24,8 +25,9 @@
   }
 </script>
 
-<FieldRow {label}>
+<FieldRow {label} for={id}>
   <input
+    {id}
     class='desktop-number'
     type='number'
     min={0}

@@ -13,7 +13,7 @@ export const SCREENS = [
   { id: 'settings', icon: 'rmk:settings', label: 'Settings' },
 ] as const satisfies readonly { id: ScreenId, icon: string, label: string }[]
 
-type ProfileView = 'default' | `profile:${number}` | `morse:${number}`
+export type ProfileView = 'default' | `profile:${number}` | `morse:${number}`
 
 export function workspaceBlocked() {
   return !!document.querySelector('.desktop-shell:is([inert], [aria-hidden]), dialog[open], [role="dialog"][data-state="open"]')
