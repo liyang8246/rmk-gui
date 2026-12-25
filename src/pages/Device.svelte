@@ -1,11 +1,14 @@
 <script lang='ts'>
+  import type { KeyboardBackup } from '../lib/backup'
   import Icon from '@iconify/svelte'
+  import BehaviorTimingField from '../components/BehaviorTimingField.svelte'
   import LayoutProjection from '../components/LayoutProjection.svelte'
   import Button from '../components/ui/Button.svelte'
   import ConfirmOverlay from '../components/ui/ConfirmOverlay.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
+  import { parseBackup } from '../lib/backup'
   import { activeOutput, batteryCells, firmwareVersion, formFactor, outputLabel } from '../lib/device'
   import { renderVariants } from '../lib/layout'
   import { toast } from '../lib/toast.svelte'
@@ -14,6 +17,7 @@
   const device = $derived(keyboardStore.device)
   const status = $derived(keyboardStore.status)
   const caps = $derived(device?.capabilities)
+  const behavior = $derived(keyboardStore.config?.behavior)
   const cells = $derived(batteryCells(status))
   const output = $derived(outputLabel(activeOutput(status)))
   const variant = $derived.by(() => {
@@ -32,6 +36,53 @@
   const progress = { pairing: 'Starting pairing…', switch: 'Switching…', clear: 'Clearing…' }
   let confirming = $state<{ kind: 'reset' } | ProfileChange | null>(null)
   let pending = $state<(ProfileChange & { queued: boolean }) | null>(null)
+  let fileInput: HTMLInputElement | undefined
+  let pendingBackup = $state.raw<{ fileName: string, backup: KeyboardBackup, notes: string[] } | null>(null)
+
+  function exportConfig() {
+    const currentDevice = keyboardStore.device
+    const config = keyboardStore.config
+    if (!currentDevice || !config) return
+    const payload = {
+      device: { info: currentDevice.info, capabilities: currentDevice.capabilities, layout: currentDevice.layout },
+      config,
+    }
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
+    )
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${currentDevice.info.product_name.trim() || 'keyboard'}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success(`Exported ${a.download}`)
+  }
+
+  async function readBackup(file: File) {
+    try {
+      const backup = parseBackup(await file.text())
+      const preview = keyboardStore.previewImport(backup)
+      if (preview.isErr()) {
+        toast.error('Cannot restore backup', preview.error)
+        return
+      }
+      pendingBackup = { fileName: file.name, backup, notes: preview.value }
+    }
+    catch (e) {
+      toast.error('Could not read the backup', e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Invalid keyboard backup file.')
+    }
+  }
+
+  function applyImport() {
+    const backup = pendingBackup?.backup
+    pendingBackup = null
+    if (!backup) return
+    toast.info('Restoring backup…')
+    void keyboardStore.importConfig(backup).match(
+      notes => notes.length ? toast.info('Backup restored with adjustments', notes.join(' ')) : toast.success('Backup restored'),
+      e => toast.error('Restore failed', describeKeyboardError(e)),
+    )
+  }
 
   const confirmed = $derived.by(() => {
     if (!pending) return false
@@ -90,31 +141,33 @@
   }
 </script>
 
-<ScreenScroll title='Device'>
+<ScreenScroll title='Keyboard' narrow>
   {#snippet actions()}
     <Button onclick={() => deviceStore.disconnect()}>{keyboardStore.isDemo ? 'Exit demo' : 'Disconnect'}</Button>
   {/snippet}
-  <div class='device-info'>
-    <section>
-      <div class='device-identity'>
-        {#if variant}
-          <LayoutProjection {variant} class='h-6 w-[38px] flex-none text-brand' />
+  <div class='kb-identity-bar'>
+    {#if variant}
+      <LayoutProjection {variant} class='h-6 w-[38px] flex-none text-brand' />
+    {/if}
+    <div class='min-w-0'>
+      <h2>{keyboardStore.connection?.label}</h2>
+      <p>{caps?.is_split ? 'Split keyboard' : layoutName === 'default' ? 'Keyboard' : layoutName}</p>
+    </div>
+    {#if output !== '—' || !keyboardStore.isDemo}
+      <div class='kb-status-meta'>
+        {#if output !== '—'}
+          <span class='readout'>
+            <Icon icon={output === 'USB' ? 'rmk:usb' : 'rmk:bluetooth'} width={14} />
+            {output}
+          </span>
         {/if}
-        <div class='min-w-0'>
-          <h2>{keyboardStore.connection?.label}</h2>
-          <p>{caps?.is_split ? 'Split keyboard' : layoutName === 'default' ? 'Keyboard' : layoutName}</p>
-        </div>
         {#if !keyboardStore.isDemo}
           <span class='device-connected'><Icon icon='rmk:check' width={13} />Connected</span>
         {/if}
       </div>
-      <FieldRow label='Output'>
-        <span class='readout'>
-          {#if output !== '—'}<Icon icon={output === 'USB' ? 'rmk:usb' : 'rmk:bluetooth'} width={15} />{/if}
-          {output}
-        </span>
-      </FieldRow>
-    </section>
+    {/if}
+  </div>
+  {#if cells.length > 0}
     <section>
       <h2>Battery</h2>
       {#each cells as cell, i (cell.label || i)}
@@ -130,11 +183,9 @@
           </div>
           <span>{cell.level}%</span>
         </div>
-      {:else}
-        <p class='readout'>Unavailable</p>
       {/each}
     </section>
-  </div>
+  {/if}
   {#if caps?.ble_enabled}
     <section {@attach watchProfile}>
       <h2>Bluetooth profiles</h2>
@@ -180,6 +231,36 @@
       {/if}
     </section>
   {/if}
+  {#if behavior}
+    <section>
+      <h2>Timing</h2>
+      <BehaviorTimingField field='tap_interval_ms' label='Tap interval' />
+      <BehaviorTimingField field='tap_capslock_interval_ms' label='Caps Lock tap interval' />
+      <BehaviorTimingField field='oneshot_timeout_ms' label='One-shot timeout' />
+    </section>
+  {/if}
+  <section>
+    <h2>Backup</h2>
+    <FieldRow label='Keymap and keyboard configuration'>
+      <input
+        class='hidden'
+        type='file'
+        accept='.json,application/json'
+        {@attach (node) => { fileInput = node }}
+        onchange={(e) => {
+          const file = e.currentTarget.files?.[0]
+          e.currentTarget.value = ''
+          if (file) void readBackup(file)
+        }}
+      />
+      <Button disabled={!keyboardStore.config || keyboardStore.isDemo} onclick={() => fileInput?.click()}>
+        Import
+      </Button>
+      <Button disabled={!keyboardStore.config} onclick={exportConfig}>
+        Export
+      </Button>
+    </FieldRow>
+  </section>
   <section>
     <h2>Firmware</h2>
     <FieldRow label='Installed'>
@@ -196,7 +277,25 @@
   </section>
 </ScreenScroll>
 
-{#if confirming?.kind === 'reset'}
+{#if pendingBackup && keyboardStore.device}
+  <ConfirmOverlay
+    destructive
+    title='Restore backup?'
+    confirmLabel='Restore backup'
+    onconfirm={applyImport}
+    onclose={() => (pendingBackup = null)}
+  >
+    <div class='backup-file'><Icon icon='lucide:folder-open' width={17} /><b>{pendingBackup.fileName}</b></div>
+    This backup will replace your keymap, rules, macros and timing settings.
+    {#if pendingBackup.notes.length}
+      <ul class='mt-2 max-h-[30vh] list-disc space-y-1 overflow-y-auto pl-5'>
+        {#each pendingBackup.notes as note (note)}
+          <li>{note}</li>
+        {/each}
+      </ul>
+    {/if}
+  </ConfirmOverlay>
+{:else if confirming?.kind === 'reset'}
   <ConfirmOverlay
     destructive
     title='Reset stored settings?'

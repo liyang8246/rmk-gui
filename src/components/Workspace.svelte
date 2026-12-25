@@ -6,7 +6,6 @@
   import { restoreDialogFocus } from '../lib/dialog-focus'
   import { renderVariants } from '../lib/layout'
   import { screens } from '../lib/screens.svelte'
-  import Behavior from '../pages/Behavior.svelte'
   import Combos from '../pages/Combos.svelte'
   import Connect from '../pages/Connect.svelte'
   import Device from '../pages/Device.svelte'
@@ -110,8 +109,6 @@
       <Tester />
     {:else if screens.current === 'device'}
       <Device />
-    {:else if screens.current === 'behavior'}
-      <Behavior />
     {:else if screens.current === 'settings'}
       <Settings />
     {/if}

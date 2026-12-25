@@ -6,18 +6,25 @@
     title: string
     desc?: string
     count?: string
+    narrow?: boolean
+    heading?: Snippet
     actions?: Snippet
     children: Snippet
   }
 
-  const { title, desc, count, actions, children }: Props = $props()
+  const { title, desc, count, narrow = false, heading, actions, children }: Props = $props()
 </script>
 
 <div class='page-scroll' data-tauri-drag-region={macTitlebar}>
-  <div class='page-column' data-page={title}>
+  <div class={['page-column', narrow && 'page-column-narrow']} data-page={title}>
     <div class='page-title' data-tauri-drag-region={macTitlebar}>
       <div>
-        <h1>{title}</h1>
+        {#if heading}
+          <h1 class='sr-only'>{title}</h1>
+          {@render heading()}
+        {:else}
+          <h1>{title}</h1>
+        {/if}
         {#if desc}<p class='mt-1 text-xs text-muted-foreground'>{desc}</p>{/if}
       </div>
       {#if actions || count}

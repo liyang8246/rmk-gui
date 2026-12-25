@@ -174,9 +174,6 @@
           ondelete={() => remove(entry.slot)}
         >
           {#if steps.length > 0}
-            <div class='macro-step-head rule-head'>
-              <span>Step</span><span>Action</span><span>Value</span>
-            </div>
             <div
               class='flex flex-col'
               role='list'

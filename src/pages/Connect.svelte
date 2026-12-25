@@ -6,12 +6,12 @@
   import type { TransportInfo, Variant } from '../rynk'
   import Icon from '@iconify/svelte'
   import { isTauri } from '@tauri-apps/api/core'
-  import { Dialog } from 'bits-ui'
-  import logo from '../assets/img/logo.svg'
+  import { Dialog, RadioGroup } from 'bits-ui'
+  import CrystalLogo from '../components/CrystalLogo.svelte'
   import LayoutProjection from '../components/LayoutProjection.svelte'
   import Button from '../components/ui/Button.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
-  import Segmented from '../components/ui/Segmented.svelte'
+  import { aimKey } from '../lib/key-reflection'
   import { screens } from '../lib/screens.svelte'
   import { macTitlebar } from '../lib/titlebar'
   import { deviceStore, keyboardStore } from '../stores'
@@ -31,12 +31,6 @@
     { value: 'ble', label: 'Bluetooth', icon: 'rmk:bluetooth' },
   ] as const satisfies readonly { value: ConnectionMethod, label: string, icon: string }[]
 
-  /// `Segmented` reconciles by item identity, so hand it one stable array.
-  const METHOD_ITEMS = [...METHODS]
-
-  /// Which tab lists a transport. The debug-only TCP transport rides with USB
-  /// rather than becoming unreachable, and WebHID is how the browser reaches
-  /// an already-bonded Bluetooth board.
   const TAB_OF: Record<TransportInfo['kind'], ConnectionMethod> = {
     usb: 'usb',
     tcp: 'usb',
@@ -51,21 +45,16 @@
     hid: 'Bluetooth',
   }
 
-  /// In the browser only a picker can open a device, and it must run inside the
-  /// click. `hid` is the Bluetooth path: Web Bluetooth would demand its own
-  /// pairing and cannot see the bond the OS already holds.
+  // WebHID reaches OS-bonded Bluetooth boards without forcing a separate Web Bluetooth pairing.
   const PICKS: Record<ConnectionMethod, 'usb' | 'hid'> = { usb: 'usb', ble: 'hid' }
 
   const native = isTauri()
 
-  /// What to try when a tab is empty. Native scans the radio itself, so its
-  /// hint is about the keyboard; the browser build must explain the OS bond
-  /// it rides on instead.
   const HINTS: Record<ConnectionMethod, string> = {
     usb: 'Plug the keyboard in over USB.',
     ble: native
       ? 'Turn the keyboard on and bring it in range.'
-      : 'Pair the keyboard in your system’s Bluetooth settings, then select it here.',
+      : 'Pair the keyboard in your system’s Bluetooth settings, then connect below.',
   }
   const available = $derived(deviceStore.browserTransports)
   // Auto-connect can start on the other tab before the user picks a transport.
@@ -98,57 +87,119 @@
   }
 </script>
 
-{#snippet devices()}
-  <div class='connect-tools'>
-    <Segmented items={METHOD_ITEMS} value={method} disabled={busy} onchange={selectMethod} />
-    <IconBtn
-      icon='rmk:refresh-cw'
+{#snippet controls()}
+  <div class='connect-tools-r1'>
+    <RadioGroup.Root
+      class={['r1-track', busy && 'opacity-45']}
+      aria-label='Connection method'
+      orientation='horizontal'
+      disabled={busy}
+      onmousedown={event => event.preventDefault()}
+      bind:value={() => method, v => selectMethod(v as ConnectionMethod)}
+    >
+      {#each METHODS as item (item.value)}
+        <RadioGroup.Item class='r1-tab' value={item.value}>
+          <Icon icon={item.icon} width={13} height={13} />
+          <span>{item.label}</span>
+        </RadioGroup.Item>
+      {/each}
+    </RadioGroup.Root>
+    <button
+      type='button'
+      class='desktop-hover connect-refresh'
       title='Scan for keyboards'
+      aria-label='Scan for keyboards'
       disabled={deviceStore.scanning || busy}
       onclick={() => deviceStore.scan()}
-    />
+    >
+      <Icon icon='rmk:refresh-cw' width={14} height={14} />
+    </button>
   </div>
-  <div class='connect-list'>
-    {#each found as device (device.id)}
-      {@const active = device.id === deviceStore.connectedId}
-      {@const pending = deviceStore.connecting === device.id}
-      <div class='connect-device'>
-        {#if active && variant}
-          <LayoutProjection {variant} class='h-6 w-[38px]' />
-        {:else}
-          <Icon icon='rmk:keyboard' width={30} />
-        {/if}
-        <div class='min-w-0'>
-          <b class='block truncate'>{device.label}</b>
-          <span aria-live='polite'>{pending && waiting ? 'Waiting for keyboard…' : deviceStore.hasFailed(device.id) ? 'Connection failed' : KIND_LABELS[device.kind]}</span>
-        </div>
+{/snippet}
+
+{#snippet devices()}
+  <div class='connect-bar'>
+    <span class='connect-section-label'>Keyboards</span>
+    {@render controls()}
+  </div>
+
+  {#if found.length > 0}
+    <div class='connect-stack'>
+      {#each found as device (device.id)}
+        {@const active = device.id === deviceStore.connectedId}
+        {@const pending = deviceStore.connecting === device.id}
+        {@const statusText = pending && waiting ? 'Waiting for keyboard…' : deviceStore.hasFailed(device.id) ? 'Connection failed' : KIND_LABELS[device.kind]}
         {#if pending && waiting}
-          <Button onclick={() => deviceStore.disconnect()}>Cancel</Button>
+          <div class='key-surface connect-strip' data-state='target'>
+            <span class='connect-strip-ic'>
+              {#if active && variant}
+                <LayoutProjection {variant} class='h-5 w-8' />
+              {:else}
+                <Icon icon='rmk:keyboard' width={20} />
+              {/if}
+            </span>
+            <div class='connect-strip-text'>
+              <b class='truncate'>{device.label}</b>
+              <span aria-live='polite'>{statusText}</span>
+            </div>
+            <div class='ml-auto'>
+              <Button onclick={() => deviceStore.disconnect()}>Cancel</Button>
+            </div>
+          </div>
         {:else}
-          <Button
-            variant='brand'
+          <button
+            type='button'
+            class='key-surface connect-strip'
+            data-state={active ? 'target' : 'rest'}
             disabled={busy || (active && !trigger)}
+            onpointerenter={aimKey}
+            onpointermove={aimKey}
+            onpointerdown={aimKey}
             onclick={() => active ? (open = false) : deviceStore.connect(device)}
           >
-            <Icon icon='rmk:arrow-right' width={15} />
-            {pending ? 'Connecting…' : active ? 'Connected' : 'Connect'}
-          </Button>
+            <span class='connect-strip-ic'>
+              {#if active && variant}
+                <LayoutProjection {variant} class='h-5 w-8' />
+              {:else}
+                <Icon icon='rmk:keyboard' width={20} />
+              {/if}
+            </span>
+            <div class='connect-strip-text'>
+              <b class='truncate'>{device.label}</b>
+              <span aria-live='polite'>{statusText}</span>
+            </div>
+            <span class='connect-strip-go'>
+              {pending ? 'Connecting…' : active ? 'Connected' : 'Connect'}
+              {#if !pending && !active}<Icon icon='rmk:arrow-right' width={14} />{/if}
+            </span>
+          </button>
         {/if}
-      </div>
-    {:else}
-      <div class='connect-device connect-empty'>
-        <div>
-          <b>{deviceStore.scanning ? 'Looking for keyboards…' : `No ${method === 'usb' ? 'USB' : 'Bluetooth'} keyboards found`}</b>
-          {#if !deviceStore.scanning}<span>{HINTS[method]}</span>{/if}
-        </div>
-      </div>
-    {/each}
-  </div>
+      {/each}
+    </div>
+  {:else}
+    <div class='connect-empty-hairline'>
+      <b>{deviceStore.scanning ? 'Looking for keyboards…' : `No ${method === 'usb' ? 'USB' : 'Bluetooth'} keyboards found`}</b>
+      {#if !deviceStore.scanning}<span>{HINTS[method]}</span>{/if}
+    </div>
+  {/if}
+
   <div class='connect-actions'>
     {#if trigger}
       <Button disabled={busy} onclick={() => deviceStore.disconnect()}>
         {keyboardStore.isDemo ? 'Exit demo' : 'Disconnect'}
       </Button>
+    {:else if canPick}
+      <button
+        type='button'
+        class='desktop-hover connect-quiet'
+        disabled={busy}
+        onclick={() => {
+          screens.go('keymap')
+          keyboardStore.startDemo()
+        }}
+      >
+        Try a demo keyboard
+      </button>
     {:else}
       <Button disabled={busy} onclick={() => {
         screens.go('keymap')
@@ -157,8 +208,8 @@
     {/if}
     {#if canPick}
       <Button variant={found.length ? 'outline' : 'brand'} disabled={busy} onclick={() => deviceStore.pick(PICKS[method])}>
-        {#if !found.length}<Icon icon='rmk:arrow-right' width={15} />{/if}
-        {deviceStore.connecting === `web-${PICKS[method]}` ? 'Connecting…' : found.length ? 'Choose another keyboard…' : 'Choose a keyboard…'}
+        <Icon icon={found.length ? 'rmk:plus' : 'rmk:arrow-right'} width={found.length ? 13 : 15} />
+        {deviceStore.connecting === `web-${PICKS[method]}` ? 'Connecting…' : found.length ? 'Connect new keyboard' : 'Connect keyboard'}
       </Button>
     {:else if !native}
       <span class='text-xs text-muted-foreground'>This browser has no {KIND_LABELS[method]} support.</span>
@@ -193,9 +244,9 @@
   <div class='connect-shell desktop-shell' data-tauri-drag-region={macTitlebar}>
     <section class='connect-page desktop-pane' data-tauri-drag-region={macTitlebar}>
       <div class='connect-inner'>
-        <div class='connect-heading'>
-          <img src={logo} alt='RMK' width={71} />
-          <h1>Connect your keyboard</h1>
+        <h1 class='sr-only'>Connect your keyboard</h1>
+        <div class='connect-hero'>
+          <CrystalLogo width={112} />
         </div>
         {@render devices()}
       </div>

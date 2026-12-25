@@ -1,67 +1,16 @@
 <script lang='ts'>
-  import type { KeyboardBackup } from '../lib/backup'
-  import Icon from '@iconify/svelte'
   import logo from '../assets/img/logo.svg'
   import Button from '../components/ui/Button.svelte'
-  import ConfirmOverlay from '../components/ui/ConfirmOverlay.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Select from '../components/ui/Select.svelte'
-  import { parseBackup } from '../lib/backup'
   import { ACCENTS, theme } from '../lib/theme.svelte'
-  import { toast } from '../lib/toast.svelte'
-  import { describeKeyboardError, deviceStore, keyboardStore } from '../stores'
+  import { deviceStore } from '../stores'
 
-  let fileInput: HTMLInputElement | undefined
   let custom = $state(false)
   let hex = $state(theme.accent)
   let invalidHex = $state(false)
-  let pending = $state.raw<{ fileName: string, backup: KeyboardBackup, notes: string[] } | null>(null)
 
-  function exportConfig() {
-    const device = keyboardStore.device
-    const config = keyboardStore.config
-    if (!device || !config) return
-    const payload = {
-      device: { info: device.info, capabilities: device.capabilities, layout: device.layout },
-      config,
-    }
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
-    )
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${device.info.product_name.trim() || 'keyboard'}.json`
-    a.click()
-    URL.revokeObjectURL(url)
-    toast.success(`Exported ${a.download}`)
-  }
-
-  async function readBackup(file: File) {
-    try {
-      const backup = parseBackup(await file.text())
-      const preview = keyboardStore.previewImport(backup)
-      if (preview.isErr()) {
-        toast.error('Cannot restore backup', preview.error)
-        return
-      }
-      pending = { fileName: file.name, backup, notes: preview.value }
-    }
-    catch (e) {
-      toast.error('Could not read the backup', e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'Invalid keyboard backup file.')
-    }
-  }
-
-  function applyImport() {
-    const backup = pending?.backup
-    pending = null
-    if (!backup) return
-    toast.info('Restoring backup…')
-    void keyboardStore.importConfig(backup).match(
-      notes => notes.length ? toast.info('Backup restored with adjustments', notes.join(' ')) : toast.success('Backup restored'),
-      e => toast.error('Restore failed', describeKeyboardError(e)),
-    )
-  }
   function chooseAccent(value: string) {
     custom = value === 'custom'
     invalidHex = false
@@ -75,7 +24,7 @@
   }
 </script>
 
-<ScreenScroll title='Settings'>
+<ScreenScroll title='Settings' narrow>
   <section class='mb-6'>
     <h2 class='mb-2 text-sm font-medium'>Appearance</h2>
     <FieldRow label='Color scheme'>
@@ -156,28 +105,6 @@
   </section>
 
   <section>
-    <h2 class='mb-2 text-sm font-medium'>Backup</h2>
-    <FieldRow label='Keymap and keyboard configuration'>
-      <input
-        class='hidden'
-        type='file'
-        accept='.json,application/json'
-        {@attach (node) => { fileInput = node }}
-        onchange={(e) => {
-          const file = e.currentTarget.files?.[0]
-          e.currentTarget.value = ''
-          if (file) void readBackup(file)
-        }}
-      />
-      <Button disabled={!keyboardStore.config || keyboardStore.isDemo} onclick={() => fileInput?.click()}>
-        Import
-      </Button>
-      <Button disabled={!keyboardStore.config} onclick={exportConfig}>
-        Export
-      </Button>
-    </FieldRow>
-  </section>
-  <section>
     <h2>About</h2>
     <div class='about-app'>
       <img src={logo} alt='' width={54} height={27} />
@@ -185,23 +112,3 @@
     </div>
   </section>
 </ScreenScroll>
-
-{#if pending && keyboardStore.device}
-  <ConfirmOverlay
-    destructive
-    title='Restore backup?'
-    confirmLabel='Restore backup'
-    onconfirm={applyImport}
-    onclose={() => (pending = null)}
-  >
-    <div class='backup-file'><Icon icon='lucide:folder-open' width={17} /><b>{pending.fileName}</b></div>
-    This backup will replace your keymap, rules, macros and timing settings.
-    {#if pending.notes.length}
-      <ul class='mt-2 max-h-[30vh] list-disc space-y-1 overflow-y-auto pl-5'>
-        {#each pending.notes as note (note)}
-          <li>{note}</li>
-        {/each}
-      </ul>
-    {/if}
-  </ConfirmOverlay>
-{/if}

@@ -71,9 +71,8 @@
   {#if onremove && !disabled}
     <button
       class={`
-        absolute -top-1.5 -right-1.5 z-10 inline-flex size-4 cursor-pointer
-        items-center justify-center rounded-full bg-foreground text-background
-        opacity-0 transition-opacity
+        absolute -top-2.5 -right-2.5 z-10 inline-flex size-6 cursor-pointer
+        items-center justify-center rounded-full opacity-0 transition-opacity
         group-hover:opacity-100
         focus-visible:opacity-100
       `}
@@ -81,7 +80,12 @@
       aria-label={removeTitle}
       onclick={onremove}
     >
-      <Icon icon='lucide:x' width={10} height={10} />
+      <span class='
+        inline-flex size-4 items-center justify-center rounded-full
+        bg-foreground text-background
+      '>
+        <Icon icon='lucide:x' width={10} height={10} />
+      </span>
     </button>
   {/if}
 </span>

@@ -64,16 +64,19 @@
       <RadioGroup.Item class='desktop-tab' value='default'><span class='
         desktop-hover tab-face
       '>Default</span></RadioGroup.Item>
-      {#each profileIds as profileId (profileId)}
-        <RadioGroup.Item class='desktop-tab' value={`profile:${profileId}`}>
-          <span class='desktop-hover tab-face'>Profile {profileId}</span>
-        </RadioGroup.Item>
-      {/each}
       {#each entries as entry (entry.index)}
-        <RadioGroup.Item class='desktop-tab' value={`morse:${entry.index}`}>
+        <RadioGroup.Item class='desktop-tab profile-child' value={`morse:${entry.index}`}>
           <span class='desktop-hover tab-face'>Morse {entry.index}</span>
         </RadioGroup.Item>
       {/each}
+      {#if profileIds.length > 0}
+        <div class='profile-divider' role='separator'></div>
+        {#each profileIds as profileId (profileId)}
+          <RadioGroup.Item class='desktop-tab' value={`profile:${profileId}`}>
+            <span class='desktop-hover tab-face'>Profile {profileId}</span>
+          </RadioGroup.Item>
+        {/each}
+      {/if}
     </RadioGroup.Root>
     <div class='profile-fields'>
       {#if compiled}
