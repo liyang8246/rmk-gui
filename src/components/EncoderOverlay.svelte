@@ -1,14 +1,10 @@
 <script lang='ts'>
-  import type { ProfileView } from '../lib/screens.svelte'
   import type { KeyAction } from '../rynk'
   import Icon from '@iconify/svelte'
   import { keyActionText } from '../lib/keycode'
-  import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
-  import KeycodeSelect from './KeycodeSelect.svelte'
-  import MorseProfiles from './MorseProfiles.svelte'
-  import Overlay from './ui/Overlay.svelte'
+  import PickerOverlay from './PickerOverlay.svelte'
 
   interface Props {
     encoder: number
@@ -21,18 +17,12 @@
   type Direction = 'clockwise' | 'counter_clockwise'
 
   let direction = $state<Direction>('clockwise')
-  let managingProfiles = $state(false)
 
   const action = $derived(keyboardStore.config?.encoders[encoder]?.[layer])
 
-  function openProfiles(view: ProfileView) {
-    screens.profileView = view
-    managingProfiles = true
-  }
-
-  function assign(picked: KeyAction) {
+  function assign(picked: KeyAction): false {
     const current = action
-    if (!current) return
+    if (!current) return false
     const filled = direction
     void keyboardStore
       .setEncoder(encoder, layer, { ...current, [filled]: picked })
@@ -41,6 +31,7 @@
         () => { if (filled === 'clockwise') direction = 'counter_clockwise' },
         e => toast.error(describeKeyboardError(e)),
       )
+    return false
   }
 
   const DIRECTIONS = [
@@ -49,13 +40,17 @@
   ] as const satisfies readonly { value: Direction, label: string, icon: string }[]
 </script>
 
-<Overlay
-  title={managingProfiles ? 'Morse profiles' : `Encoder ${encoder}`}
-  subtitle={managingProfiles ? undefined : `Layer ${layer}`}
-  onback={managingProfiles ? () => (managingProfiles = false) : undefined}
+<PickerOverlay
+  target={encoder}
+  title='Encoder {encoder}'
+  subtitle='Layer {layer}'
+  binding={action?.[direction]}
+  pickerTarget={direction}
+  showCurrent={false}
+  onpick={assign}
   {onclose}
 >
-  <div class={['dialog-content flex-col', managingProfiles && 'hidden']}>
+  {#snippet header()}
     <div class='encoder-slots tap-hold-slots' role='group' aria-label='Encoder direction'>
       {#each DIRECTIONS as dir (dir.value)}
         {@const on = direction === dir.value}
@@ -72,12 +67,5 @@
         </button>
       {/each}
     </div>
-
-    <KeycodeSelect onpick={assign} onmanageprofile={openProfiles} binding={action?.[direction]} target={direction} />
-  </div>
-  {#if managingProfiles}
-    <div class='dialog-profiles'>
-      <MorseProfiles />
-    </div>
-  {/if}
-</Overlay>
+  {/snippet}
+</PickerOverlay>

@@ -5,11 +5,11 @@
   import PickerOverlay from '../components/PickerOverlay.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
-  import HeaderTabs from '../components/ui/HeaderTabs.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import NewRule from '../components/ui/NewRule.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
+  import Segmented from '../components/ui/Segmented.svelte'
   import Select from '../components/ui/Select.svelte'
   import { ruleLegend } from '../lib/legend'
   import { emptyComboSlot, ruleSlots } from '../lib/rule-slots'
@@ -97,7 +97,7 @@
 </script>
 
 {#snippet tabs()}
-  <HeaderTabs items={TABS} value={tab} label='Combos sections' onchange={next => (tab = next)} />
+  <Segmented variant='capsule' items={TABS} value={tab} label='Combos sections' onchange={next => (tab = next)} />
 {/snippet}
 
 <ScreenScroll

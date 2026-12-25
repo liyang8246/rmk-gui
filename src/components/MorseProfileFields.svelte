@@ -80,10 +80,9 @@
   </FieldRow>
 {/snippet}
 {@render timing(TIMEOUTS[0])}
-<FieldRow label='Decision mode' for={`${baseId}-mode`}>
+<FieldRow label='Decision mode'>
   {@render source('mode', 'Decision mode')}
   <Select
-    id={`${baseId}-mode`}
     items={MODES}
     value={profile.mode ?? defaults?.mode ?? 'default'}
     label='Decision mode'
@@ -94,20 +93,18 @@
 <details class='profile-advanced'>
   <summary><Icon icon='rmk:chevron-right' width={13} />Advanced</summary>
   {@render timing(TIMEOUTS[2])}
-  <FieldRow label='Unilateral tap' for={`${baseId}-unilateral`}>
+  <FieldRow label='Unilateral tap'>
     {@render source('unilateral_tap', 'Unilateral tap')}
     <Select
-      id={`${baseId}-unilateral`}
       items={TRI}
       value={triValue(profile.unilateral_tap ?? defaults?.unilateral_tap)}
       label='Unilateral tap'
       onchange={v => onchange({ unilateral_tap: triSet(v) })}
     />
   </FieldRow>
-  <FieldRow label='Flow tap' for={`${baseId}-flow`}>
+  <FieldRow label='Flow tap'>
     {@render source('enable_flow_tap', 'Flow tap')}
     <Select
-      id={`${baseId}-flow`}
       items={TRI}
       value={triValue(profile.enable_flow_tap ?? defaults?.enable_flow_tap)}
       label='Flow tap'

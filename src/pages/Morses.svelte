@@ -2,16 +2,17 @@
   import type { MorseStep } from '../lib/morse'
   import type { Action, KeyAction, Morse } from '../rynk'
   import Icon from '@iconify/svelte'
+  import { tick } from 'svelte'
   import BehaviorTimingField from '../components/BehaviorTimingField.svelte'
   import MorseProfiles from '../components/MorseProfiles.svelte'
   import PickerOverlay from '../components/PickerOverlay.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
-  import HeaderTabs from '../components/ui/HeaderTabs.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import NewRule from '../components/ui/NewRule.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
+  import Segmented from '../components/ui/Segmented.svelte'
   import Select from '../components/ui/Select.svelte'
   import SlotCard from '../components/ui/SlotCard.svelte'
   import { asAction } from '../lib/keycatalog'
@@ -36,13 +37,14 @@
   /// Custom-pattern draft, one card at a time.
   let building = $state<{ slot: number, steps: MorseStep[] } | null>(null)
   let draft = $state<number | null>(null)
+  let profilesEl: HTMLElement | null = null
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const behavior = $derived(keyboardStore.config?.behavior)
   const morses = $derived(keyboardStore.config?.morses ?? [])
   const rules = $derived(ruleSlots(morses, draft, emptyMorseSlot))
   const maxPatterns = $derived(caps?.max_patterns_per_key ?? 0)
-  const hasTiming = $derived(morses.length > 0 && !!behavior)
+  const hasTiming = $derived(!!behavior)
 
   function save(slot: number, morse: Morse) {
     return keyboardStore.setMorse(slot, morse).orTee(e => toast.error(describeKeyboardError(e)))
@@ -104,13 +106,23 @@
     pickFor(b.slot, pattern)
   }
 
+  function attachProfiles(node: HTMLElement) {
+    profilesEl = node
+    return () => {
+      if (profilesEl === node) profilesEl = null
+    }
+  }
+
   function selectProfile(slot: number, value: string) {
     const morse = morses[slot]
     if (!morse) return
     if (value === 'manage') {
       screens.profileView = `morse:${slot}`
-      if (hasTiming) tab = 'timing'
-      else screens.openProfile(`morse:${slot}`)
+      tab = 'timing'
+      void tick().then(() => {
+        if (tab !== 'timing') return
+        profilesEl?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true })
+      })
     }
     else if (value === 'default') {
       save(slot, { ...morse, profile: emptyMorse().profile })
@@ -132,7 +144,7 @@
 {/snippet}
 
 {#snippet tabs()}
-  <HeaderTabs items={TABS} value={tab} label='Morse sections' onchange={next => (tab = next)} />
+  <Segmented variant='capsule' items={TABS} value={tab} label='Morse sections' onchange={next => (tab = next)} />
 {/snippet}
 
 <ScreenScroll
@@ -148,7 +160,7 @@
 
   {#if tab === 'timing' && hasTiming}
     {#if behavior?.morse_default_profile}
-      <section class='profiles-section timing-section'>
+      <section class='profiles-section timing-section' {@attach attachProfiles}>
         <MorseProfiles />
       </section>
     {/if}

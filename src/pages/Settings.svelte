@@ -1,19 +1,16 @@
 <script lang='ts'>
-  import logo from '../assets/img/logo.svg'
   import Button from '../components/ui/Button.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Select from '../components/ui/Select.svelte'
+  import { RMK_LOGO } from '../lib/logo'
   import { ACCENTS, theme } from '../lib/theme.svelte'
   import { deviceStore } from '../stores'
 
   let custom = $state(false)
   let hex = $state(theme.accent)
   let invalidHex = $state(false)
-  const baseId = $props.id()
-  const schemeId = `${baseId}-scheme`
-  const accentId = `${baseId}-accent`
-  const hexId = `${baseId}-hex`
+  const hexId = $props.id()
 
   function chooseAccent(value: string) {
     custom = value === 'custom'
@@ -31,9 +28,8 @@
 <ScreenScroll title='Settings' narrow>
   <section>
     <h2>Appearance</h2>
-    <FieldRow label='Color scheme' for={schemeId}>
+    <FieldRow label='Color scheme'>
       <Select
-        id={schemeId}
         label='Color scheme'
         items={[
           { value: 'light', label: 'Light' },
@@ -43,9 +39,8 @@
         onchange={v => theme.set(v === 'dark' ? 'dark' : 'light')}
       />
     </FieldRow>
-    <FieldRow label='Accent color' for={accentId}>
+    <FieldRow label='Accent color'>
       <Select
-        id={accentId}
         label='Accent color'
         swatch={theme.accent}
         items={[...ACCENTS, { value: 'custom', label: 'Custom…' }]}
@@ -112,7 +107,7 @@
   <section>
     <h2>About</h2>
     <div class='about-app'>
-      <img src={logo} alt='' width={54} height={27} />
+      <img src={RMK_LOGO.url} alt='' width={54} height={27} />
       <b>RMK GUI</b>
     </div>
   </section>

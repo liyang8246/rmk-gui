@@ -20,6 +20,8 @@
     color-mix(in srgb, #eff3f6, #f4e8de var(--warmth)) 64%, color-mix(in srgb, #fdfefe, #fdfbf8 var(--warmth)) 95%);
   --white-edge: 0 0 0 0.5px var(--rim), inset 0 1px 1px var(--lip), inset 0 -0.4px 0.8px var(--lower);
   --white-lift: 0 0.45px 1px rgb(29 45 59 / 6.5%), 0 1.65px 5px -1.35px rgb(34 49 66 / 8%);
+  --capsule-bg: color-mix(in srgb, hsl(var(--muted)) 85%, var(--panel-edge));
+  --capsule-edge: inset 0 0 0 0.5px rgb(37 53 71 / 6%);
   --tab-lift: 0 0.05px 0 0.5px color-mix(in srgb, var(--rim), color-mix(in srgb, var(--control-ink) 10.5%, transparent)),
     inset 0 0.8px 0.85px color-mix(in srgb, var(--lip), rgb(255 255 255 / 90%)),
     inset 0 -0.4px 0.8px color-mix(in srgb, var(--lower) 50%, transparent),
@@ -46,6 +48,8 @@
   --white-face: linear-gradient(165deg, #3d4652, #333b45 65%, #303742);
   --white-edge: inset 0 1px 0.5px #ffffff18, inset 0 0 0 0.5px #d3e1f224, 0 0 0 0.5px #080b0f80;
   --white-lift: 0 1px 2px #070a0f52, 0 3px 7px -3px #06080b59;
+  --capsule-bg: #191d23;
+  --capsule-edge: inset 0 0 0 0.5px #ffffff10;
   --tab-lift: var(--white-edge), var(--white-lift);
   --hover-face: linear-gradient(105deg, #cadaeb20, #cadaeb09 85%);
   --press-face: #252b33;
@@ -489,8 +493,8 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
   overflow-x: auto;
   padding: 3px;
   border-radius: 999px;
-  background: color-mix(in srgb, hsl(var(--muted)) 85%, var(--panel-edge));
-  box-shadow: inset 0 0 0 0.5px rgb(37 53 71 / 6%);
+  background: var(--capsule-bg);
+  box-shadow: var(--capsule-edge);
 }
 .layer-strip .desktop-tab { height: 26px; }
 .layer-strip .desktop-tab:focus-visible { outline-offset: 1px; }
@@ -556,7 +560,6 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
 .dark .desktop-device-row { color: var(--control-ink); }
 .dark .desktop-primary { box-shadow: var(--white-edge), var(--white-lift); }
 .dark .desktop-tab[aria-checked='true']:not(:active) .tab-face { background: var(--white-face); }
-.dark .layer-strip { background: #191d23; box-shadow: inset 0 0 0 0.5px #ffffff10; }
 .dark :is(.desktop-nav-row[aria-current], .desktop-primary):enabled:active { background: var(--press-face); }
 .dark .history-tools .desktop-icon:disabled { color: #737f8e; }
 .dark .desktop-switch { box-shadow: inset 0 1px 1.5px #05090d4d, 0 0.5px 0 #ffffff14; }
@@ -579,5 +582,5 @@ body:has(.desktop-backplate) { background: #e3e6e9; }
 }
 @media (forced-colors: active) {
   .desktop-shell::after { display: none; }
-  .desktop-shell .desktop-pane, .desktop-nav-row[aria-current], .desktop-tab[aria-checked='true'] { box-shadow: inset 0 0 0 1px Highlight; }
+  .desktop-shell .desktop-pane, .desktop-nav-row[aria-current], .desktop-tab[aria-checked='true'], .capsule-tab[aria-checked='true'] { box-shadow: inset 0 0 0 1px Highlight; }
 }

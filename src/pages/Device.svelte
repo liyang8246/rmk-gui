@@ -187,6 +187,26 @@
     </section>
   {/if}
   {#if caps?.ble_enabled}
+    {#snippet profileInfo(slot: number, label: string, profile: typeof profiles[number], selected: boolean)}
+      <span class='profile-name' aria-live='polite'>
+        <span>{label}</span>
+        {#if pending?.slot === slot && !confirmed}
+          <span class='readout'>{progress[pending.kind]}</span>
+        {:else if selected && profile.state === 'Connected'}
+          <span class='active-profile'><Icon icon='rmk:check' width={13} />Connected</span>
+        {:else}
+          {#if selected}<span class='active-profile'><Icon icon='rmk:check' width={13} />Active</span>{/if}
+          {#if profile.state === 'Advertising'}
+            <span class='status-exception status-exception-info'>
+              {profile.bonded ? 'Reconnecting…' : 'Ready to pair'}
+            </span>
+          {:else}
+            <span class='readout'>{profile.state === 'Connected' ? 'Connected' : profile.bonded ? 'Paired' : 'Unpaired'}</span>
+          {/if}
+        {/if}
+      </span>
+    {/snippet}
+
     <section {@attach watchProfile}>
       <h2>Bluetooth profiles</h2>
       {#each profiles.entries() as [slot, profile] (slot)}
@@ -195,22 +215,7 @@
         {@const label = dongle ? 'Dongle' : `Profile ${slot}`}
         <div class='device-profile'>
           {#if selected}
-            <div class='profile-name' aria-live='polite'>
-              <span>{label}</span>
-              {#if pending?.slot === slot && !confirmed}
-                <span class='readout'>{progress[pending.kind]}</span>
-              {:else if profile.state === 'Connected'}
-                <span class='active-profile'><Icon icon='rmk:check' width={13} />Connected</span>
-              {:else if profile.state === 'Advertising'}
-                <span class='active-profile'><Icon icon='rmk:check' width={13} />Active</span>
-                <span class='status-exception status-exception-info'>
-                  {profile.bonded ? 'Reconnecting…' : 'Ready to pair'}
-                </span>
-              {:else}
-                <span class='active-profile'><Icon icon='rmk:check' width={13} />Active</span>
-                <span class='readout'>{profile.bonded ? 'Paired' : 'Unpaired'}</span>
-              {/if}
-            </div>
+            {@render profileInfo(slot, label, profile, true)}
           {:else}
             <button
               type='button'
@@ -221,19 +226,10 @@
                 else void changeProfile('switch', slot)
               }}
             >
-              <span class='profile-name' aria-live='polite'>
-                <span>{label}</span>
-                <span class='readout'>
-                  {#if pending?.slot === slot && !confirmed}
-                    {progress[pending.kind]}
-                  {:else}
-                    {profile.bonded ? 'Paired' : 'Unpaired'}
-                  {/if}
-                </span>
-              </span>
-              <span class='device-profile-switch' aria-hidden='true'>
+              {@render profileInfo(slot, label, profile, false)}
+              <span class='device-profile-switch'>
                 Switch
-                <Icon icon='rmk:chevron-right' width={13} />
+                <Icon icon='rmk:chevron-right' width={13} aria-hidden='true' />
               </span>
             </button>
           {/if}

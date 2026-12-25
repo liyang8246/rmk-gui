@@ -8,7 +8,6 @@
   }
 
   interface Props {
-    id?: string
     items: Item[]
     value: string
     label: string
@@ -18,30 +17,21 @@
     onchange: (value: string) => void
   }
 
-  const { id, items, value, label, prefix, swatch, placeholder = '', onchange }: Props = $props()
+  const { items, value, label, prefix, swatch, placeholder = '', onchange }: Props = $props()
   const current = $derived(items.find(i => i.value === value)?.label ?? (value || placeholder))
-  let open = $state(false)
-  let pointer = false
 </script>
 
 <Select.Root
   type='single'
   allowDeselect={false}
-  bind:open
   bind:value={() => value, v => onchange(v)}
   {items}
 >
   <Select.Trigger
-    {id}
     class={['desktop-hover select-control', prefix && 'profile-select', placeholder && `
       add-command
     `, swatch && 'accent-select']}
     aria-label={label}
-    onpointerdown={() => { pointer = true }}
-    onclick={() => {
-      if (!pointer) open = !open
-      pointer = false
-    }}
   >
     {#if placeholder}<Icon icon='rmk:plus' width={14} />{/if}
     {#if prefix}<span class='select-prefix'>{prefix}</span>{/if}

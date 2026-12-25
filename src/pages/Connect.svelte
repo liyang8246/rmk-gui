@@ -6,11 +6,12 @@
   import type { TransportInfo, Variant } from '../rynk'
   import Icon from '@iconify/svelte'
   import { isTauri } from '@tauri-apps/api/core'
-  import { Dialog, RadioGroup } from 'bits-ui'
+  import { Dialog } from 'bits-ui'
   import CrystalLogo from '../components/CrystalLogo.svelte'
   import LayoutProjection from '../components/LayoutProjection.svelte'
   import Button from '../components/ui/Button.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
+  import Segmented from '../components/ui/Segmented.svelte'
   import { aimKey } from '../lib/key-reflection'
   import { screens } from '../lib/screens.svelte'
   import { macTitlebar } from '../lib/titlebar'
@@ -88,22 +89,15 @@
 </script>
 
 {#snippet controls()}
-  <div class='connect-tools-r1'>
-    <RadioGroup.Root
-      class={['r1-track', busy && 'opacity-45']}
-      aria-label='Connection method'
-      orientation='horizontal'
+  <div class='connect-tools'>
+    <Segmented
+      variant='compact'
+      label='Connection method'
+      items={METHODS}
+      value={method}
       disabled={busy}
-      onmousedown={event => event.preventDefault()}
-      bind:value={() => method, v => selectMethod(v as ConnectionMethod)}
-    >
-      {#each METHODS as item (item.value)}
-        <RadioGroup.Item class='r1-tab' value={item.value}>
-          <Icon icon={item.icon} width={13} height={13} />
-          <span class='tab-caption' data-caption={item.label}><span>{item.label}</span></span>
-        </RadioGroup.Item>
-      {/each}
-    </RadioGroup.Root>
+      onchange={selectMethod}
+    />
     <button
       type='button'
       class='desktop-hover connect-refresh'
@@ -115,6 +109,20 @@
     >
       <Icon icon='rmk:refresh-cw' width={14} height={14} />
     </button>
+  </div>
+{/snippet}
+
+{#snippet stripLead(device: typeof found[number], active: boolean, detail?: string)}
+  <span class='connect-strip-ic'>
+    {#if active && variant}
+      <LayoutProjection {variant} class='h-5 w-8' />
+    {:else}
+      <Icon icon='rmk:keyboard' width={20} />
+    {/if}
+  </span>
+  <div class='connect-strip-text'>
+    <b class='truncate'>{device.label}</b>
+    {#if detail}<span aria-live='polite'>{detail}</span>{/if}
   </div>
 {/snippet}
 
@@ -131,20 +139,9 @@
           {@const active = device.id === deviceStore.connectedId}
           {@const pending = deviceStore.connecting === device.id}
           {@const failed = deviceStore.hasFailed(device.id)}
-          {@const detail = pending && waiting ? 'Waiting for keyboard…' : device.kind === 'tcp' ? KIND_LABELS.tcp : undefined}
           {#if pending && waiting}
-            <div class='key-surface connect-strip' data-state='target'>
-              <span class='connect-strip-ic'>
-                {#if active && variant}
-                  <LayoutProjection {variant} class='h-5 w-8' />
-                {:else}
-                  <Icon icon='rmk:keyboard' width={20} />
-                {/if}
-              </span>
-              <div class='connect-strip-text'>
-                <b class='truncate'>{device.label}</b>
-                {#if detail}<span aria-live='polite'>{detail}</span>{/if}
-              </div>
+            <div class='key-surface connect-strip cursor-default' data-state='target'>
+              {@render stripLead(device, false, 'Waiting for keyboard…')}
               <div class='ml-auto'>
                 <Button onclick={() => deviceStore.disconnect()}>Cancel</Button>
               </div>
@@ -160,17 +157,7 @@
               onpointerdown={aimKey}
               onclick={() => active ? (open = false) : deviceStore.connect(device)}
             >
-              <span class='connect-strip-ic'>
-                {#if active && variant}
-                  <LayoutProjection {variant} class='h-5 w-8' />
-                {:else}
-                  <Icon icon='rmk:keyboard' width={20} />
-                {/if}
-              </span>
-              <div class='connect-strip-text'>
-                <b class='truncate'>{device.label}</b>
-                {#if detail}<span aria-live='polite'>{detail}</span>{/if}
-              </div>
+              {@render stripLead(device, active, device.kind === 'tcp' ? KIND_LABELS.tcp : undefined)}
               <span class='connect-strip-go'>
                 {#if pending}
                   Connecting…
@@ -269,7 +256,7 @@
       <div class='connect-inner'>
         <h1 class='sr-only'>Connect your keyboard</h1>
         <div class='connect-hero'>
-          <CrystalLogo width={112} />
+          <CrystalLogo />
         </div>
         {@render devices()}
       </div>
