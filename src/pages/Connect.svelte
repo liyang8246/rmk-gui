@@ -57,6 +57,10 @@
       ? 'Turn the keyboard on and bring it in range.'
       : 'Pair the keyboard in your system’s Bluetooth settings, then connect below.',
   }
+  const PICK_HINTS: Record<ConnectionMethod, string> = {
+    usb: 'Select a device in your browser',
+    ble: 'Pair in system Bluetooth settings, then select here',
+  }
   const available = $derived(deviceStore.browserTransports)
   // Auto-connect can start on the other tab before the user picks a transport.
   const connecting = $derived(deviceStore.devices.find(device => device.id === deviceStore.connecting))
@@ -185,6 +189,34 @@
           </span>
         </div>
       </div>
+    {:else if canPick}
+      <div class='connect-picker-hairline'>
+        <button
+          type='button'
+          class='key-surface connect-strip'
+          data-state='rest'
+          disabled={busy}
+          onpointerenter={aimKey}
+          onpointermove={aimKey}
+          onpointerdown={aimKey}
+          onclick={() => deviceStore.pick(PICKS[method])}
+        >
+          <span class='connect-strip-ic' aria-hidden='true'>
+            <Icon icon='rmk:keyboard' width={20} />
+          </span>
+          <span class='connect-strip-text'>
+            <b>Choose keyboard</b>
+            <span>{PICK_HINTS[method]}</span>
+          </span>
+          <span class='connect-strip-go'>
+            {#if deviceStore.connecting === `web-${PICKS[method]}`}
+              Connecting…
+            {:else}
+              <Icon icon='rmk:chevron-right' width={15} />
+            {/if}
+          </span>
+        </button>
+      </div>
     {:else}
       <div class='connect-empty-hairline'>
         <b>No {method === 'usb' ? 'USB' : 'Bluetooth'} keyboards found</b>
@@ -216,12 +248,12 @@
         keyboardStore.startDemo()
       }}>Try a demo keyboard</Button>
     {/if}
-    {#if canPick}
-      <Button variant={found.length ? 'outline' : 'brand'} disabled={busy} onclick={() => deviceStore.pick(PICKS[method])}>
-        <Icon icon={found.length ? 'rmk:plus' : 'rmk:arrow-right'} width={found.length ? 13 : 15} />
-        {deviceStore.connecting === `web-${PICKS[method]}` ? 'Connecting…' : found.length ? 'Connect new keyboard' : 'Connect keyboard'}
+    {#if canPick && found.length > 0}
+      <Button variant='outline' disabled={busy} onclick={() => deviceStore.pick(PICKS[method])}>
+        <Icon icon='rmk:plus' width={13} />
+        {deviceStore.connecting === `web-${PICKS[method]}` ? 'Connecting…' : 'Connect new keyboard'}
       </Button>
-    {:else if !native}
+    {:else if !canPick && !native}
       <span class='text-xs text-muted-foreground'>This browser has no {KIND_LABELS[method]} support.</span>
     {/if}
   </div>
