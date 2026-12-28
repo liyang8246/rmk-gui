@@ -1,10 +1,10 @@
 <script lang='ts'>
   import type { KeyAction } from '../rynk'
-  import Icon from '@iconify/svelte'
   import { keyActionText } from '../lib/keycode'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import PickerOverlay from './PickerOverlay.svelte'
+  import Icon from './ui/Icon.svelte'
 
   interface Props {
     encoder: number

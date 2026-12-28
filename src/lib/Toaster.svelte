@@ -1,9 +1,9 @@
 <script lang='ts'>
   import type { ToastType } from './toast.svelte'
-  import Icon from '@iconify/svelte'
   import { flip } from 'svelte/animate'
   import { prefersReducedMotion } from 'svelte/motion'
   import { fly } from 'svelte/transition'
+  import Icon from '../components/ui/Icon.svelte'
   import { toast } from './toast.svelte'
 
   const duration = $derived(prefersReducedMotion.current ? 0 : 150)

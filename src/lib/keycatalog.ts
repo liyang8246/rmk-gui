@@ -21,9 +21,15 @@ export interface CatalogGroup {
   entries: CatalogEntry[]
 }
 
+const hidEntryCache = new Map<HidKeyCode, CatalogEntry>()
+
 function key(code: HidKeyCode): CatalogEntry {
+  const cached = hidEntryCache.get(code)
+  if (cached) return cached
   const { label, qualifier } = hidLegend(code)
-  return { id: code, label, sub: qualifier, action: { Single: { Key: { Hid: code } } }, hid: code, title: hidName(code) }
+  const entry: CatalogEntry = { id: code, label, sub: qualifier, action: { Single: { Key: { Hid: code } } }, hid: code, title: hidName(code) }
+  hidEntryCache.set(code, entry)
+  return entry
 }
 
 /// `id` and `title` keep the firmware's own spelling; only the label is spaced,
@@ -32,21 +38,16 @@ function act(name: string, action: Action, title?: string): CatalogEntry {
   return { id: name, label: humanize(name), action: { Single: action }, title: title ?? name }
 }
 
-/// Whole families of keycodes are named by pattern, so match them instead of
-/// listing them: a code the firmware gains lands in the right group by itself,
-/// which is how `MouseBtn6..8` got here.
 const LETTER = /^[A-Z]$/
 const DIGIT = /^Kc\d$/
-const FUNCTION = /^F([1-9]|1\d|2[0-4])$/
+const FUNCTION = /^F(?:[1-9]|1\d|2[0-4])$/
 const KEYPAD = /^(?:Kp|NumLock$)/
 const MODIFIER = /^[LR](?:Ctrl|Shift|Alt|Gui)$/
 const MOUSE = /^Mouse/
 const MEDIA = /^(?:Audio|Media|Brightness)/
-// Anchored on the three power codes: `SystemRequest` is the SysRq on a
-// keyboard, not a way to control the computer.
+// Anchored on the three power codes: `SystemRequest` is the SysRq on a keyboard.
 const COMPUTER = /^(?:System(?:Power|Sleep|Wake)$|Www)/
 
-/// The rest have no pattern to match on.
 const PUNCTUATION = ['Minus', 'Equal', 'LeftBracket', 'RightBracket', 'Backslash', 'NonusHash', 'Semicolon', 'Quote', 'Grave', 'Comma', 'Dot', 'Slash', 'NonusBackslash'] satisfies HidKeyCode[]
 const EDITING = ['Enter', 'Escape', 'Backspace', 'Tab', 'Space', 'CapsLock'] satisfies HidKeyCode[]
 const NAVIGATION = ['Insert', 'Home', 'PageUp', 'Delete', 'End', 'PageDown', 'Up', 'Down', 'Left', 'Right', 'PrintScreen', 'ScrollLock', 'Pause', 'Application', 'Menu'] satisfies HidKeyCode[]
@@ -65,99 +66,123 @@ const SINGLE_MODIFIER = {
   RGui: 'right_gui',
 } as const satisfies Record<string, keyof ModifierCombination>
 
-function modifiersOf(names: (keyof ModifierCombination)[]): ModifierCombination {
-  return names.reduce<ModifierCombination>((acc, n) => ({ ...acc, [n]: true }), { ...NO_MODIFIERS })
-}
+const STATIC_OSM_ENTRIES: readonly CatalogEntry[] = Object.entries(SINGLE_MODIFIER).map(([code, flag]) => {
+  const { label, qualifier } = hidLegend(code as HidKeyCode)
+  return {
+    id: `OSM ${code}`,
+    label: `OSM ${label}`,
+    sub: qualifier,
+    action: { Single: { OneShotModifier: { ...NO_MODIFIERS, [flag]: true } } } satisfies KeyAction,
+    title: `One-shot ${hidName(code as HidKeyCode)}`,
+  }
+})
+const STATIC_SPECIAL_ENTRIES: readonly CatalogEntry[] = [
+  act('GraveEsc', { Special: 'GraveEscape' }, 'Grave, or Escape when a modifier is held'),
+  act('Repeat', { Special: 'Repeat' }, 'Repeat the last key'),
+]
+const STATIC_CONTROL_ENTRIES: readonly CatalogEntry[] = KEYBOARD_CONTROL.map(c => act(c, { KeyboardControl: c }))
+const STATIC_LIGHT_ENTRIES: readonly CatalogEntry[] = LIGHTING.map(l => act(l, { Light: l }))
+const STATIC_BASIC_PREFIX: readonly CatalogEntry[] = [
+  { id: 'no', label: '✕', action: 'No', title: 'No action' },
+  { id: 'transparent', label: '▽', action: 'Transparent', title: 'Fall through to the layer below' },
+]
 
-/// Not keys: the HID error codes a keyboard reports when it cannot keep up.
-/// Offering them would let someone bind a rollover error to a keycap.
-const NOT_BINDABLE: readonly HidKeyCode[] = ['No', 'ErrorRollover', 'PostFail', 'ErrorUndefined']
+const NOT_BINDABLE = new Set<HidKeyCode>(['No', 'ErrorRollover', 'PostFail', 'ErrorUndefined'])
+const FIXED_CLAIMED = new Set<HidKeyCode>([...NOT_BINDABLE, ...PUNCTUATION, ...EDITING, ...NAVIGATION, ...LAUNCHERS])
 
-/// `hid` is the firmware's own table, from `keycodeTables()`. Groups decide
-/// order and naming only — whatever none of them claims lands in `Other`, so a
-/// keycode added upstream needs no edit here.
 export function actionCatalog(
   caps: DeviceCapabilities | undefined,
   hid: readonly HidKeyCode[] = [],
   // Morse references must fit the live table even when the firmware advertises more capacity.
   morseSlots = 0,
 ): CatalogGroup[] {
-  // Every group is a view over the firmware's table, so without it there is
-  // nothing honest to offer — the picker waits the one tick it takes to arrive.
   if (hid.length === 0) return []
 
-  const layers = Array.from({ length: caps?.num_layers ?? 0 }, (_, i) => i)
-  const pick = (...tests: (RegExp | readonly HidKeyCode[])[]) =>
-    tests.flatMap(test =>
-      test instanceof RegExp ? hid.filter(code => test.test(code)) : test.filter(code => hid.includes(code)),
-    )
+  const hidSet = new Set<HidKeyCode>(hid)
+  const letters: CatalogEntry[] = []
+  const digits: CatalogEntry[] = []
+  const funcs: CatalogEntry[] = []
+  const keypad: CatalogEntry[] = []
+  const modifiers: CatalogEntry[] = []
+  const media: CatalogEntry[] = []
+  const mouse: CatalogEntry[] = []
+  const computer: CatalogEntry[] = []
+  const other: CatalogEntry[] = []
+
+  // Single O(N) pass classifies every pattern-matched HID code and collects unclaimed codes.
+  for (let i = 0; i < hid.length; i++) {
+    const code = hid[i]!
+    if (LETTER.test(code)) letters.push(key(code))
+    else if (DIGIT.test(code)) digits.push(key(code))
+    else if (FUNCTION.test(code)) funcs.push(key(code))
+    else if (KEYPAD.test(code)) keypad.push(key(code))
+    else if (MODIFIER.test(code)) modifiers.push(key(code))
+    else if (MEDIA.test(code)) media.push(key(code))
+    else if (MOUSE.test(code)) mouse.push(key(code))
+    else if (COMPUTER.test(code)) computer.push(key(code))
+    else if (!FIXED_CLAIMED.has(code)) other.push(key(code))
+  }
+
+  const pickList = (list: readonly HidKeyCode[]) => {
+    const out: CatalogEntry[] = []
+    for (let i = 0; i < list.length; i++) {
+      const code = list[i]!
+      if (hidSet.has(code)) out.push(key(code))
+    }
+    return out
+  }
+
+  const numLayers = caps?.num_layers ?? 0
+  const layerEntries: CatalogEntry[] = []
+  const layerSpecs: readonly [string, (l: number) => Action, (l: number) => string][] = [
+    ['MO', l => ({ LayerOn: l }), l => `Hold for layer ${l}`],
+    ['TG', l => ({ LayerToggle: l }), l => `Toggle layer ${l}`],
+    ['TO', l => ({ LayerToggleOnly: l }), l => `Activate only layer ${l}`],
+    ['OSL', l => ({ OneShotLayer: l }), l => `One-shot layer ${l}`],
+    ['DF', l => ({ DefaultLayer: l }), l => `Default layer ${l}`],
+    ['PDF', l => ({ PersistentDefaultLayer: l }), l => `Persistent default layer ${l}`],
+    ['LOFF', l => ({ LayerOff: l }), l => `Turn layer ${l} off`],
+  ]
+  for (const [prefix, makeAction, makeTitle] of layerSpecs) {
+    for (let l = 0; l < numLayers; l++) layerEntries.push(act(`${prefix} ${l}`, makeAction(l), makeTitle(l)))
+  }
+  layerEntries.push(act('TriLower', 'TriLayerLower'), act('TriUpper', 'TriLayerUpper'))
+
+  const advancedEntries: CatalogEntry[] = [...STATIC_OSM_ENTRIES, ...STATIC_SPECIAL_ENTRIES]
+  const maxMacros = caps?.max_macros ?? 0
+  for (let i = 0; i < maxMacros; i++) advancedEntries.push(act(`Macro ${i}`, { TriggerMacro: i }))
+  for (let i = 0; i < morseSlots; i++) {
+    advancedEntries.push({
+      id: `Morse ${i}`,
+      label: `Morse ${i}`,
+      action: { Morse: i },
+      title: `Morse key ${i} — tap/hold patterns from the Morse screen`,
+    })
+  }
 
   const groups: CatalogGroup[] = [
     {
       name: 'Basic',
       entries: [
-        { id: 'no', label: '✕', action: 'No', title: 'No action' },
-        { id: 'transparent', label: '▽', action: 'Transparent', title: 'Fall through to the layer below' },
-        ...pick(LETTER, DIGIT, PUNCTUATION, EDITING, FUNCTION, NAVIGATION, KEYPAD, MODIFIER).map(key),
+        ...STATIC_BASIC_PREFIX,
+        ...letters,
+        ...digits,
+        ...pickList(PUNCTUATION),
+        ...pickList(EDITING),
+        ...funcs,
+        ...pickList(NAVIGATION),
+        ...keypad,
+        ...modifiers,
       ],
     },
-    { name: 'Media', entries: pick(MEDIA).map(key) },
-    { name: 'Mouse', entries: pick(MOUSE).map(key) },
-    { name: 'System', entries: pick(COMPUTER, LAUNCHERS).map(key) },
-    {
-      name: 'Layer',
-      entries: [
-        ...layers.map(l => act(`MO ${l}`, { LayerOn: l }, `Hold for layer ${l}`)),
-        ...layers.map(l => act(`TG ${l}`, { LayerToggle: l }, `Toggle layer ${l}`)),
-        ...layers.map(l => act(`TO ${l}`, { LayerToggleOnly: l }, `Activate only layer ${l}`)),
-        ...layers.map(l => act(`OSL ${l}`, { OneShotLayer: l }, `One-shot layer ${l}`)),
-        ...layers.map(l => act(`DF ${l}`, { DefaultLayer: l }, `Default layer ${l}`)),
-        ...layers.map(l => act(`PDF ${l}`, { PersistentDefaultLayer: l }, `Persistent default layer ${l}`)),
-        ...layers.map(l => act(`LOFF ${l}`, { LayerOff: l }, `Turn layer ${l} off`)),
-        act('TriLower', 'TriLayerLower'),
-        act('TriUpper', 'TriLayerUpper'),
-      ],
-    },
-    {
-      // Everything a key can be bound to that is not a key: one-shot
-      // modifiers, the two special behaviours, and the slot references whose
-      // contents live on the device.
-      name: 'Advanced',
-      entries: [
-        // The id keeps the side, because the label no longer carries it: both
-        // one-shot Ctrls would otherwise collide on `OSM Ctrl`.
-        ...Object.entries(SINGLE_MODIFIER).map(([code, flag]) => {
-          const { label, qualifier } = hidLegend(code as HidKeyCode)
-          return {
-            id: `OSM ${code}`,
-            label: `OSM ${label}`,
-            sub: qualifier,
-            action: { Single: { OneShotModifier: modifiersOf([flag]) } } satisfies KeyAction,
-            title: `One-shot ${hidName(code as HidKeyCode)}`,
-          }
-        }),
-        act('GraveEsc', { Special: 'GraveEscape' }, 'Grave, or Escape when a modifier is held'),
-        act('Repeat', { Special: 'Repeat' }, 'Repeat the last key'),
-        ...Array.from(
-          { length: caps?.max_macros ?? 0 },
-          (_, i) => act(`Macro ${i}`, { TriggerMacro: i }),
-        ),
-        // Morse is the one KeyAction that is not `Single`-wrapped: the slot
-        // reference is the whole action.
-        ...Array.from({ length: morseSlots }, (_, i): CatalogEntry => ({
-          id: `Morse ${i}`,
-          label: `Morse ${i}`,
-          action: { Morse: i },
-          title: `Morse key ${i} — tap/hold patterns from the Morse screen`,
-        })),
-      ],
-    },
-    { name: 'Control', entries: KEYBOARD_CONTROL.map(c => act(c, { KeyboardControl: c })) },
+    { name: 'Media', entries: media },
+    { name: 'Mouse', entries: mouse },
+    { name: 'System', entries: [...computer, ...pickList(LAUNCHERS)] },
+    { name: 'Layer', entries: layerEntries },
+    { name: 'Advanced', entries: advancedEntries },
+    { name: 'Control', entries: [...STATIC_CONTROL_ENTRIES] },
   ]
 
-  // Profile switching, output routing and dongle pairing are all driven from
-  // the keyboard — the protocol either has no command for them or, for the
-  // dongle slot, refuses one — so binding these keys is the only way in.
   const wireless = wirelessKeys(caps)
   if (wireless.length > 0) {
     groups.push({
@@ -172,20 +197,11 @@ export function actionCatalog(
     })
   }
 
-  // Placeholder until the lighting editor lands: the actions bind, nothing in
-  // the app configures the effects behind them yet.
   if (caps?.lighting_enabled) {
-    groups.push({ name: 'Light', entries: LIGHTING.map(l => act(l, { Light: l })) })
+    groups.push({ name: 'Light', entries: [...STATIC_LIGHT_ENTRIES] })
   }
 
-  // Derived from what the groups actually took, so there is no second list to
-  // keep in step with them.
-  const claimed = new Set<HidKeyCode>([
-    ...NOT_BINDABLE,
-    ...groups.flatMap(g => g.entries.map(e => e.hid).filter(code => code !== undefined)),
-  ])
-  const other = hid.filter(code => !claimed.has(code))
-  if (other.length > 0) groups.push({ name: 'Other', entries: other.map(key) })
+  if (other.length > 0) groups.push({ name: 'Other', entries: other })
 
   return groups
 }

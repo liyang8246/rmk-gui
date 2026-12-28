@@ -1,5 +1,3 @@
-import type { IconifyJSON } from '@iconify/svelte'
-import { addCollection } from '@iconify/svelte'
 import icons from './icons.json'
 
 function glyph(path: string, arrow = false) {
@@ -56,10 +54,28 @@ export function keyGlyph(icon: KeyIcon) {
   return desktopIcons[icon.slice(4) as Glyph]
 }
 
-/// Without this, `@iconify/svelte` resolves every icon over the network from
-/// api.iconify.design — so a desktop build renders no icons offline, and Tauri's
-/// CSP blocks the request outright. `pnpm build:icons` regenerates the subset.
-export function registerIcons() {
-  addCollection({ prefix: 'rmk', width: 24, height: 24, icons: desktopIcons })
-  addCollection(icons as IconifyJSON)
+const lucideIcons = icons.icons as Record<string, { body: string }>
+const rmkIcons = desktopIcons as Record<string, { body: string }>
+const parsedCache = new Map<string, DocumentFragment>()
+let svgScratch: SVGSVGElement | undefined
+
+function iconBody(name: string): string {
+  if (name.startsWith('rmk:')) return rmkIcons[name.slice(4)]?.body ?? ''
+  if (name.startsWith('lucide:')) return lucideIcons[name.slice(7)]?.body ?? ''
+  return ''
+}
+
+export function iconNodes(name: string): DocumentFragment {
+  let cached = parsedCache.get(name)
+  if (!cached) {
+    cached = document.createDocumentFragment()
+    const body = iconBody(name)
+    if (body) {
+      svgScratch ??= document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svgScratch.innerHTML = body
+      cached.append(...svgScratch.childNodes)
+    }
+    parsedCache.set(name, cached)
+  }
+  return cached.cloneNode(true) as DocumentFragment
 }

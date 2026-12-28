@@ -1,15 +1,20 @@
+<script module lang='ts'>
+  import { lazy } from '../lib/lazy'
+
+  const unlockDialog = lazy(() => import('./UnlockOverlay.svelte').then(m => m.default))
+</script>
+
 <script lang='ts'>
   import type { ScreenId } from '../lib/screens.svelte'
   import type { Variant } from '../rynk'
-  import Icon from '@iconify/svelte'
   import { aimControl } from '../lib/key-reflection'
   import { SCREENS, screens } from '../lib/screens.svelte'
   import { macTitlebar } from '../lib/titlebar'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import LayoutProjection from './LayoutProjection.svelte'
+  import Icon from './ui/Icon.svelte'
   import IconBtn from './ui/IconBtn.svelte'
-  import UnlockOverlay from './UnlockOverlay.svelte'
 
   interface Props {
     collapsed: boolean
@@ -112,5 +117,12 @@
 </aside>
 
 {#if unlocking}
-  <UnlockOverlay onclose={() => (unlocking = false)} />
+  {#if unlockDialog.current}
+    {@const UnlockDialog = unlockDialog.current}
+    <UnlockDialog onclose={() => (unlocking = false)} />
+  {:else}
+    {#await unlockDialog.load() then UnlockDialog}
+      <UnlockDialog onclose={() => (unlocking = false)} />
+    {/await}
+  {/if}
 {/if}

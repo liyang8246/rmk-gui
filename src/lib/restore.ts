@@ -3,9 +3,20 @@ import type { Action, DeviceCapabilities, KeyAction, LayoutInfo, MacroOp } from 
 import type { KeyboardConfig } from '../stores/keyboard/types'
 import type { KeyboardBackup } from './backup'
 import { err, ok } from 'neverthrow'
-import { isMatching, P } from 'ts-pattern'
 import { matchBackupLayout } from './backup'
+import { sameAction } from './keycode'
 import { validateMacro } from './macro-editor'
+
+function sameMacroOp(a: MacroOp, b: MacroOp): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object') return false
+  if ('Tap' in a) return 'Tap' in b && sameAction(a.Tap, b.Tap)
+  if ('Press' in a) return 'Press' in b && sameAction(a.Press, b.Press)
+  if ('Release' in a) return 'Release' in b && sameAction(a.Release, b.Release)
+  if ('Delay' in a) return 'Delay' in b && a.Delay === b.Delay
+  if ('Char' in a) return 'Char' in b && a.Char === b.Char
+  return false
+}
 
 interface RestorePlan extends Omit<KeyboardConfig, 'macros'> {
   macroWrites: { index: number, ops: MacroOp[] }[]
@@ -45,17 +56,18 @@ export function prepareRestore(
   const morses = slots('Morse', config.morses, current.morses, m => m.actions.length > 0 || Object.values(m.profile).some(v => v != null))
   const skippedMacros = new Set<number>()
   const skippedMorses = new Set<number>()
-  const removed = P.number.gte(layers)
-  const targetsRemovedLayer = isMatching(P.union(
-    { LayerOn: removed },
-    { LayerOff: removed },
-    { LayerToggle: removed },
-    { LayerToggleOnly: removed },
-    { OneShotLayer: removed },
-    { DefaultLayer: removed },
-    { PersistentDefaultLayer: removed },
-    { LayerOnWithModifier: [removed, P._] },
-  ))
+  function targetsRemovedLayer(value: Action): boolean {
+    if (typeof value !== 'object') return false
+    if ('LayerOn' in value) return value.LayerOn >= layers
+    if ('LayerOff' in value) return value.LayerOff >= layers
+    if ('LayerToggle' in value) return value.LayerToggle >= layers
+    if ('LayerToggleOnly' in value) return value.LayerToggleOnly >= layers
+    if ('OneShotLayer' in value) return value.OneShotLayer >= layers
+    if ('DefaultLayer' in value) return value.DefaultLayer >= layers
+    if ('PersistentDefaultLayer' in value) return value.PersistentDefaultLayer >= layers
+    if ('LayerOnWithModifier' in value) return value.LayerOnWithModifier[0] >= layers
+    return false
+  }
 
   function action(value: Action): Action {
     if (targetsRemovedLayer(value)) {
@@ -87,7 +99,7 @@ export function prepareRestore(
       return op
     })
     const live = current.macros[index]!
-    if (live.length === ops.length && live.every((op, i) => isMatching(op, ops[i]!))) continue
+    if (live.length === ops.length && live.every((op, i) => sameMacroOp(op, ops[i]!))) continue
     if (!caps.macros_writable) {
       notes.add(`Macro ${index} will be skipped because this keyboard’s macros are read-only.`)
       skippedMacros.add(index)

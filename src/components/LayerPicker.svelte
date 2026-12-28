@@ -1,13 +1,15 @@
 <script lang='ts'>
   import type { CatalogEntry } from '../lib/keycatalog'
+  import type { KeyAction } from '../rynk'
   import { MediaQuery } from 'svelte/reactivity'
+  import { sameKeyAction } from '../lib/keycode'
   import { pickerWidth } from '../lib/picker-groups'
   import MiniKey from './MiniKey.svelte'
   import Segmented from './ui/Segmented.svelte'
 
   interface Props {
     entries: CatalogEntry[]
-    current?: string
+    current?: KeyAction
     momentary?: boolean
     draggable?: boolean
     onpick: (entry: CatalogEntry) => void
@@ -46,7 +48,7 @@
     height={28}
     {draggable}
     action={entry.action}
-    current={current !== undefined && current === JSON.stringify(entry.action)}
+    current={current !== undefined && sameKeyAction(current, entry.action)}
     title={entry.title}
     onpick={() => onpick(entry)}
   />

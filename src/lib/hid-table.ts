@@ -11,13 +11,14 @@ export const EMPTY_HID_TABLE: HidTable = { byValue: () => undefined, byCode: () 
 
 /// `names` and `values` come out of the wasm core index-for-index.
 export function hidTable(names: readonly HidKeyCode[], values: Uint8Array): HidTable {
-  const byValue = new Map<number, HidKeyCode>()
+  const byValue: (HidKeyCode | undefined)[] = Array.from({ length: 256 })
   const byCode = new Map<HidKeyCode, number>()
-  names.forEach((code, i) => {
+  for (let i = 0; i < names.length; i++) {
     const value = values[i]
-    if (value === undefined) return
-    byValue.set(value, code)
+    if (value === undefined) continue
+    const code = names[i]!
+    byValue[value] = code
     byCode.set(code, value)
-  })
-  return { byValue: v => byValue.get(v), byCode: c => byCode.get(c) }
+  }
+  return { byValue: v => byValue[v], byCode: c => byCode.get(c) }
 }

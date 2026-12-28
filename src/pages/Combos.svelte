@@ -1,10 +1,10 @@
 <script lang='ts'>
   import type { Combo, KeyAction } from '../rynk'
-  import Icon from '@iconify/svelte'
   import BehaviorTimingField from '../components/BehaviorTimingField.svelte'
   import PickerOverlay from '../components/PickerOverlay.svelte'
   import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
+  import Icon from '../components/ui/Icon.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import NewRule from '../components/ui/NewRule.svelte'

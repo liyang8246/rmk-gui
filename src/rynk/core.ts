@@ -35,42 +35,47 @@ interface HandshakeOptions {
 
 /// Each zero-free run is prefixed by its length + 1; 0x00 delimits frames.
 export function cobsEncode(data: Uint8Array): Uint8Array {
-  const out = [0]
+  const len = data.length
+  const out = new Uint8Array(len + Math.floor(len / 254) + 2)
   let codeIdx = 0
+  let writeIdx = 1
   let code = 1
-  for (const b of data) {
+  for (let i = 0; i < len; i++) {
+    const b = data[i]!
     if (b === 0) {
       out[codeIdx] = code
-      codeIdx = out.push(0) - 1
+      codeIdx = writeIdx++
       code = 1
     }
     else {
-      out.push(b)
-      code++
+      out[writeIdx++] = b
       // A full 0xFF block closes with no implicit zero; decode mirrors this.
-      if (code === 0xFF) {
+      if (++code === 0xFF) {
         out[codeIdx] = code
-        codeIdx = out.push(0) - 1
+        codeIdx = writeIdx++
         code = 1
       }
     }
   }
   out[codeIdx] = code
-  out.push(0)
-  return new Uint8Array(out)
+  out[writeIdx++] = 0
+  return out.subarray(0, writeIdx)
 }
 
 /// `frame` must exclude the trailing delimiter, else a spurious zero is appended.
 export function cobsDecode(frame: Uint8Array): Uint8Array {
-  const out: number[] = []
+  const len = frame.length
+  const out = new Uint8Array(len)
   let i = 0
-  while (i < frame.length) {
+  let w = 0
+  while (i < len) {
     const code = frame[i++]!
     if (code === 0) break
-    for (let j = 1; j < code && i < frame.length; j++) out.push(frame[i++]!)
-    if (code < 0xFF && i < frame.length) out.push(0)
+    const end = Math.min(i + code - 1, len)
+    while (i < end) out[w++] = frame[i++]!
+    if (code < 0xFF && i < len) out[w++] = 0
   }
-  return new Uint8Array(out)
+  return out.subarray(0, w)
 }
 
 function concat(a: Uint8Array, b: Uint8Array): Uint8Array {

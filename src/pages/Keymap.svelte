@@ -1,12 +1,17 @@
+<script module lang='ts'>
+  import { lazy } from '../lib/lazy'
+
+  const encoderDialog = lazy(() => import('../components/EncoderOverlay.svelte').then(m => m.default))
+  const variantSelect = lazy(() => import('../components/ui/Select.svelte').then(m => m.default))
+</script>
+
 <script lang='ts'>
   import type { KeyAction, Variant } from '../rynk'
   import { onDestroy } from 'svelte'
   import Board from '../components/Board.svelte'
-  import EncoderOverlay from '../components/EncoderOverlay.svelte'
   import KeycodeSelect from '../components/KeycodeSelect.svelte'
   import LayerTabs from '../components/LayerTabs.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
-  import Select from '../components/ui/Select.svelte'
   import { drag } from '../lib/drag.svelte'
   import { History } from '../lib/history.svelte'
   import { workspaceBlocked } from '../lib/screens.svelte'
@@ -119,12 +124,24 @@
           onselect={switchLayer}
         />
         {#if variants.length > 1}
-          <Select
-            items={variants.map((v, i) => ({ value: String(i), label: v.name || `Variant ${i}` }))}
-            value={String(variantIndex)}
-            label='Layout variant'
-            onchange={v => onvariant(Number(v))}
-          />
+          {#if variantSelect.current}
+            {@const VariantSelect = variantSelect.current}
+            <VariantSelect
+              items={variants.map((v, i) => ({ value: String(i), label: v.name || `Variant ${i}` }))}
+              value={String(variantIndex)}
+              label='Layout variant'
+              onchange={v => onvariant(Number(v))}
+            />
+          {:else}
+            {#await variantSelect.load() then VariantSelect}
+              <VariantSelect
+                items={variants.map((v, i) => ({ value: String(i), label: v.name || `Variant ${i}` }))}
+                value={String(variantIndex)}
+                label='Layout variant'
+                onchange={v => onvariant(Number(v))}
+              />
+            {/await}
+          {/if}
         {/if}
       </div>
       <div class='history-tools'>
@@ -161,11 +178,22 @@
 </div>
 
 {#if editingEncoder !== null}
-  <EncoderOverlay
-    encoder={editingEncoder}
-    {layer}
-    onclose={() => (editingEncoder = null)}
-  />
+  {#if encoderDialog.current}
+    {@const EncoderDialog = encoderDialog.current}
+    <EncoderDialog
+      encoder={editingEncoder}
+      {layer}
+      onclose={() => (editingEncoder = null)}
+    />
+  {:else}
+    {#await encoderDialog.load() then EncoderDialog}
+      <EncoderDialog
+        encoder={editingEncoder}
+        {layer}
+        onclose={() => (editingEncoder = null)}
+      />
+    {/await}
+  {/if}
 {/if}
 
 <style>

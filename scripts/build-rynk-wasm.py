@@ -34,5 +34,27 @@ print(f"building rynk-wasm from {repo}")
 subprocess.run(["wasm-pack", "build", "--target", "web", "--release", str(repo / "rynk" / "rynk-wasm")], check=True)
 shutil.rmtree(WASM_OUT, ignore_errors=True)
 shutil.copytree(repo / "rynk" / "rynk-wasm" / "pkg", WASM_OUT)
+node_bin = shutil.which("node")
+if node_bin:
+    subprocess.run([
+        node_bin, "-e",
+        (
+            "import('./src/rynk/wasm/rynk_wasm.js').then(async m => {"
+            " const fs = await import('node:fs');"
+            " await m.default({ module_or_path: fs.readFileSync('./src/rynk/wasm/rynk_wasm_bg.wasm') });"
+            " const hid = m.all_hid_keycodes();"
+            " const vals = [...m.hid_keycode_values()];"
+            " const out = ["
+            "  '// Generated from rynk-wasm (rmk-types) for zero-WASM demo startup.',"
+            "  \"import type { HidKeyCode } from '../rynk'\","
+            "  '',"
+            "  `export const STATIC_HID_CODES = '${hid.join(' ')}'.split(' ') as readonly HidKeyCode[]`,"
+            "  `export const STATIC_HID_VALUES = new Uint8Array([${vals.join(', ')}])`,"
+            "  '',"
+            " ].join('\\n');"
+            " fs.writeFileSync('src/lib/static-hid.ts', out);"
+            "})"
+        ),
+    ], cwd=str(ROOT), check=True)
 if temporary:
     shutil.rmtree(repo, ignore_errors=True)

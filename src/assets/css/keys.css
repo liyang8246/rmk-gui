@@ -1,3 +1,29 @@
+/* Key-only variables: not inheriting them keeps every descendant of the board out of their style recalc. */
+@property --key-x { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --key-y { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --key-w { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --key-h { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --offset-x { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --offset-y { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --legend-height { syntax: '<number>'; inherits: false; initial-value: 29; }
+@property --key-width { syntax: '<number>'; inherits: false; initial-value: 49; }
+@property --key-height { syntax: '<number>'; inherits: false; initial-value: 49; }
+@property --key-radius { syntax: '<length>'; inherits: false; initial-value: 10.3px; }
+@property --aim-x { syntax: '*'; inherits: false; }
+@property --aim-y { syntax: '*'; inherits: false; }
+@property --aim-rx { syntax: '*'; inherits: false; }
+@property --aim-ry { syntax: '*'; inherits: false; }
+@property --aim-angle { syntax: '*'; inherits: false; }
+@property --glint { syntax: '*'; inherits: false; }
+@property --rim-angle { syntax: '*'; inherits: false; }
+@property --shine { syntax: '*'; inherits: false; }
+@property --key-shadow { syntax: '*'; inherits: false; }
+@property --key-edge { syntax: '*'; inherits: false; }
+@property --key-top { syntax: '*'; inherits: false; }
+@property --key-side { syntax: '*'; inherits: false; }
+@property --key-end { syntax: '*'; inherits: false; }
+@property --key-ink { syntax: '*'; inherits: false; }
+
 @utility board-space {
   position: relative;
   display: flex;

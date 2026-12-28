@@ -1,12 +1,12 @@
 <script lang='ts'>
   import type { MacroStep, StepKind } from '../lib/macro-editor'
   import type { KeyAction } from '../rynk'
-  import Icon from '@iconify/svelte'
   import { tick } from 'svelte'
   import { flip } from 'svelte/animate'
   import { prefersReducedMotion } from 'svelte/motion'
   import PickerOverlay from '../components/PickerOverlay.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
+  import Icon from '../components/ui/Icon.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import NewRule from '../components/ui/NewRule.svelte'

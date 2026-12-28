@@ -1,6 +1,5 @@
 <script lang='ts'>
-  import Icon from '@iconify/svelte'
-  import { Button as BitsButton } from 'bits-ui'
+  import Icon from './Icon.svelte'
 
   interface Props {
     icon: string
@@ -24,7 +23,8 @@
   }: Props = $props()
 </script>
 
-<BitsButton.Root
+<button
+  type='button'
   class={['desktop-hover desktop-action desktop-icon', active && `
     text-brand-darker
   `, klass]}
@@ -35,4 +35,4 @@
   {onclick}
 >
   <Icon {icon} width={size === 29 ? 17 : Math.round(size * 0.53)} height={size === 29 ? 17 : Math.round(size * 0.53)} />
-</BitsButton.Root>
+</button>

@@ -37,8 +37,9 @@ all = "warn"
 [profile.release]
 opt-level = "s"
 strip = "symbols"
-lto = "thin"
+lto = true
 codegen-units = 1
+panic = "abort"
 
 # Match Rynk's bluest revision for Linux support on Rust 1.100.
 [patch.crates-io]

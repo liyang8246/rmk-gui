@@ -70,6 +70,10 @@
   overflow: clip;
   overflow-clip-margin: 8px;
 }
+:is(.picker-groups, .preset-list, .one-shot-list) .candidate-key {
+  height: 32px;
+  --key-radius: calc(32px * 0.254);
+}
 @utility basic-layout {
   display: flex;
   flex: none;

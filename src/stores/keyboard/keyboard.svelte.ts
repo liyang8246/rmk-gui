@@ -18,7 +18,6 @@ import type {
 import type { KeyboardError } from './errors'
 import type { ConnectionState, KeyboardConfig, KeyboardDevice, KeyboardStatus } from './types'
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow'
-import { match, P } from 'ts-pattern'
 import { validateMacro } from '../../lib/macro-editor'
 import { loadTapHoldProfileIds, referencedProfileIds, saveTapHoldProfileIds, tapHoldProfileId } from '../../lib/morse-profiles'
 import { prepareRestore } from '../../lib/restore'
@@ -263,14 +262,13 @@ class KeyboardStoreClass {
         const event = await client.next_topic()
         if (session.client !== client) break
         if (!session.topicsReady) continue
-        match(event)
-          .with({ LayerChange: P.select() }, (x) => { this.#status!.currentLayer = x })
-          .with({ WpmUpdate: P.select() }, (x) => { this.#status!.wpm = x })
-          .with({ ConnectionChange: P.select() }, (x) => { this.#status!.connectionStatus = x })
-          .with({ SleepState: P.select() }, (x) => { this.#status!.sleepState = x })
-          .with({ LedIndicatorChange: P.select() }, (x) => { this.#status!.ledIndicator = x })
-          .with({ BatteryStatusChange: P.select() }, (x) => { this.#status!.batteryStatus = x })
-          .exhaustive()
+        if ('LayerChange' in event) this.#status!.currentLayer = event.LayerChange
+        else if ('WpmUpdate' in event) this.#status!.wpm = event.WpmUpdate
+        else if ('ConnectionChange' in event) this.#status!.connectionStatus = event.ConnectionChange
+        else if ('SleepState' in event) this.#status!.sleepState = event.SleepState
+        else if ('LedIndicatorChange' in event) this.#status!.ledIndicator = event.LedIndicatorChange
+        else if ('BatteryStatusChange' in event) this.#status!.batteryStatus = event.BatteryStatusChange
+        else event satisfies never
       }
     } catch (e) {
       // next_topic() only rejects when the link dies. A teardown already in

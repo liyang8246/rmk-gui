@@ -1,7 +1,8 @@
 <script lang='ts'>
-  import Icon from '@iconify/svelte'
-  import { RadioGroup } from 'bits-ui'
   import { revealActiveTab } from '../lib/active-tab'
+  import Icon from './ui/Icon.svelte'
+  import RadioGroup from './ui/RadioGroup.svelte'
+  import RadioItem from './ui/RadioItem.svelte'
 
   interface Props {
     count: number
@@ -24,7 +25,7 @@
 
 <div class='layer-tabs'>
   <span class='layer-label'>Layer</span>
-  <RadioGroup.Root
+  <RadioGroup
     class='layer-strip noscroll'
     onmousedown={event => event.preventDefault()}
     orientation='horizontal'
@@ -33,7 +34,7 @@
     bind:value={() => String(layer), v => onselect(Number(v))}
   >
     {#each { length: count } as _, i (i)}
-      <RadioGroup.Item
+      <RadioItem
         class='desktop-tab'
         value={String(i)}
         aria-label='Layer {i}{defaultLayer === i ? ', default' : ''}'
@@ -44,7 +45,7 @@
             <Icon icon='rmk:star' class='default-layer' width={11} height={11} />
           {/if}
         </span>
-      </RadioGroup.Item>
+      </RadioItem>
     {/each}
-  </RadioGroup.Root>
+  </RadioGroup>
 </div>

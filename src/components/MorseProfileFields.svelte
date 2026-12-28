@@ -1,7 +1,7 @@
 <script lang='ts'>
   import type { MorseMode, MorseProfile } from '../rynk'
-  import Icon from '@iconify/svelte'
   import FieldRow from './ui/FieldRow.svelte'
+  import Icon from './ui/Icon.svelte'
   import Select from './ui/Select.svelte'
 
   interface Props {

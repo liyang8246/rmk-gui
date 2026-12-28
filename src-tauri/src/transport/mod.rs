@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use tauri::State;
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request, Response};
 use tokio::sync::{mpsc, Mutex, oneshot};
 use uuid::Uuid;
 
@@ -72,14 +72,39 @@ pub async fn spawn_session<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
-    let (cmd_tx, cmd_rx) = mpsc::channel::<SessionCmd>(64);
-    let (data_tx, data_rx) = mpsc::channel::<Vec<u8>>(64);
+    let (cmd_tx, cmd_rx) = mpsc::channel::<SessionCmd>(16);
+    let (data_tx, data_rx) = mpsc::channel::<Vec<u8>>(16);
     tokio::spawn(pump(cmd_rx, data_tx));
     insert_session(&sessions, cmd_tx, data_rx).await
 }
 
 #[tauri::command]
-pub async fn rynk_send(session: String, data: Vec<u8>, sessions: State<'_, Sessions>) -> Result<(), String> {
+pub async fn rynk_send(request: Request<'_>, sessions: State<'_, Sessions>) -> Result<(), String> {
+    let (session, data) = match request.body() {
+        InvokeBody::Raw(bytes) => {
+            let id = request
+                .headers()
+                .get("x-rynk-session")
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| "missing x-rynk-session header".to_string())?;
+            (id.to_owned(), bytes.clone())
+        }
+        InvokeBody::Json(value) => {
+            let id = value
+                .get("session")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "missing session".to_string())?;
+            let bytes = value
+                .get("data")
+                .and_then(|v| v.as_array())
+                .ok_or_else(|| "missing data".to_string())?
+                .iter()
+                .map(|b| b.as_u64().and_then(|n| u8::try_from(n).ok()))
+                .collect::<Option<Vec<u8>>>()
+                .ok_or_else(|| "invalid byte in data".to_string())?;
+            (id.to_owned(), bytes)
+        }
+    };
     let cmd_tx = { sessions.lock().await.get(&session).map(|s| s.cmd_tx.clone()) };
     match cmd_tx {
         Some(tx) => {
@@ -108,30 +133,30 @@ async fn recv_batch(rx: &mut mpsc::Receiver<Vec<u8>>, framed: bool) -> Vec<u8> {
 }
 
 #[tauri::command]
-pub async fn rynk_recv(session: String, sessions: State<'_, Sessions>) -> Result<Vec<u8>, String> {
+pub async fn rynk_recv(session: String, sessions: State<'_, Sessions>) -> Result<Response, String> {
     let data_rx = { sessions.lock().await.get(&session).map(|s| s.data_rx.clone()) };
     match data_rx {
-        Some(rx) => Ok(recv_batch(&mut *rx.lock().await, false).await),
-        None => Ok(Vec::new()),
+        Some(rx) => Ok(Response::new(recv_batch(&mut *rx.lock().await, false).await)),
+        None => Ok(Response::new(Vec::new())),
     }
 }
 
 #[tauri::command]
 pub async fn rynk_stream(
     session: String,
-    channel: Channel<Vec<u8>>,
+    channel: Channel<InvokeResponseBody>,
     count: u8,
     sessions: State<'_, Sessions>,
 ) -> Result<(), String> {
     let rx = sessions.lock().await.get(&session).map(|s| s.data_rx.clone());
     let Some(rx) = rx else {
-        return channel.send(Vec::new()).map_err(|e| e.to_string());
+        return channel.send(InvokeResponseBody::Raw(Vec::new())).map_err(|e| e.to_string());
     };
     let mut rx = rx.lock().await;
     for _ in 0..count {
         let data = recv_batch(&mut rx, true).await;
         let closed = data.is_empty();
-        channel.send(data).map_err(|e| e.to_string())?;
+        channel.send(InvokeResponseBody::Raw(data)).map_err(|e| e.to_string())?;
         if closed {
             break;
         }
