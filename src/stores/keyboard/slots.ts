@@ -1,5 +1,5 @@
 import type { Fork, Morse, StateBits } from '../../rynk'
-import { NO_MODIFIERS } from '../../lib/keycode'
+import { NO_MODIFIERS } from '../../lib/action-eq'
 
 export function emptyMorse(): Morse {
   return {

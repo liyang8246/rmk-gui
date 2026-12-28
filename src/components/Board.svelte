@@ -1,12 +1,85 @@
-<script lang='ts'>
+<script module lang='ts'>
   import type { DeviceCapabilities, KeyAction, Variant } from '../rynk'
-  import { onDestroy, untrack } from 'svelte'
   import { keyGlyph } from '../lib/icons'
-  import { aimKeyNode } from '../lib/key-reflection'
   import { keyActionText } from '../lib/keycode'
-  import { variantBounds } from '../lib/layout'
   import { capLegend } from '../lib/legend'
   import { tapHoldProfileId } from '../lib/morse-profiles'
+
+  interface KeyMeta {
+    profileId: number | undefined
+    legend: ReturnType<typeof capLegend>
+    transparent: boolean
+    main: string
+    detail: string | undefined
+    iconSize: number
+    glyph: ReturnType<typeof keyGlyph> | undefined
+    legendHeight: number
+    ariaLabel: string
+    sign: true | undefined
+    role: 'hold' | 'chord' | undefined
+    isWord: boolean
+    isLong: boolean
+  }
+
+  const stringMetaCache: Record<string, KeyMeta> = Object.create(null)
+  const objectMetaCache = new WeakMap<object, Record<number, KeyMeta>>()
+
+  function buildKeyMeta(action: KeyAction, caps?: DeviceCapabilities): KeyMeta {
+    const profileId = tapHoldProfileId(action)
+    const legend = capLegend(action, caps)
+    const transparent = action === 'Transparent' || action === 'No'
+    const macro = legend.tag ? null : /^Macro (\d+)$/.exec(legend.main)
+    const main = macro ? 'Macro' : legend.main
+    const detail = macro?.[1] ?? legend.tag
+    const iconSize = legend.tag?.startsWith('Hold ') ? 16 : legend.main === 'Space' ? 22 : legend.icon?.startsWith('rmk:arrow') ? 17 : 21
+    const glyph = legend.icon ? keyGlyph(legend.icon) : undefined
+    const legendHeight = profileId !== undefined ? 54 : legend.tag ? 40 : 29
+    const text = keyActionText(action)
+    return {
+      profileId,
+      legend,
+      transparent,
+      main,
+      detail,
+      iconSize,
+      glyph,
+      legendHeight,
+      ariaLabel: profileId === undefined ? text : `${text}, Profile ${profileId}`,
+      sign: legend.icon?.startsWith('rmk:key-') ? true : undefined,
+      role: detail?.startsWith('Hold ') ? 'hold' : detail?.startsWith('+ ') ? 'chord' : undefined,
+      isWord: main.length > 1,
+      isLong: main.length > 6 || legend.main === 'Caps Word',
+    }
+  }
+
+  function getKeyMeta(action: KeyAction, caps?: DeviceCapabilities): KeyMeta {
+    if (typeof action === 'string') {
+      let cached = stringMetaCache[action]
+      if (!cached) {
+        cached = buildKeyMeta(action, caps)
+        stringMetaCache[action] = cached
+      }
+      return cached
+    }
+    const bleKey = caps?.num_ble_profiles ?? -1
+    let byCaps = objectMetaCache.get(action)
+    let cached = byCaps?.[bleKey]
+    if (!cached) {
+      cached = buildKeyMeta(action, caps)
+      if (!byCaps) {
+        byCaps = Object.create(null) as Record<number, KeyMeta>
+        objectMetaCache.set(action, byCaps)
+      }
+      byCaps[bleKey] = cached
+    }
+    return cached
+  }
+</script>
+
+<script lang='ts'>
+  import { onDestroy, untrack } from 'svelte'
+  import { aimKeyNode } from '../lib/key-reflection'
+  import { variantBounds } from '../lib/layout'
 
   interface Props {
     variant: Variant
@@ -52,6 +125,7 @@
   const originY = $derived(bounds.y - height / 2 + (tilted ? 0.45 / pitch : 0))
   const positions = $derived(variant.keys.map(({ row, col }) => `${row},${col}`))
   const actions = $derived(variant.keys.map<KeyAction>(key => layer[key.row]?.[key.col] ?? 'Transparent'))
+  const metas = $derived(actions.map(action => getKeyMeta(action, caps)))
 
   function computeUnit(w: number, h: number): number {
     if (!w || !h || !bounds.w || !fitHeight) return 0
@@ -147,19 +221,6 @@
   }
 
   onDestroy(() => clearTimeout(releaseLayer))
-
-  function keyMeta(action: KeyAction) {
-    const profileId = tapHoldProfileId(action)
-    const legend = capLegend(action, caps)
-    const transparent = action === 'Transparent' || action === 'No'
-    const macro = legend.tag ? null : /^Macro (\d+)$/.exec(legend.main)
-    const main = macro ? 'Macro' : legend.main
-    const detail = macro?.[1] ?? legend.tag
-    const iconSize = legend.tag?.startsWith('Hold ') ? 16 : legend.main === 'Space' ? 22 : legend.icon?.startsWith('rmk:arrow') ? 17 : 21
-    const glyph = legend.icon ? keyGlyph(legend.icon) : undefined
-    const legendHeight = profileId !== undefined ? 54 : legend.tag ? 40 : 29
-    return { profileId, legend, transparent, main, detail, iconSize, glyph, legendHeight }
-  }
 </script>
 
 <div
@@ -185,10 +246,9 @@
       style:--unit={baseUnit}
       style:--key-gap={Math.min(gap, baseUnit / 4)}
     >
-      {#each actions as action, idx (positions[idx])}
+      {#each metas as meta, idx (positions[idx])}
         {@const key = variant.keys[idx]!}
         {@const position = positions[idx]!}
-        {@const meta = keyMeta(action)}
         {@const isSelected = selected?.row === key.row && selected?.col === key.col}
         {@const isPressed = pressed?.has(position) ?? false}
         {@const isDragOver = dragOver === position}
@@ -202,19 +262,19 @@
           style:--key-y={key.rect.y - originY}
           style:--key-w={key.rect.w !== 1 ? key.rect.w : undefined}
           style:--key-h={key.rect.h !== 1 ? key.rect.h : undefined}
-          style:--key-rotation='{key.r}deg'
+          style:--key-rotation={key.r ? `${key.r}deg` : undefined}
           style:--legend-height={meta.legendHeight !== 29 ? meta.legendHeight : undefined}
-          style:z-index={isSelected ? 3 : key.r ? 2 : 1}
+          style:z-index={isSelected ? 3 : key.r ? 2 : undefined}
           data-ki={idx}
-          data-sign={meta.legend.icon?.startsWith('rmk:key-') || undefined}
+          data-sign={meta.sign}
           data-rotation={key.r || undefined}
           data-legend={meta.legend.main}
           data-profile={meta.profileId}
           data-side={meta.legend.side}
-          data-role={meta.detail?.startsWith('Hold ') ? 'hold' : meta.detail?.startsWith('+ ') ? 'chord' : undefined}
+          data-role={meta.role}
           data-state={state}
           type='button'
-          aria-label={meta.profileId === undefined ? keyActionText(action) : `${keyActionText(action)}, Profile ${meta.profileId}`}
+          aria-label={meta.ariaLabel}
           data-drop={isDragOver || undefined}
           data-live={isPressed || undefined}
           aria-pressed={isSelected}
@@ -225,7 +285,7 @@
                 <path d={meta.glyph.path} transform={meta.glyph.transform} stroke-width={meta.glyph.strokeWidth} />
               </svg>
             {:else}
-              <span class={['key-letter', meta.main.length > 1 && 'key-word', (meta.main.length > 6 || meta.legend.main === 'Caps Word') && `
+              <span class={['key-letter', meta.isWord && 'key-word', meta.isLong && `
                 key-long
               `]}>{meta.main}</span>
             {/if}
@@ -254,19 +314,19 @@
             style:--key-h={key.rect2.h !== 1 ? key.rect2.h : undefined}
             style:--offset-x={key.rect2.x - key.rect.x}
             style:--offset-y={key.rect2.y - key.rect.y}
-            style:--key-rotation='{key.r}deg'
+            style:--key-rotation={key.r ? `${key.r}deg` : undefined}
             style:--legend-height={meta.legendHeight !== 29 ? meta.legendHeight : undefined}
-            style:z-index={isSelected ? 3 : key.r ? 2 : 1}
+            style:z-index={isSelected ? 3 : key.r ? 2 : undefined}
             data-ki={idx}
-            data-sign={meta.legend.icon?.startsWith('rmk:key-') || undefined}
+            data-sign={meta.sign}
             data-rotation={key.r || undefined}
             data-legend={meta.legend.main}
             data-profile={meta.profileId}
             data-side={meta.legend.side}
-            data-role={meta.detail?.startsWith('Hold ') ? 'hold' : meta.detail?.startsWith('+ ') ? 'chord' : undefined}
+            data-role={meta.role}
             data-state={state}
             type='button'
-            aria-label={meta.profileId === undefined ? keyActionText(action) : `${keyActionText(action)}, Profile ${meta.profileId}`}
+            aria-label={meta.ariaLabel}
             data-drop={isDragOver || undefined}
             data-live={isPressed || undefined}
             tabindex={-1}

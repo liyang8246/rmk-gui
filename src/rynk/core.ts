@@ -1,4 +1,5 @@
 import type { ConnectionStatus, ProtocolVersion } from './wasm/rynk_wasm.js'
+import { transportError, withDeadline } from './deadline'
 
 export interface JsByteLink {
   send: (frame: Uint8Array) => Promise<void>
@@ -85,29 +86,7 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
   return c
 }
 
-/// `toKeyboardError` keys off the name, so a silent device reads as a dead link
-/// rather than an unknown fault.
-function transportError(message: string): Error {
-  const e = new Error(message)
-  e.name = 'TransportError'
-  return e
-}
-
-/// Rejects with a TransportError once `ms` elapse without `promise` settling.
-export async function withDeadline<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_res, rej) => {
-        timer = setTimeout(() => rej(transportError(message)), ms)
-      }),
-    ])
-  }
-  finally {
-    clearTimeout(timer)
-  }
-}
+export { withDeadline }
 
 class KeyboardNotReady extends Error {}
 

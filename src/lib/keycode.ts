@@ -210,16 +210,7 @@ export const MOD_FLAGS = [
   ['right_gui', 'RG', 'Right GUI'],
 ] as const satisfies readonly (readonly [keyof ModifierCombination, string, string])[]
 
-export const NO_MODIFIERS: ModifierCombination = {
-  left_ctrl: false,
-  left_shift: false,
-  left_alt: false,
-  left_gui: false,
-  right_ctrl: false,
-  right_shift: false,
-  right_alt: false,
-  right_gui: false,
-}
+export { NO_MODIFIERS, sameAction, sameKeyAction } from './action-eq'
 
 export function modifierLabel(mods: ModifierCombination): string {
   const on = MOD_FLAGS.filter(([flag]) => mods[flag]).map(([, name]) => name)
@@ -292,60 +283,6 @@ export function keyActionLabel(action: KeyAction): KeyLabel {
   if ('TapHold' in action) return { main: actionLabel(action.TapHold[0]), sub: actionLabel(action.TapHold[1]) }
   if ('Morse' in action) return { main: `Morse ${action.Morse}`, sub: 'morse' }
   return action satisfies never
-}
-
-function sameMods(a: ModifierCombination, b: ModifierCombination): boolean {
-  return a.left_ctrl === b.left_ctrl
-    && a.left_shift === b.left_shift
-    && a.left_alt === b.left_alt
-    && a.left_gui === b.left_gui
-    && a.right_ctrl === b.right_ctrl
-    && a.right_shift === b.right_shift
-    && a.right_alt === b.right_alt
-    && a.right_gui === b.right_gui
-}
-
-function sameKeyCode(a: KeyCode, b: KeyCode): boolean {
-  if (a === b) return true
-  if ('Hid' in a) return 'Hid' in b && a.Hid === b.Hid
-  if ('Consumer' in a) return 'Consumer' in b && a.Consumer === b.Consumer
-  if ('SystemControl' in a) return 'SystemControl' in b && a.SystemControl === b.SystemControl
-  return false
-}
-
-export function sameAction(a: Action, b: Action): boolean {
-  if (a === b) return true
-  if (typeof a !== 'object' || typeof b !== 'object') return false
-  if ('Key' in a) return 'Key' in b && sameKeyCode(a.Key, b.Key)
-  if ('Modifier' in a) return 'Modifier' in b && sameMods(a.Modifier, b.Modifier)
-  if ('KeyWithModifier' in a) return 'KeyWithModifier' in b && a.KeyWithModifier[0] === b.KeyWithModifier[0] && sameMods(a.KeyWithModifier[1], b.KeyWithModifier[1])
-  if ('LayerOn' in a) return 'LayerOn' in b && a.LayerOn === b.LayerOn
-  if ('LayerOnWithModifier' in a) return 'LayerOnWithModifier' in b && a.LayerOnWithModifier[0] === b.LayerOnWithModifier[0] && sameMods(a.LayerOnWithModifier[1], b.LayerOnWithModifier[1])
-  if ('LayerOff' in a) return 'LayerOff' in b && a.LayerOff === b.LayerOff
-  if ('LayerToggle' in a) return 'LayerToggle' in b && a.LayerToggle === b.LayerToggle
-  if ('DefaultLayer' in a) return 'DefaultLayer' in b && a.DefaultLayer === b.DefaultLayer
-  if ('LayerToggleOnly' in a) return 'LayerToggleOnly' in b && a.LayerToggleOnly === b.LayerToggleOnly
-  if ('TriggerMacro' in a) return 'TriggerMacro' in b && a.TriggerMacro === b.TriggerMacro
-  if ('OneShotLayer' in a) return 'OneShotLayer' in b && a.OneShotLayer === b.OneShotLayer
-  if ('OneShotModifier' in a) return 'OneShotModifier' in b && sameMods(a.OneShotModifier, b.OneShotModifier)
-  if ('OneShotKey' in a) return 'OneShotKey' in b && a.OneShotKey === b.OneShotKey
-  if ('Light' in a) return 'Light' in b && a.Light === b.Light
-  if ('KeyboardControl' in a) return 'KeyboardControl' in b && a.KeyboardControl === b.KeyboardControl
-  if ('Special' in a) return 'Special' in b && a.Special === b.Special
-  if ('User' in a) return 'User' in b && a.User === b.User
-  if ('PersistentDefaultLayer' in a) return 'PersistentDefaultLayer' in b && a.PersistentDefaultLayer === b.PersistentDefaultLayer
-  if ('Steno' in a) return 'Steno' in b && a.Steno === b.Steno
-  return false
-}
-
-export function sameKeyAction(a: KeyAction | undefined, b: KeyAction | undefined): boolean {
-  if (a === b) return true
-  if (typeof a !== 'object' || typeof b !== 'object') return false
-  if ('Single' in a) return 'Single' in b && sameAction(a.Single, b.Single)
-  if ('Tap' in a) return 'Tap' in b && sameAction(a.Tap, b.Tap)
-  if ('Morse' in a) return 'Morse' in b && a.Morse === b.Morse
-  if ('TapHold' in a) return 'TapHold' in b && a.TapHold[2] === b.TapHold[2] && sameAction(a.TapHold[0], b.TapHold[0]) && sameAction(a.TapHold[1], b.TapHold[1])
-  return false
 }
 
 function modifierNames(mods: ModifierCombination) {

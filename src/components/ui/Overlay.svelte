@@ -5,6 +5,7 @@
   import Dialog from './Dialog.svelte'
   import Icon from './Icon.svelte'
   import IconBtn from './IconBtn.svelte'
+  import '../../assets/css/secondary.css'
 
   interface Props {
     title: string

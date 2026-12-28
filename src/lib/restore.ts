@@ -3,9 +3,9 @@ import type { Action, DeviceCapabilities, KeyAction, LayoutInfo, MacroOp } from 
 import type { KeyboardConfig } from '../stores/keyboard/types'
 import type { KeyboardBackup } from './backup'
 import { err, ok } from 'neverthrow'
+import { sameAction } from './action-eq'
 import { matchBackupLayout } from './backup'
-import { sameAction } from './keycode'
-import { validateMacro } from './macro-editor'
+import { validateMacro } from './macro-validate'
 
 function sameMacroOp(a: MacroOp, b: MacroOp): boolean {
   if (a === b) return true

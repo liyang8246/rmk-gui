@@ -66,7 +66,7 @@
   async function readBackup(file: File) {
     try {
       const backup = parseBackup(await file.text())
-      const preview = keyboardStore.previewImport(backup)
+      const preview = await keyboardStore.previewImport(backup)
       if (preview.isErr()) {
         toast.error('Cannot restore backup', preview.error)
         return

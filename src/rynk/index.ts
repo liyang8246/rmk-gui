@@ -1,8 +1,7 @@
+import type { JsByteLink } from './core'
 import type { TauriByteLink } from './tauri'
 import type { WebHidLink, WebUsbLink } from './web'
 import { isTauri } from '@tauri-apps/api/core'
-import { closeAllSessions, connectBle, connectTcp, connectUsb, discoverBle, discoverTcp, discoverUsb } from './tauri'
-import { grantedHidDevices, grantedUsbDevices, hidLabel, openHid, openUsb, usbLabel } from './web'
 
 export type ByteLink = TauriByteLink | WebUsbLink | WebHidLink
 
@@ -36,12 +35,36 @@ function browserId(device: USBDevice | HIDDevice): string {
   return id
 }
 
+export function canUseWebHid(): boolean {
+  return typeof navigator !== 'undefined' && 'hid' in navigator
+}
+
+export function canUseWebUsb(): boolean {
+  return typeof navigator !== 'undefined' && 'usb' in navigator
+}
+
+export async function requestHidDevice(): Promise<HIDDevice> {
+  const { requestHidDevice: request } = await import('./web')
+  return request()
+}
+
+export async function requestUsbDevice(): Promise<USBDevice> {
+  const { requestUsbDevice: request } = await import('./web')
+  return request()
+}
+
+export async function closeAllSessions(): Promise<void> {
+  if (!isTauri()) return
+  const { closeAllSessions: close } = await import('./tauri')
+  return close()
+}
+
 /// Devices reachable without a user gesture. Native builds enumerate the
-/// transports directly; the browser offers what the user has already granted —
-/// both APIs list that, so a granted USB keyboard and a granted HID device
-/// appear alike. Names come straight off the USB descriptors.
+/// transports directly; the browser offers what the user has already granted.
 export async function discover(): Promise<TransportInfo[]> {
   if (!isTauri()) {
+    if (!canUseWebUsb() && !canUseWebHid()) return []
+    const { grantedHidDevices, grantedUsbDevices, hidLabel, openHid, openUsb, usbLabel } = await import('./web')
     const [usbs, hids] = await Promise.all([grantedUsbDevices(), grantedHidDevices()])
     return [
       ...usbs.map(device => ({
@@ -64,6 +87,7 @@ export async function discover(): Promise<TransportInfo[]> {
       })),
     ]
   }
+  const { connectBle, connectTcp, connectUsb, discoverBle, discoverTcp, discoverUsb } = await import('./tauri')
   const [usbs, bles, tcps] = await Promise.all([
     discoverUsb().catch(() => []),
     discoverBle().catch(() => []),
@@ -81,8 +105,19 @@ export async function discover(): Promise<TransportInfo[]> {
   ]
 }
 
-export { connectClient, keycodeTables, withDeadline } from './core'
+export async function connectClient(
+  link: JsByteLink,
+  options?: Parameters<typeof import('./core')['connectClient']>[1],
+) {
+  const { connectClient: connect } = await import('./core')
+  return connect(link, options)
+}
+
+export async function keycodeTables(wasm?: BufferSource) {
+  const { keycodeTables: load } = await import('./core')
+  return load(wasm)
+}
+
 export type { JsByteLink } from './core'
-export { closeAllSessions }
+export { withDeadline } from './deadline'
 export type * from './wasm/rynk_wasm.js'
-export { canUseWebHid, canUseWebUsb, requestHidDevice, requestUsbDevice } from './web'

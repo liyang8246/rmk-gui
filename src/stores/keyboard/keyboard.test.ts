@@ -1130,7 +1130,7 @@ describe('import', () => {
     file.config.forks = []
     const backup = parseBackup(JSON.stringify(file))
     client.calls.length = 0
-    const preview = keyboardStore.previewImport(backup)._unsafeUnwrap()
+    const preview = (await keyboardStore.previewImport(backup))._unsafeUnwrap()
     expect(preview).toEqual(expect.arrayContaining([
       expect.stringMatching(/combo 1.*triggers/i),
       expect.stringMatching(/morse slot 0.*patterns/i),

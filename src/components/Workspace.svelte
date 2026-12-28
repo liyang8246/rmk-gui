@@ -35,11 +35,14 @@
   import { restoreDialogFocus } from '../lib/dialog-focus'
   import { renderVariants } from '../lib/layout'
   import { screens } from '../lib/screens.svelte'
+  import { preloadToaster } from '../lib/Toaster.svelte'
   import Connect from '../pages/Connect.svelte'
   import Keymap from '../pages/Keymap.svelte'
   import Tester from '../pages/Tester.svelte'
   import { deviceStore, keyboardStore } from '../stores'
   import Sidebar from './Sidebar.svelte'
+  import '../assets/css/workspace.css'
+  import '../lib/extra-icons'
 
   let { method = $bindable() }: { method: ConnectionMethod } = $props()
   let layer = $state(0)
@@ -59,6 +62,7 @@
 
   if (keyboardStore.isDemo) catalog.loadDemo()
   else void catalog.load()
+  preloadToaster()
 
   onDestroy(() => {
     screens.profileTrigger = undefined

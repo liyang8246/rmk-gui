@@ -1,0 +1,212 @@
+/* Key-only variables: not inheriting them keeps every descendant of the board out of their style recalc. */
+@property --key-x { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --key-y { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --key-w { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --key-h { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --offset-x { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --offset-y { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --legend-height { syntax: '<number>'; inherits: false; initial-value: 29; }
+@property --key-width { syntax: '<number>'; inherits: false; initial-value: 49; }
+@property --key-height { syntax: '<number>'; inherits: false; initial-value: 49; }
+
+@utility board-space {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  contain: style;
+}
+
+@utility physical-key { position: absolute; }
+
+/* Resizing updates the board's unit once, leaving each key's coordinates in layout units. */
+.physical-key {
+  --key-width: max(1, var(--key-w) * var(--unit) - var(--key-gap));
+  --key-height: max(1, var(--key-h) * var(--unit) - var(--key-gap));
+  --key-radius: calc(min(var(--key-width), var(--key-height)) * 0.258px);
+  --key-scale: min(1, var(--key-width) / 49, var(--key-height) / var(--legend-height));
+  z-index: 1;
+  left: calc(var(--key-x) * var(--unit) * 1px);
+  top: calc(var(--key-y) * var(--unit) * 1px);
+  width: calc(var(--key-width) * 1px);
+  height: calc(var(--key-height) * 1px);
+  transform: translate(-50%, -50%) rotate(var(--key-rotation, 0deg))
+    translate(calc(var(--offset-x, 0) * var(--unit) * 1px), calc(var(--offset-y, 0) * var(--unit) * 1px));
+}
+@utility key-engraving {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+  gap: 1.5px;
+  max-width: 94%;
+  pointer-events: none;
+  & svg { display: block; flex: none; overflow: visible; stroke-width: 1.7; }
+}
+.key-surface[data-sign] .key-engraving svg { color: #343a41; }
+.key-surface[data-sign] svg path { vector-effect: non-scaling-stroke; }
+.physical-key .key-engraving { position: relative; width: 94%; zoom: var(--key-scale); }
+.physical-key:is([data-role=hold],[data-role=chord]) .key-detail { font-size: 10px; line-height: 1.05; letter-spacing: -0.01em; }
+.physical-key[data-role=chord] .key-letter { font-size: 15px; }
+.physical-key[data-profile] > .key-engraving { transform: translateY(-5px); }
+@utility key-letter { display: flex; align-items: center; justify-content: center; font-size: 17.75px; font-weight: 510; line-height: 18.82px; letter-spacing: -0.015em; }
+@utility key-word { font-size: 13px; font-weight: 500; letter-spacing: normal; line-height: 13.78px; }
+@utility key-long {
+  font-size: 11.5px;
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-height: 1.12;
+}
+@utility key-detail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 11.55px;
+  font-weight: 400;
+  color: var(--label-ink);
+  & small { font-size: 0.9em; }
+}
+@utility key-profile {
+  position: absolute;
+  inset: auto 4px 6px;
+  z-index: 2;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  color: var(--label-ink);
+  font: 450 9.5px/12px var(--font-sans);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  pointer-events: none;
+  zoom: var(--key-scale);
+}
+@utility tested-dot {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  width: 4px;
+  height: 4px;
+  opacity: 0.78;
+  border-radius: 50%;
+  background: var(--rmk-accent);
+}
+.key-engraving:has(.key-word, .key-detail) .tested-dot { bottom: calc(100% + 1px); right: 2px; }
+@utility key-side {
+  position: absolute;
+  top: 5px;
+  color: #515862;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.12;
+  pointer-events: none;
+}
+[data-side='L'] .key-side { left: 7px; }
+[data-side='R'] .key-side { right: 7px; }
+.candidate-key .key-side, .rule-key .key-side { top: 3px; font-size: 9px; }
+:is(.candidate-key,.rule-key)[data-side='L'] .key-side { left: 5px; }
+:is(.candidate-key,.rule-key)[data-side='R'] .key-side { right: 5px; }
+[data-legend='J'] .key-letter { position: relative; left: -0.25px; }
+.candidate-key[data-legend='J'] .key-letter { left: -0.13px; }
+@utility candidate-key {
+  width: 33px;
+  height: 33px;
+  --key-radius: calc(33px * 0.254);
+  font-size: 12.5px;
+  --key-shadow: 0 0.6px 2.4px rgb(33 43 57 / 10%);
+}
+.desktop-docked-picker .candidate-key {
+  --key-edge: #e3e3e3;
+  --key-shadow: 0 0.4px 1.6px rgb(42 42 42 / 6%);
+}
+/* WebKit rasterizes another inset shadow for every idle key, even for a one-pixel rim. */
+@supports (font: -apple-system-body) {
+  @media (min-resolution: 2dppx) and (forced-colors: none) {
+    .candidate-key[data-state='rest']:not(:hover, :active, :focus-visible) {
+      box-shadow: var(--key-shadow);
+      outline: 0.5px solid var(--key-edge, #dce4eb);
+      outline-offset: -0.5px;
+    }
+  }
+}
+.candidate-key .key-letter { font-size: 12.5px; font-weight: 445; line-height: 13.25px; letter-spacing: normal; }
+.candidate-key .key-word { font-size: 11.5px; line-height: 12.19px; }
+.candidate-key[data-side] .key-word { font-weight: 470; }
+.candidate-key .key-engraving svg { stroke-width: 1.65; }
+.candidate-key[data-side] .key-engraving { transform: translateY(2px); }
+.physical-key[data-legend=';'] .key-letter { transform: translateY(-1.8px); }
+.physical-key[data-legend=','] .key-letter { transform: translateY(-4.6px); }
+.physical-key[data-legend='.'] .key-letter { transform: translateY(-4px); }
+.candidate-key[data-legend=';'] .key-letter { transform: translateY(-1.75px); }
+.candidate-key[data-legend=','] .key-letter { transform: translateY(-3.25px); }
+.candidate-key[data-legend='.'] .key-letter { transform: translateY(-2.5px); }
+.candidate-key[data-legend='`'] .key-letter { transform: translateY(3.3px); }
+.candidate-key[data-legend="'"] .key-letter { transform: translateY(2.1px); }
+.candidate-key[data-legend='*'] .key-letter { transform: translateY(2.2px); }
+.candidate-key .key-detail { font-size: 10px; line-height: 10.5px; }
+.key-surface:is([data-state='target'],[data-state='match'],[data-drop]) :is(.key-engraving, .key-detail, .key-side, svg) {
+  color: var(--state-ink);
+}
+
+@utility key-parameter {
+  --key-rim: 0.5px;
+  --key-radius: 7px;
+  transition: --key-depth 200ms var(--hover-easing), --key-light 200ms var(--hover-easing);
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--key-radius);
+  color: var(--label-ink);
+  font: 500 12px/16px var(--font-sans);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .board-space:is([data-over-keys], [data-retain-layer]) {
+    transform: translateZ(0);
+
+    & .physical-key { isolation: isolate; }
+
+    /* Reserve the rim while crossing the board so only the paint changes between keys. */
+    & .physical-key:where([data-state='rest']:not(:hover,:active,[data-drop]))::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      border: 1px solid transparent;
+    }
+  }
+}
+
+.key-parameter[aria-pressed='true'] { --key-rim: 1px; }
+.key-parameter:enabled:active { transition: none; }
+:where(.desktop-docked-picker) .candidate-key[data-state='rest']:enabled:active { --key-face: var(--selected-face); }
+.key-parameter[aria-pressed='false'] { --key-face: #f9fafb; color: #222a33; }
+
+.dark .physical-key {
+  --key-face: linear-gradient(calc(158deg - var(--key-rotation, 0deg)), #3c434c, #323840 58%, #353c45);
+  --key-shadow: inset 0 1px 0.5px #ffffff13, 0 1px 1.5px #06090d66, 0 3px 6px -2px #090c1166;
+}
+.dark .desktop-docked-picker .candidate-key {
+  --key-edge: #ffffff17;
+  --key-shadow: inset 0 1px 0.5px #ffffff0d, 0 1px 1.5px #090d144d;
+}
+.dark .key-side { color: var(--label-ink); }
+.dark .physical-key[data-live] { --key-rim: 2px; }
+.dark .tested-dot { background: var(--accent-line); }
+.dark .key-parameter[aria-pressed=false] { color: var(--control-ink); }
+
+.rule-key[aria-disabled=true] { pointer-events: none; }
+
+.physical-key[data-legend='Caps Word'] .key-long { font-size: 10.75px; }
+.key-surface[data-sign]:is([data-state='target'], [data-state='match'], [data-drop]) .key-engraving svg { color: var(--state-ink); }
+.dark .key-surface[data-sign] .key-engraving svg { color: inherit; }

@@ -7,7 +7,6 @@
 <script lang='ts'>
   import type { ConnectionMethod } from './pages/Connect.svelte'
   import { tick } from 'svelte'
-  import { prefersReducedMotion } from 'svelte/motion'
   import { macTitlebar } from './lib/titlebar'
   import Toaster from './lib/Toaster.svelte'
   import Connect from './pages/Connect.svelte'
@@ -32,7 +31,7 @@
       if (!next) return
       const nextStack = next.querySelector('.connect-stack')
       if (nextStack) nextStack.scrollTop = scrollTop
-      if (prefersReducedMotion.current) return
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
       const after = next.getBoundingClientRect()
       const dx = before.left - after.left + (before.width - after.width) / 2
       const dy = before.top - after.top
