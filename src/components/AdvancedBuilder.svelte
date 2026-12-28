@@ -3,7 +3,7 @@
   import type { ProfileView } from '../lib/screens.svelte'
   import type { Action, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
   import { asAction } from '../lib/keycatalog'
-  import { actionName, NO_MODIFIERS } from '../lib/keycode'
+  import { actionName, NO_MODIFIERS, sameKeyAction } from '../lib/keycode'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { basicExtras, pickerLabel, pickerWidth, slotKeys } from '../lib/picker-groups'
   import { screens } from '../lib/screens.svelte'
@@ -44,7 +44,7 @@
   let pair = $derived({ target, binding, tap: tapHold?.[0], hold: tapHold?.[1], profile: tapHold?.[2] ?? DEFAULT_PROFILE })
   const { tap, hold, profile } = $derived(pair)
   const selected = $derived(slot === 'tap' ? tap : hold)
-  const current = $derived(!showCurrent || selected === undefined ? undefined : JSON.stringify(selected === 'No' ? 'No' : { Single: selected }))
+  const current = $derived<KeyAction | undefined>(!showCurrent || selected === undefined ? undefined : (selected === 'No' ? 'No' : { Single: selected }))
   const profiles = $derived.by(() => {
     const ids = [...keyboardStore.tapHoldProfileIds]
     if (profile !== DEFAULT_PROFILE && !ids.includes(profile)) ids.push(profile)
@@ -120,7 +120,7 @@
         highlight={query}
         current={kind === 'modifiers'
           ? currentHid !== undefined && entry.hid === currentHid
-          : current !== undefined && current === JSON.stringify(entry.action)}
+          : current !== undefined && sameKeyAction(current, entry.action)}
         height={kind === 'tap-hold' ? 28 : 32}
         width={modifier ? 59 : pickerWidth(label)}
         action={entry.action}

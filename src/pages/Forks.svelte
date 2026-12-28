@@ -1,11 +1,10 @@
 <script lang='ts'>
   import type { Fork, KeyAction, ModifierCombination } from '../rynk'
-  import Icon from '@iconify/svelte'
-  import { Popover } from 'bits-ui'
   import ModifierChips from '../components/ModifierChips.svelte'
   import PickerOverlay from '../components/PickerOverlay.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
+  import Icon from '../components/ui/Icon.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import NewRule from '../components/ui/NewRule.svelte'
@@ -23,6 +22,15 @@
 
   let picking = $state<{ slot: number, field: Field } | null>(null)
   let draft = $state<number | null>(null)
+  let layerMenuOpen = $state(false)
+  let layerTriggerEl: HTMLButtonElement | undefined
+
+  function attachLayerTrigger(node: HTMLButtonElement) {
+    layerTriggerEl = node
+    return () => {
+      if (layerTriggerEl === node) layerTriggerEl = undefined
+    }
+  }
 
   let conditions = $state.raw<{ slot: number, origin: HTMLElement, suppress: boolean, keep: boolean } | null>(null)
 
@@ -34,7 +42,47 @@
 
   function openConditions(slot: number, fork: Fork, origin: HTMLElement) {
     picking = null
+    layerMenuOpen = false
     conditions = { slot, origin, suppress: names(fork.match_none).length > 0, keep: Object.values(fork.kept_modifiers).some(Boolean) }
+  }
+
+  function placeLayerMenu(node: HTMLDivElement) {
+    document.body.appendChild(node)
+    const position = () => {
+      if (!layerTriggerEl) return
+      const rect = layerTriggerEl.getBoundingClientRect()
+      const pad = 20
+      const offset = 7
+      node.style.position = 'fixed'
+      const width = node.offsetWidth
+      const left = Math.max(pad, Math.min(rect.right - width, window.innerWidth - width - pad))
+      const top = Math.min(rect.bottom + offset, window.innerHeight - node.offsetHeight - pad)
+      node.style.left = `${Math.round(left)}px`
+      node.style.top = `${Math.round(Math.max(pad, top))}px`
+    }
+    position()
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (target && (node.contains(target) || layerTriggerEl?.contains(target))) return
+      layerMenuOpen = false
+    }
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        layerMenuOpen = false
+        layerTriggerEl?.focus({ preventScroll: true })
+      }
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeydown, true)
+    window.addEventListener('resize', position)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeydown, true)
+      window.removeEventListener('resize', position)
+      node.remove()
+    }
   }
 
   const caps = $derived(keyboardStore.device?.capabilities)
@@ -185,37 +233,48 @@
   {@const slot = conditions.slot}
   {@const fork = forks[slot]}
   {#if fork}
-    <Overlay title='Fork {slot} conditions' slim origin={conditions.origin} onclose={() => (conditions = null)}>
+    <Overlay
+      title='Fork {slot} conditions'
+      slim
+      origin={conditions.origin}
+      onclose={() => {
+        layerMenuOpen = false
+        conditions = null
+      }}
+    >
       {#snippet tools()}
-        <Popover.Root>
-          <Popover.Trigger
-            class='
-              desktop-hover desktop-action layer-options-trigger desktop-icon
-            '
-            aria-label='Trigger layers'
-            data-filtered={fork.layers !== ALL_LAYERS || undefined}
-          >
-            <Icon icon='lucide:layers' width={15} />
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Content class='select-menu layer-options' align='end' sideOffset={7} collisionPadding={20} aria-label='Trigger layers'>
-              <h3>Trigger layers</h3>
-              <div class='layer-options-grid'>
-                <ToggleChip pressed={fork.layers === ALL_LAYERS} onclick={() => save(slot, { ...fork, layers: ALL_LAYERS })}>
-                  All
+        <button
+          type='button'
+          class='
+            desktop-hover desktop-action layer-options-trigger desktop-icon
+          '
+          aria-label='Trigger layers'
+          aria-expanded={layerMenuOpen}
+          data-state={layerMenuOpen ? 'open' : 'closed'}
+          data-filtered={fork.layers !== ALL_LAYERS || undefined}
+          onclick={() => (layerMenuOpen = !layerMenuOpen)}
+          {@attach attachLayerTrigger}
+        >
+          <Icon icon='lucide:layers' width={15} />
+        </button>
+        {#if layerMenuOpen}
+          <div class='select-menu layer-options' role='dialog' aria-label='Trigger layers' {@attach placeLayerMenu}>
+            <h3>Trigger layers</h3>
+            <div class='layer-options-grid'>
+              <ToggleChip pressed={fork.layers === ALL_LAYERS} onclick={() => save(slot, { ...fork, layers: ALL_LAYERS })}>
+                All
+              </ToggleChip>
+              {#each layers as layer (layer)}
+                <ToggleChip
+                  pressed={fork.layers !== ALL_LAYERS && (fork.layers & (1 << layer)) !== 0}
+                  onclick={() => toggleLayer(slot, fork, layer)}
+                >
+                  {layer}
                 </ToggleChip>
-                {#each layers as layer (layer)}
-                  <ToggleChip
-                    pressed={fork.layers !== ALL_LAYERS && (fork.layers & (1 << layer)) !== 0}
-                    onclick={() => toggleLayer(slot, fork, layer)}
-                  >
-                    {layer}
-                  </ToggleChip>
-                {/each}
-              </div>
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
+              {/each}
+            </div>
+          </div>
+        {/if}
       {/snippet}
       <div class='condition-form'>
         <FieldRow label='Match any'>

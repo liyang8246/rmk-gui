@@ -1,11 +1,11 @@
 <script lang='ts'>
   import type { KeyboardBackup } from '../lib/backup'
-  import Icon from '@iconify/svelte'
   import BehaviorTimingField from '../components/BehaviorTimingField.svelte'
   import LayoutProjection from '../components/LayoutProjection.svelte'
   import Button from '../components/ui/Button.svelte'
   import ConfirmOverlay from '../components/ui/ConfirmOverlay.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
+  import Icon from '../components/ui/Icon.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import { parseBackup } from '../lib/backup'
@@ -66,7 +66,7 @@
   async function readBackup(file: File) {
     try {
       const backup = parseBackup(await file.text())
-      const preview = keyboardStore.previewImport(backup)
+      const preview = await keyboardStore.previewImport(backup)
       if (preview.isErr()) {
         toast.error('Cannot restore backup', preview.error)
         return

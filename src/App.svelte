@@ -1,8 +1,12 @@
+<script module lang='ts'>
+  import { lazy } from './lib/lazy'
+
+  const workspace = lazy(() => import('./components/Workspace.svelte').then(m => m.default))
+</script>
+
 <script lang='ts'>
   import type { ConnectionMethod } from './pages/Connect.svelte'
   import { tick } from 'svelte'
-  import { prefersReducedMotion } from 'svelte/motion'
-  import Workspace from './components/Workspace.svelte'
   import { macTitlebar } from './lib/titlebar'
   import Toaster from './lib/Toaster.svelte'
   import Connect from './pages/Connect.svelte'
@@ -11,13 +15,13 @@
   let method = $state<ConnectionMethod>('usb')
   let inactive = $state(!document.hasFocus())
   const connected = $derived(keyboardStore.connection?.phase === 'connected')
-  /// Keys the workspace: swapping keyboards rebuilds it, so the selected layer
-  /// and the undo stack cannot outlive the keymap they address.
+  const showWorkspace = $derived(connected || keyboardStore.isDemo)
+  // Swapping keyboards rebuilds the workspace so layer selection and undo history reset cleanly.
   const deviceId = $derived(keyboardStore.device?.info.serial_number.trim() ?? '')
 
   // When the old connection closes, carry the device list into the standalone view.
   function moveDeviceList() {
-    if (connected || keyboardStore.isDemo) return
+    if (showWorkspace) return
     const region = document.querySelector('.device-switcher .connect-region')
     if (!region) return
     const before = region.getBoundingClientRect()
@@ -27,7 +31,7 @@
       if (!next) return
       const nextStack = next.querySelector('.connect-stack')
       if (nextStack) nextStack.scrollTop = scrollTop
-      if (prefersReducedMotion.current) return
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
       const after = next.getBoundingClientRect()
       const dx = before.left - after.left + (before.width - after.width) / 2
       const dy = before.top - after.top
@@ -49,13 +53,22 @@
   data-macos={macTitlebar || undefined}
   data-inactive={inactive || undefined}
 >
-  {#if connected || keyboardStore.isDemo}
-    {#key deviceId}
-      <Workspace bind:method />
-    {/key}
+  {#if showWorkspace}
+    {#if workspace.current}
+      {@const WorkspaceView = workspace.current}
+      {#key deviceId}
+        <WorkspaceView bind:method />
+      {/key}
+    {:else}
+      {#await workspace.load() then WorkspaceView}
+        {#key deviceId}
+          <WorkspaceView bind:method />
+        {/key}
+      {/await}
+    {/if}
   {:else}
     <div class='relative flex-1'>
-      <Connect bind:method />
+      <Connect bind:method ondemo={() => void workspace.load()} />
     </div>
   {/if}
 

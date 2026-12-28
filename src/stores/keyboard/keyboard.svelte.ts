@@ -18,10 +18,8 @@ import type {
 import type { KeyboardError } from './errors'
 import type { ConnectionState, KeyboardConfig, KeyboardDevice, KeyboardStatus } from './types'
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow'
-import { match, P } from 'ts-pattern'
-import { validateMacro } from '../../lib/macro-editor'
+import { validateMacro } from '../../lib/macro-validate'
 import { loadTapHoldProfileIds, referencedProfileIds, saveTapHoldProfileIds, tapHoldProfileId } from '../../lib/morse-profiles'
-import { prepareRestore } from '../../lib/restore'
 import { toast } from '../../lib/toast.svelte'
 import { connectClient } from '../../rynk'
 import { createDemoKeyboard } from './demo'
@@ -263,14 +261,13 @@ class KeyboardStoreClass {
         const event = await client.next_topic()
         if (session.client !== client) break
         if (!session.topicsReady) continue
-        match(event)
-          .with({ LayerChange: P.select() }, (x) => { this.#status!.currentLayer = x })
-          .with({ WpmUpdate: P.select() }, (x) => { this.#status!.wpm = x })
-          .with({ ConnectionChange: P.select() }, (x) => { this.#status!.connectionStatus = x })
-          .with({ SleepState: P.select() }, (x) => { this.#status!.sleepState = x })
-          .with({ LedIndicatorChange: P.select() }, (x) => { this.#status!.ledIndicator = x })
-          .with({ BatteryStatusChange: P.select() }, (x) => { this.#status!.batteryStatus = x })
-          .exhaustive()
+        if ('LayerChange' in event) this.#status!.currentLayer = event.LayerChange
+        else if ('WpmUpdate' in event) this.#status!.wpm = event.WpmUpdate
+        else if ('ConnectionChange' in event) this.#status!.connectionStatus = event.ConnectionChange
+        else if ('SleepState' in event) this.#status!.sleepState = event.SleepState
+        else if ('LedIndicatorChange' in event) this.#status!.ledIndicator = event.LedIndicatorChange
+        else if ('BatteryStatusChange' in event) this.#status!.batteryStatus = event.BatteryStatusChange
+        else event satisfies never
       }
     } catch (e) {
       // next_topic() only rejects when the link dies. A teardown already in
@@ -606,11 +603,14 @@ class KeyboardStoreClass {
       })
   }
 
-  previewImport(backup: KeyboardBackup): Result<string[], string> {
+  previewImport(backup: KeyboardBackup): ResultAsync<string[], string> {
     const c = session.client
     const device = this.#device
-    if (!c || !device || !this.#config) return err('Connect a keyboard to restore this backup.')
-    return prepareRestore(backup, device.layout, device.capabilities, this.#config, ops => c.macro_size(ops)).map(plan => plan.notes)
+    const config = this.#config
+    if (!c || !device || !config) return errAsync('Connect a keyboard to restore this backup.')
+    return ResultAsync.fromSafePromise(import('../../lib/restore')).andThen(({ prepareRestore }) =>
+      prepareRestore(backup, device.layout, device.capabilities, config, ops => c.macro_size(ops)).map(plan => plan.notes),
+    )
   }
 
   importConfig(backup: KeyboardBackup): ResultAsync<string[], KeyboardError> {
@@ -619,7 +619,7 @@ class KeyboardStoreClass {
       const caps = this.#device?.capabilities
       const current = this.#config
       if (!c || !caps || !current) return notConnected<string[]>()
-      const layout = await c.get_layout()
+      const [{ prepareRestore }, layout] = await Promise.all([import('../../lib/restore'), c.get_layout()])
       const plan = prepareRestore(backup, layout, caps, current, ops => c.macro_size(ops))
       if (plan.isErr()) return err({ type: 'invalid', cause: plan.error })
       const config = plan.value

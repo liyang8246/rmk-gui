@@ -1,6 +1,5 @@
 import type { BatteryStatus, ConnectionType } from '../rynk'
 import type { KeyboardDevice, KeyboardStatus } from '../stores/keyboard/types'
-import { match, P } from 'ts-pattern'
 import { activeConnection } from '../rynk/core'
 import { renderVariants } from './layout'
 
@@ -13,14 +12,13 @@ export interface BatteryCell {
 }
 
 function cell(label: string, battery: BatteryStatus): BatteryCell {
-  return match(battery)
-    .with('Unavailable', () => ({ label, level: null, charging: false }))
-    .with({ Available: P.select() }, b => ({
-      label,
-      level: b.level ?? null,
-      charging: b.charge_state === 'Charging',
-    }))
-    .exhaustive()
+  if (battery === 'Unavailable') return { label, level: null, charging: false }
+  const b = battery.Available
+  return {
+    label,
+    level: b.level ?? null,
+    charging: b.charge_state === 'Charging',
+  }
 }
 
 /// One reading per physical half. A split's peripherals report separately, so

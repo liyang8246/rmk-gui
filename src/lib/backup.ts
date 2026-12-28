@@ -2,7 +2,6 @@ import type { Result } from 'neverthrow'
 import type { DeviceCapabilities, LayoutInfo, Rect, StenoKey } from '../rynk'
 import type { KeyboardConfig } from '../stores/keyboard/types'
 import { err, ok } from 'neverthrow'
-import { isMatching, P } from 'ts-pattern'
 import { matrixVariant } from './layout'
 
 // Rynk 0.2 backups stored the Plover HID chart index wherever a Steno action appeared.
@@ -83,18 +82,52 @@ function isConfigShaped(v: unknown): v is KeyboardConfig {
     && typeof c.behavior === 'object' && c.behavior !== null
 }
 
-const byte = P.number.int().between(0, 255)
-const coordinate = P.number.finite()
-const rect = { x: coordinate, y: coordinate, w: coordinate, h: coordinate }
-const layoutPattern = {
-  variants: P.array({
-    keys: P.array({ row: byte, col: byte, rect, r: coordinate, rect2: P.union(rect, P.nullish).optional() }),
-    encoders: P.array({ id: byte, x: coordinate, y: coordinate }),
-  }),
+interface BackupVariant {
+  keys: { row: number, col: number, rect: Rect, r: number, rect2?: Rect | null }[]
+  encoders: { id: number, x: number, y: number }[]
+}
+
+interface BackupLayout {
+  variants: BackupVariant[]
+}
+
+function isByte(v: unknown): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 255
+}
+
+function isCoord(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v)
+}
+
+function isRect(v: unknown): v is Rect {
+  if (typeof v !== 'object' || v === null) return false
+  const r = v as Record<string, unknown>
+  return isCoord(r.x) && isCoord(r.y) && isCoord(r.w) && isCoord(r.h)
+}
+
+function isBackupLayout(v: unknown): v is BackupLayout {
+  if (typeof v !== 'object' || v === null) return false
+  const variants = (v as Record<string, unknown>).variants
+  if (!Array.isArray(variants)) return false
+  return variants.every((variant) => {
+    if (typeof variant !== 'object' || variant === null) return false
+    const { keys, encoders } = variant as Record<string, unknown>
+    if (!Array.isArray(keys) || !Array.isArray(encoders)) return false
+    return keys.every((k) => {
+      if (typeof k !== 'object' || k === null) return false
+      const key = k as Record<string, unknown>
+      return isByte(key.row) && isByte(key.col) && isRect(key.rect) && isCoord(key.r)
+        && (key.rect2 === undefined || key.rect2 === null || isRect(key.rect2))
+    }) && encoders.every((e) => {
+      if (typeof e !== 'object' || e === null) return false
+      const enc = e as Record<string, unknown>
+      return isByte(enc.id) && isCoord(enc.x) && isCoord(enc.y)
+    })
+  })
 }
 
 export interface KeyboardBackup {
-  layout?: P.infer<typeof layoutPattern>
+  layout?: BackupLayout
   config: KeyboardConfig
 }
 
@@ -109,10 +142,13 @@ export function parseBackup(text: string): KeyboardBackup {
   })
   const config = parsed && typeof parsed === 'object' && 'config' in parsed ? parsed.config : parsed
   if (!isConfigShaped(config)) throw new Error('The file is missing the configuration tables.')
-  const layout = isMatching({ device: { layout: P._ } }, parsed) ? parsed.device.layout ?? undefined : undefined
-  if (layout !== undefined && !isMatching(layoutPattern, layout)) throw new Error('The backup contains an incomplete layout mapping.')
+  const rawDevice = parsed && typeof parsed === 'object' && 'device' in parsed ? (parsed as Record<string, unknown>).device : undefined
+  const rawLayout = rawDevice && typeof rawDevice === 'object' && 'layout' in rawDevice
+    ? (rawDevice as Record<string, unknown>).layout ?? undefined
+    : undefined
+  if (rawLayout !== undefined && !isBackupLayout(rawLayout)) throw new Error('The backup contains an incomplete layout mapping.')
   for (const fork of config.forks) fork.layers ??= 0xFFFFFFFF
-  return { layout, config }
+  return { layout: rawLayout, config }
 }
 
 // Comparing offsets at 0.00001 key units removes rounding noise from translated firmware f32 coordinates.
@@ -132,7 +168,7 @@ interface LayoutMapping {
   remapped: boolean
 }
 
-function placements(variants: P.infer<typeof layoutPattern>['variants'], cols: number, cells: number): Placement[][] {
+function placements(variants: BackupVariant[], cols: number, cells: number): Placement[][] {
   return variants.map(({ keys, encoders }) => {
     const centers = [...keys.map(k => k.rect), ...encoders]
     const originX = Math.min(...centers.map(p => p.x))

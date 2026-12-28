@@ -1,10 +1,15 @@
+<script module lang='ts'>
+  import { lazy } from '../lib/lazy'
+
+  const unlockDialog = lazy(() => import('../components/UnlockOverlay.svelte').then(m => m.default))
+</script>
+
 <script lang='ts'>
   import type { MatrixState, Variant } from '../rynk'
-  import Icon from '@iconify/svelte'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import Board from '../components/Board.svelte'
   import Button from '../components/ui/Button.svelte'
-  import UnlockOverlay from '../components/UnlockOverlay.svelte'
+  import Icon from '../components/ui/Icon.svelte'
   import { asHidKey } from '../lib/keycatalog'
   import { renderVariants } from '../lib/layout'
   import { demoKeyboardCode, pressedCells, sameMatrix } from '../lib/matrix'
@@ -204,5 +209,12 @@
 </div>
 
 {#if unlocking}
-  <UnlockOverlay onclose={() => (unlocking = false)} />
+  {#if unlockDialog.current}
+    {@const UnlockDialog = unlockDialog.current}
+    <UnlockDialog onclose={() => (unlocking = false)} />
+  {:else}
+    {#await unlockDialog.load() then UnlockDialog}
+      <UnlockDialog onclose={() => (unlocking = false)} />
+    {/await}
+  {/if}
 {/if}

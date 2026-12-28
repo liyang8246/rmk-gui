@@ -161,6 +161,7 @@ export class WebUsbLink extends BufferedLink {
 /// a Bluetooth keyboard is editable from the browser without Web Bluetooth —
 /// which would demand its own pairing the OS has already done.
 export class WebHidLink extends BufferedLink {
+  private readonly txReport = new Uint8Array(RYNK_HID_REPORT_SIZE)
   private listener: (event: HIDInputReportEvent) => void
   private onDisconnect = (event: HIDConnectionEvent) => {
     if (event.device === this.device) this.end()
@@ -182,9 +183,11 @@ export class WebHidLink extends BufferedLink {
   }
 
   async send(frame: Uint8Array): Promise<void> {
+    const report = this.txReport
     for (let offset = 0; offset < frame.length; offset += RYNK_HID_REPORT_SIZE) {
-      const report = new Uint8Array(RYNK_HID_REPORT_SIZE)
-      report.set(frame.subarray(offset, offset + RYNK_HID_REPORT_SIZE))
+      const slice = frame.subarray(offset, offset + RYNK_HID_REPORT_SIZE)
+      report.set(slice)
+      if (slice.length < RYNK_HID_REPORT_SIZE) report.fill(0, slice.length)
       await this.device.sendReport(RYNK_HID_REPORT_ID, report)
     }
   }

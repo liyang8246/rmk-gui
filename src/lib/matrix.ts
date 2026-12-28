@@ -32,20 +32,34 @@ export function demoKeyboardCode(hid: HidKeyCode): string {
 }
 
 export function sameMatrix(previous: MatrixState | null, next: MatrixState): boolean {
-  const bytes = previous?.pressed_bitmap
-  return bytes?.length === next.pressed_bitmap.length && bytes.every((value, i) => value === next.pressed_bitmap[i])
+  const a = previous?.pressed_bitmap
+  const b = next.pressed_bitmap
+  if (!a || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
 }
 
 /// The matrix bitmap is row-major: each row occupies `ceil(cols / 8)` bytes,
 /// bit 0 of a row's first byte is column 0. Decoded to `"row,col"` keys, the
 /// same cell format the board keys its keycaps by.
 export function pressedCells(state: MatrixState, rows: number, cols: number): Set<string> {
-  const bytesPerRow = Math.ceil(cols / 8)
+  const bytesPerRow = (cols + 7) >> 3
+  const bitmap = state.pressed_bitmap
   const pressed = new Set<string>()
   for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const byte = state.pressed_bitmap[row * bytesPerRow + (col >> 3)] ?? 0
-      if (byte & (1 << (col & 7))) pressed.add(`${row},${col}`)
+    const rowBase = row * bytesPerRow
+    for (let byteIdx = 0; byteIdx < bytesPerRow; byteIdx++) {
+      let byte = bitmap[rowBase + byteIdx] ?? 0
+      if (!byte) continue
+      const colBase = byteIdx << 3
+      while (byte) {
+        const lsb = byte & -byte
+        const col = colBase + (31 - Math.clz32(lsb))
+        if (col < cols) pressed.add(`${row},${col}`)
+        byte ^= lsb
+      }
     }
   }
   return pressed

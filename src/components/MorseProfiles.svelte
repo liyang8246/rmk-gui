@@ -1,12 +1,13 @@
 <script lang='ts'>
   import type { MorseProfile } from '../rynk'
-  import { RadioGroup } from 'bits-ui'
   import { capLegend } from '../lib/legend'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import MorseProfileFields from './MorseProfileFields.svelte'
+  import RadioGroup from './ui/RadioGroup.svelte'
+  import RadioItem from './ui/RadioItem.svelte'
 
   const behavior = $derived(keyboardStore.config?.behavior)
   const morses = $derived(keyboardStore.config?.morses ?? [])
@@ -54,30 +55,30 @@
 
 {#if profile}
   <div class='profile-layout'>
-    <RadioGroup.Root
+    <RadioGroup
       class='profile-list'
       onmousedown={event => event.preventDefault()}
       orientation='vertical'
       aria-label='Morse profiles'
       bind:value={() => view, value => (screens.profileView = value as typeof view)}
     >
-      <RadioGroup.Item class='desktop-tab' value='default'><span class='
+      <RadioItem class='desktop-tab' value='default'><span class='
         desktop-hover tab-face
-      '>Default</span></RadioGroup.Item>
+      '>Default</span></RadioItem>
       {#each entries as entry (entry.index)}
-        <RadioGroup.Item class='desktop-tab profile-child' value={`morse:${entry.index}`}>
+        <RadioItem class='desktop-tab profile-child' value={`morse:${entry.index}`}>
           <span class='desktop-hover tab-face'>Morse {entry.index}</span>
-        </RadioGroup.Item>
+        </RadioItem>
       {/each}
       {#if profileIds.length > 0}
         <div class='profile-divider' role='separator'></div>
         {#each profileIds as profileId (profileId)}
-          <RadioGroup.Item class='desktop-tab' value={`profile:${profileId}`}>
+          <RadioItem class='desktop-tab' value={`profile:${profileId}`}>
             <span class='desktop-hover tab-face'>Profile {profileId}</span>
-          </RadioGroup.Item>
+          </RadioItem>
         {/each}
       {/if}
-    </RadioGroup.Root>
+    </RadioGroup>
     <div class='profile-fields'>
       {#if compiled}
         <h3 class='mb-2 text-[13px] font-medium'>Profile {id}</h3>

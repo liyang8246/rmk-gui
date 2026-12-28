@@ -1,7 +1,11 @@
 <script module lang='ts'>
+  import type { CatalogGroup } from '../lib/keycatalog'
   import { catalog } from '../lib/catalog.svelte'
+  import { keyGlyph } from '../lib/icons'
   import { actionCatalog } from '../lib/keycatalog'
-  import { basicExtras, pickerGroups } from '../lib/picker-groups'
+  import { lazy } from '../lib/lazy'
+  import { pickerIcon } from '../lib/legend'
+  import { basicExtras, pickerGroups, pickerLabel, pickerWidth } from '../lib/picker-groups'
   import { keyboardStore } from '../stores'
 
   // The dock and dialogs share the device's actions, but each picker filters its own choices.
@@ -9,23 +13,81 @@
   const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
   const available = $derived(pickerGroups(actionCatalog(caps, catalog.hid, morseSlots)).filter(g => g.entries.length))
   const extras = $derived(basicExtras(available))
+
+  const advancedBuilder = lazy(() => import('./AdvancedBuilder.svelte').then(m => m.default))
+  const layerPicker = lazy(() => import('./LayerPicker.svelte').then(m => m.default))
+
+  function escAttr(s: string): string {
+    return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+  }
+
+  function escText(s: string): string {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  }
+
+  const extraHtmlCache = new WeakMap<CatalogGroup[], string>()
+
+  function extraRowsHtml(groupsList: CatalogGroup[]): string {
+    let html = extraHtmlCache.get(groupsList)
+    if (html !== undefined) return html
+    html = ''
+    for (const row of groupsList) {
+      html += `<section class="picker-group"><h3>${escText(row.name)}</h3><div class="picker-key-row">`
+      for (const entry of row.entries) {
+        const label = pickerLabel(entry)
+        const width = pickerWidth(label)
+        const icon = label === 'Shift' ? 'rmk:key-shift' : pickerIcon(entry.action)
+        const glyph = icon ? keyGlyph(icon) : undefined
+        const iconSize = icon === 'rmk:key-space' ? 22 : icon?.startsWith('rmk:arrow') ? 14 : 16
+        const title = entry.title ?? entry.label
+        const attrs = [
+          'class="key-surface candidate-key"',
+          width !== 33 ? `style="width:${width}px"` : '',
+          'type="button"',
+          `aria-label="${escAttr(title)}"`,
+          glyph ? `title="${escAttr(title)}"` : '',
+          'data-candidate=""',
+          `data-entry-id="${escAttr(entry.id)}"`,
+          icon?.startsWith('rmk:key-') ? 'data-sign="true"' : '',
+          'data-state="rest"',
+          `data-legend="${escAttr(label)}"`,
+          'draggable="true"',
+        ].filter(Boolean).join(' ')
+        let body: string
+        if (glyph) {
+          const tr = glyph.transform ? ` transform="${glyph.transform}"` : ''
+          const sw = glyph.strokeWidth !== undefined ? ` stroke-width="${glyph.strokeWidth}"` : ''
+          body = `<span class="key-engraving"><svg aria-hidden="true" role="img" width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="${glyph.path}"${tr}${sw}/></svg></span>`
+        }
+        else {
+          const cls = label.length > 1 ? 'key-engraving key-letter key-word' : 'key-engraving key-letter'
+          body = `<span class="${cls}">${escText(label)}</span>`
+        }
+        html += `<button ${attrs}>${body}</button>`
+      }
+      html += '</div></section>'
+    }
+    extraHtmlCache.set(groupsList, html)
+    return html
+  }
 </script>
 
 <script lang='ts'>
-  import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
+  import type { CatalogEntry } from '../lib/keycatalog'
   import type { ProfileView } from '../lib/screens.svelte'
   import type { HidKeyCode, KeyAction } from '../rynk'
-  import Icon from '@iconify/svelte'
-  import { RadioGroup } from 'bits-ui'
   import { prefersReducedMotion } from 'svelte/motion'
   import { revealActiveTab } from '../lib/active-tab'
+  import { drag } from '../lib/drag.svelte'
+  import { aimKeyNode } from '../lib/key-reflection'
   import { asAction, asHidKey } from '../lib/keycatalog'
-  import { categoryRows, indexPicker, pickerLabel, pickerWidth } from '../lib/picker-groups'
-  import AdvancedBuilder from './AdvancedBuilder.svelte'
+  import { sameKeyAction } from '../lib/keycode'
+  import { categoryRows, indexPicker } from '../lib/picker-groups'
   import KeyboardBasic from './KeyboardBasic.svelte'
-  import LayerPicker from './LayerPicker.svelte'
-  import MiniKey from './MiniKey.svelte'
+  import Icon from './ui/Icon.svelte'
   import IconBtn from './ui/IconBtn.svelte'
+  import RadioGroup from './ui/RadioGroup.svelte'
+  import RadioItem from './ui/RadioItem.svelte'
 
   interface Props {
     onpick: (action: KeyAction, step?: boolean) => void
@@ -72,27 +134,48 @@
       return action !== null && !(macroOnly && typeof action === 'object' && 'TriggerMacro' in action)
     }) })).filter(g => g.entries.length)
   })
+  const entryById = $derived.by(() => {
+    const map: Record<string, CatalogEntry> = Object.create(null)
+    for (const g of groups) {
+      for (const e of g.entries) map[e.id] = e
+    }
+    return map
+  })
   const tabs = $derived(TABS.filter(tab => tab.groups.length
     ? groups.some(g => (tab.groups as readonly string[]).includes(g.name))
     : !hidOnly && (tab.name === 'Modifiers' || (!actionOnly && !macroOnly))))
-  const currentAction = $derived(!panel && binding !== undefined ? JSON.stringify(binding) : undefined)
+  const currentBinding = $derived(!panel ? binding : undefined)
   const extra = $derived(groups === available ? extras : basicExtras(groups))
   const needle = $derived(query.trim().toLowerCase().replace(/^(mo|df|pdf|tg|to|osl|loff|off)\s*(\d+)$/, '$1 $2').replace(/^off /, 'loff '))
   const building = $derived(group === 'Modifiers' || group === 'Tap & Hold')
   const searching = $derived(Boolean(needle) && !building)
+
   const current = $derived(TABS.find(t => t.name === group)?.groups ?? [])
-  const search = $derived(indexPicker(groups))
+  // Build the search index lazily only when the user actually types a query.
+  let cachedSearchGroups: CatalogGroup[] | undefined
+  let cachedSearchFn: ((term: string) => CatalogGroup[]) | undefined
+  function runSearch(term: string): CatalogGroup[] {
+    if (cachedSearchGroups !== groups || !cachedSearchFn) {
+      cachedSearchGroups = groups
+      cachedSearchFn = indexPicker(groups)
+    }
+    return cachedSearchFn(term)
+  }
+
   const shown = $derived.by<CatalogGroup[]>(() => {
-    if (needle) return search(needle)
+    if (needle) return runSearch(needle)
     return building ? groups : groups.filter(g => (current as readonly string[]).includes(g.name))
   })
   const presets = $derived.by(() => {
+    if (searching || (group !== 'Macros' && group !== 'Morse')) return []
     const entries = shown.flatMap(g => g.entries)
     if (group !== 'Morse' || !keyboardStore.isDemo) return entries
     return entries.filter(({ action }) => typeof action === 'object' && 'Morse' in action && keyboardStore.config?.morses[action.Morse]?.actions.length)
   })
-  const choices = $derived(categoryRows(group, groups))
-  const layers = $derived(groups.find(g => g.name === 'Layer')?.entries ?? [])
+  const choices = $derived(!searching && group !== 'Basic' && !building && group !== 'One-shot' && group !== 'Macros' && group !== 'Morse' && group !== 'Layer'
+    ? categoryRows(group, groups)
+    : [])
+  const layers = $derived(group === 'Layer' && !searching ? groups.find(g => g.name === 'Layer')?.entries ?? [] : [])
 
   function resetScroll() {
     if (scrollFrame !== undefined) return
@@ -150,19 +233,100 @@
   function pickHid(code: HidKeyCode) {
     onpick({ Single: { Key: { Hid: code } } })
   }
+
+  function entryButton(target: EventTarget | null): HTMLButtonElement | null {
+    return target instanceof Element ? target.closest<HTMLButtonElement>('.candidate-key[data-entry-id]') : null
+  }
+
+  function onRowPointerOver(event: PointerEvent) {
+    const btn = entryButton(event.target)
+    if (btn) aimKeyNode(btn, event)
+  }
+
+  function onRowPointerMove(event: PointerEvent) {
+    const btn = entryButton(event.target)
+    if (btn) aimKeyNode(btn, event)
+  }
+
+  function onRowPointerDown(event: PointerEvent) {
+    const btn = entryButton(event.target)
+    if (btn) aimKeyNode(btn, event)
+  }
+
+  function onRowClick(event: MouseEvent) {
+    const btn = entryButton(event.target)
+    const id = btn?.dataset.entryId
+    const entry = id ? entryById[id] : undefined
+    if (entry) onpick(entry.action)
+  }
+
+  function mountExtraRows(node: HTMLDivElement) {
+    node.innerHTML = extraRowsHtml(extra)
+  }
+
+  function syncExtraCurrent(node: HTMLDivElement) {
+    const active = currentBinding
+    const matchId = active
+      ? extra.flatMap(g => g.entries).find(e => sameKeyAction(active, e.action))?.id
+      : undefined
+    const prev = node.querySelector<HTMLButtonElement>('[aria-current="true"]')
+    if (prev && prev.dataset.entryId !== matchId) {
+      prev.removeAttribute('aria-current')
+      prev.dataset.state = 'rest'
+    }
+    if (matchId) {
+      const next = node.querySelector<HTMLButtonElement>(`[data-entry-id="${CSS.escape(matchId)}"]`)
+      if (next && next !== prev) {
+        next.setAttribute('aria-current', 'true')
+        next.dataset.state = 'match'
+      }
+    }
+  }
+
+  function onRowDragStart(event: DragEvent) {
+    const btn = entryButton(event.target)
+    const id = btn?.dataset.entryId
+    const entry = id ? entryById[id] : undefined
+    if (!btn || !entry) return
+    drag.start(entry.action)
+    btn.addEventListener('dragend', () => drag.end(), { once: true })
+  }
 </script>
 
 {#snippet key(entry: CatalogEntry, highlight = '', label = pickerLabel(entry, highlight), width = pickerWidth(label))}
-  <MiniKey
-    {label}
-    {width}
-    height={32}
-    {highlight}
-    current={currentAction !== undefined && currentAction === JSON.stringify(entry.action)}
-    action={entry.action}
-    title={entry.title ?? entry.label}
-    onpick={() => onpick(entry.action)}
-  />
+  {@const isCurrent = currentBinding !== undefined && sameKeyAction(currentBinding, entry.action)}
+  {@const hit = highlight ? label.toLowerCase().indexOf(highlight) : -1}
+  {@const icon = highlight ? undefined : label === 'Shift' ? 'rmk:key-shift' : pickerIcon(entry.action)}
+  {@const glyph = icon ? keyGlyph(icon) : undefined}
+  {@const iconSize = icon === 'rmk:key-space' ? 22 : icon?.startsWith('rmk:arrow') ? 14 : 16}
+  <button
+    class='key-surface candidate-key'
+    style={width === 33 ? undefined : `width:${width}px`}
+    type='button'
+    aria-label={entry.title ?? entry.label}
+    aria-current={isCurrent || undefined}
+    title={glyph ? (entry.title ?? entry.label) : undefined}
+    data-candidate
+    data-entry-id={entry.id}
+    data-sign={icon?.startsWith('rmk:key-') || undefined}
+    data-state={isCurrent ? 'match' : 'rest'}
+    data-legend={label}
+    draggable='true'
+  >
+    {#if glyph}
+      <span class='key-engraving'>
+        <svg aria-hidden='true' role='img' width={iconSize} height={iconSize} viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round'>
+          <path d={glyph.path} transform={glyph.transform} stroke-width={glyph.strokeWidth} />
+        </svg>
+      </span>
+    {:else if highlight && hit >= 0}
+      <span class={['key-engraving key-letter', label.length > 1 && 'key-word']}>
+        <span>{label.slice(0, hit)}<mark>{label.slice(hit, hit + highlight.length)}</mark>{label.slice(hit + highlight.length)}</span>
+      </span>
+    {:else}
+      <span class={['key-engraving key-letter', label.length > 1 && 'key-word']}>{label}</span>
+    {/if}
+  </button>
 {/snippet}
 
 {#snippet rows(items: CatalogGroup[], compact = false, highlight = '')}
@@ -186,7 +350,7 @@
       {#if overflow}
         <IconBtn icon='rmk:chevron-right' class='rotate-180' title='Previous categories' size={24} disabled={!hasPrevious} onclick={() => scrollTabs(-1)} />
       {/if}
-      <RadioGroup.Root
+      <RadioGroup
         class='noscroll picker-tabs'
         data-start-hidden={hasPrevious || undefined}
         data-end-hidden={hasNext || undefined}
@@ -197,14 +361,14 @@
       >
         <div class='picker-tab-list'>
           {#each tabs as tab (tab.name)}
-            <RadioGroup.Item class='desktop-tab' value={tab.name}>
+            <RadioItem class='desktop-tab' value={tab.name}>
               <span class='desktop-hover tab-face' {@attach !searching && group === tab.name ? revealActiveTab : undefined}>
                 <span class='tab-caption' data-caption={tab.name}><span>{tab.name}</span></span>
               </span>
-            </RadioGroup.Item>
+            </RadioItem>
           {/each}
         </div>
-      </RadioGroup.Root>
+      </RadioGroup>
       {#if overflow}
         <IconBtn icon='rmk:chevron-right' title='More categories' size={24} disabled={!hasNext} onclick={() => scrollTabs(1)} />
       {/if}
@@ -228,11 +392,21 @@
     </div>
   </div>
 
-  <div class='picker-scroll' {@attach attachScroll}>
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class='picker-scroll'
+    onpointerover={onRowPointerOver}
+    onpointermove={onRowPointerMove}
+    onpointerdown={onRowPointerDown}
+    onclick={onRowClick}
+    ondragstart={onRowDragStart}
+    {@attach attachScroll}
+  >
     {#if catalog.hid.length}
       <div class='picker-column' {@attach searching || group !== 'Basic' ? parkBasicKeys : undefined}>
         <KeyboardBasic onpick={pickHid} current={!panel && binding ? asHidKey(binding) : null} />
-        {@render rows(extra, true)}
+        <div class='picker-groups picker-rows' {@attach mountExtraRows} {@attach syncExtraCurrent}></div>
       </div>
     {/if}
     {#if catalog.hid.length === 0}
@@ -240,24 +414,48 @@
         <span class='sr-only'>Loading keycodes…</span>
       </div>
     {:else if building}
-      {#key group}
-        <AdvancedBuilder
-          kind={group === 'Modifiers' ? 'modifiers' : 'tap-hold'}
-          groups={shown}
-          query={needle}
-          {target}
-          activeSlot={editor.slot}
-          {binding}
-          showCurrent={!panel}
-          {onpick}
-          {onmanageprofile}
-          onslot={(slot) => {
-            editor = { target, slot }
-            query = ''
-            resetScroll()
-          }}
-        />
-      {/key}
+      {#if advancedBuilder.current}
+        {@const AdvancedBuilderView = advancedBuilder.current}
+        {#key group}
+          <AdvancedBuilderView
+            kind={group === 'Modifiers' ? 'modifiers' : 'tap-hold'}
+            groups={shown}
+            query={needle}
+            {target}
+            activeSlot={editor.slot}
+            {binding}
+            showCurrent={!panel}
+            {onpick}
+            {onmanageprofile}
+            onslot={(slot) => {
+              editor = { target, slot }
+              query = ''
+              resetScroll()
+            }}
+          />
+        {/key}
+      {:else}
+        {#await advancedBuilder.load() then AdvancedBuilderView}
+          {#key group}
+            <AdvancedBuilderView
+              kind={group === 'Modifiers' ? 'modifiers' : 'tap-hold'}
+              groups={shown}
+              query={needle}
+              {target}
+              activeSlot={editor.slot}
+              {binding}
+              showCurrent={!panel}
+              {onpick}
+              {onmanageprofile}
+              onslot={(slot) => {
+                editor = { target, slot }
+                query = ''
+                resetScroll()
+              }}
+            />
+          {/key}
+        {/await}
+      {/if}
     {:else if group === 'One-shot' && !searching}
       <div class='picker-column one-shot-list'>
         {#each ['Left', 'Right'] as side (side)}
@@ -277,7 +475,14 @@
       </div>
     {:else if group === 'Layer' && !searching}
       <div class='picker-column'>
-        <LayerPicker entries={layers} current={currentAction} draggable onpick={entry => onpick(entry.action)} />
+        {#if layerPicker.current}
+          {@const LayerPickerView = layerPicker.current}
+          <LayerPickerView entries={layers} current={currentBinding} draggable onpick={entry => onpick(entry.action)} />
+        {:else}
+          {#await layerPicker.load() then LayerPickerView}
+            <LayerPickerView entries={layers} current={currentBinding} draggable onpick={entry => onpick(entry.action)} />
+          {/await}
+        {/if}
       </div>
     {:else if searching || group !== 'Basic'}
       {#if shown.length === 0}

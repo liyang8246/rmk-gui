@@ -1,8 +1,8 @@
 <script lang='ts'>
-  import Icon from '@iconify/svelte'
   import { tick } from 'svelte'
   import { prefersReducedMotion } from 'svelte/motion'
   import Button from './Button.svelte'
+  import Icon from './Icon.svelte'
 
   interface Props {
     label: string

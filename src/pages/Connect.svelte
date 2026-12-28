@@ -1,16 +1,32 @@
 <script module lang='ts'>
+  import type LayoutProjectionComponent from '../components/LayoutProjection.svelte'
+  import type DialogComponent from '../components/ui/Dialog.svelte'
+  import type IconBtnComponent from '../components/ui/IconBtn.svelte'
+  import { lazy } from '../lib/lazy'
+
   export type ConnectionMethod = 'usb' | 'ble'
+
+  interface SwitcherParts {
+    Dialog: typeof DialogComponent
+    IconBtn: typeof IconBtnComponent
+    LayoutProjection: typeof LayoutProjectionComponent
+  }
+
+  const switcher = lazy<SwitcherParts>(() =>
+    Promise.all([
+      import('../components/ui/Dialog.svelte'),
+      import('../components/ui/IconBtn.svelte'),
+      import('../components/LayoutProjection.svelte'),
+    ]).then(([d, i, l]) => ({ Dialog: d.default, IconBtn: i.default, LayoutProjection: l.default })),
+  )
 </script>
 
 <script lang='ts'>
   import type { TransportInfo, Variant } from '../rynk'
-  import Icon from '@iconify/svelte'
   import { isTauri } from '@tauri-apps/api/core'
-  import { Dialog } from 'bits-ui'
   import CrystalLogo from '../components/CrystalLogo.svelte'
-  import LayoutProjection from '../components/LayoutProjection.svelte'
   import Button from '../components/ui/Button.svelte'
-  import IconBtn from '../components/ui/IconBtn.svelte'
+  import Icon from '../components/ui/Icon.svelte'
   import Segmented from '../components/ui/Segmented.svelte'
   import { aimKey } from '../lib/key-reflection'
   import { screens } from '../lib/screens.svelte'
@@ -21,10 +37,12 @@
     method: ConnectionMethod
     trigger?: HTMLButtonElement
     onback?: () => void
+    ondemo?: () => void
     variant?: Variant
   }
 
-  let { method: selected = $bindable(), trigger, onback, variant }: Props = $props()
+  let { method: selected = $bindable(), trigger, onback, ondemo, variant }: Props = $props()
+  const switchTitleId = $props.id()
   let open = $state(true)
 
   const METHODS = [
@@ -112,10 +130,10 @@
   </div>
 {/snippet}
 
-{#snippet stripLead(device: typeof found[number], active: boolean, detail?: string)}
+{#snippet stripLead(device: typeof found[number], active: boolean, detail?: string, Projection?: typeof LayoutProjectionComponent)}
   <span class='connect-strip-ic'>
-    {#if active && variant}
-      <LayoutProjection {variant} class='h-5 w-8' />
+    {#if active && variant && Projection}
+      <Projection {variant} class='h-5 w-8' />
     {:else}
       <Icon icon='rmk:keyboard' width={20} />
     {/if}
@@ -126,7 +144,7 @@
   </div>
 {/snippet}
 
-{#snippet devices()}
+{#snippet devices(Projection?: typeof LayoutProjectionComponent)}
   <div class='connect-bar'>
     <span class='connect-section-label'>Keyboards</span>
     {@render controls()}
@@ -141,7 +159,7 @@
           {@const failed = deviceStore.hasFailed(device.id)}
           {#if pending && waiting}
             <div class='key-surface connect-strip cursor-default' data-state='target'>
-              {@render stripLead(device, false, 'Waiting for keyboard…')}
+              {@render stripLead(device, false, 'Waiting for keyboard…', Projection)}
               <div class='ml-auto'>
                 <Button onclick={() => deviceStore.disconnect()}>Cancel</Button>
               </div>
@@ -157,7 +175,7 @@
               onpointerdown={aimKey}
               onclick={() => active ? (open = false) : deviceStore.connect(device)}
             >
-              {@render stripLead(device, active, device.kind === 'tcp' ? KIND_LABELS.tcp : undefined)}
+              {@render stripLead(device, active, device.kind === 'tcp' ? KIND_LABELS.tcp : undefined, Projection)}
               <span class='connect-strip-go'>
                 {#if pending}
                   Connecting…
@@ -204,6 +222,7 @@
         class='desktop-hover connect-quiet'
         disabled={busy}
         onclick={() => {
+          ondemo?.()
           screens.go('keymap')
           keyboardStore.startDemo()
         }}
@@ -212,6 +231,7 @@
       </button>
     {:else}
       <Button disabled={busy} onclick={() => {
+        ondemo?.()
         screens.go('keymap')
         keyboardStore.startDemo()
       }}>Try a demo keyboard</Button>
@@ -227,29 +247,38 @@
   </div>
 {/snippet}
 
+{#snippet switcherDialog(parts: SwitcherParts)}
+  {@const Dialog = parts.Dialog}
+  {@const IconBtn = parts.IconBtn}
+  <Dialog
+    bind:open
+    overlayClass='dialog-shade switch-shade'
+    contentClass='desktop-dialog device-switcher'
+    titleId={switchTitleId}
+    onOpenChangeComplete={(value) => { if (!value) onback?.() }}
+    onCloseAutoFocus={event => event.preventDefault()}
+    attachContent={anchor}
+  >
+    <div class='dialog-header'>
+      <h2 id={switchTitleId} class='dialog-title'>Switch keyboard</h2>
+      <div class='dialog-tools'>
+        <IconBtn icon='rmk:x' title='Back to workspace' onclick={() => (open = false)} />
+      </div>
+    </div>
+    <div class='switch-body'>
+      {@render devices(parts.LayoutProjection)}
+    </div>
+  </Dialog>
+{/snippet}
+
 {#if trigger}
-  <Dialog.Root bind:open onOpenChangeComplete={(value) => { if (!value) onback?.() }}>
-    <Dialog.Portal>
-      <Dialog.Overlay class='dialog-shade switch-shade' />
-      <Dialog.Content
-        class='desktop-dialog device-switcher'
-        inert={!open}
-        preventScroll={false}
-        onCloseAutoFocus={event => event.preventDefault()}
-        {@attach anchor}
-      >
-        <div class='dialog-header'>
-          <Dialog.Title class='dialog-title'>Switch keyboard</Dialog.Title>
-          <div class='dialog-tools'>
-            <IconBtn icon='rmk:x' title='Back to workspace' onclick={() => (open = false)} />
-          </div>
-        </div>
-        <div class='switch-body'>
-          {@render devices()}
-        </div>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>
+  {#if switcher.current}
+    {@render switcherDialog(switcher.current)}
+  {:else}
+    {#await switcher.load() then parts}
+      {@render switcherDialog(parts)}
+    {/await}
+  {/if}
 {:else}
   <div class='connect-shell desktop-shell' data-tauri-drag-region={macTitlebar}>
     <section class='connect-page desktop-pane' data-tauri-drag-region={macTitlebar}>

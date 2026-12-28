@@ -1,5 +1,4 @@
 import type { RynkError } from '../../rynk'
-import { match } from 'ts-pattern'
 
 export type KeyboardError
   = | { type: 'rynk', code: RynkError }
@@ -60,15 +59,18 @@ function describeInvalid(cause: string): string {
 }
 
 export function describeKeyboardError(e: KeyboardError): string {
-  return match(e)
-    .with({ type: 'rynk' }, ({ code }) => {
-      const { title, hint } = RYNK_ERROR_CODES[code]
+  switch (e.type) {
+    case 'rynk': {
+      const { title, hint } = RYNK_ERROR_CODES[e.code]
       return hint ? `${title}. ${hint}` : title
-    })
-    .with({ type: 'transport' }, () => 'Connection lost. Reconnect your keyboard.')
-    .with({ type: 'invalid' }, x => describeInvalid(x.cause))
-    .with({ type: 'unknown' }, () => 'Couldn’t complete this action. Try again.')
-    .exhaustive()
+    }
+    case 'transport':
+      return 'Connection lost. Reconnect your keyboard.'
+    case 'invalid':
+      return describeInvalid(e.cause)
+    case 'unknown':
+      return 'Couldn’t complete this action. Try again.'
+  }
 }
 
 /// The shapes an occupied or unreachable device fails an open with: WebUSB
@@ -80,10 +82,11 @@ const OPEN_FAILED_NAMES: readonly string[] = ['NetworkError', 'InvalidStateError
 const OPEN_FAILED_RE = /\bbusy\b|in use|access denied|permission|exclusive access/i
 
 export function explainKeyboardError(e: KeyboardError): KeyboardErrorHelp {
-  return match(e)
-    .with({ type: 'rynk' }, x => RYNK_ERROR_CODES[x.code])
-    .with({ type: 'transport' }, (x): KeyboardErrorHelp => {
-      if (x.cause instanceof Error && x.cause.message.includes('timed out')) {
+  switch (e.type) {
+    case 'rynk':
+      return RYNK_ERROR_CODES[e.code]
+    case 'transport':
+      if (e.cause instanceof Error && e.cause.message.includes('timed out')) {
         return {
           title: 'The keyboard didn’t respond',
           hint: 'It may not be running RMK firmware, or another app is holding the connection.',
@@ -93,20 +96,19 @@ export function explainKeyboardError(e: KeyboardError): KeyboardErrorHelp {
         title: 'Connection lost',
         hint: 'Reconnect your keyboard over USB or Bluetooth.',
       }
-    })
-    .with({ type: 'invalid' }, x => ({ title: describeInvalid(x.cause) }))
-    .with({ type: 'unknown' }, (x): KeyboardErrorHelp => {
-      if (!(x.cause instanceof Error)) return { title: 'Connection failed' }
-      if (x.cause.name === 'VersionMismatch') {
+    case 'invalid':
+      return { title: describeInvalid(e.cause) }
+    case 'unknown':
+      if (!(e.cause instanceof Error)) return { title: 'Connection failed' }
+      if (e.cause.name === 'VersionMismatch') {
         return { title: 'Firmware and app versions don’t match', hint: 'Update RMK GUI or the keyboard firmware.' }
       }
-      if (OPEN_FAILED_NAMES.includes(x.cause.name) || OPEN_FAILED_RE.test(x.cause.message)) {
+      if (OPEN_FAILED_NAMES.includes(e.cause.name) || OPEN_FAILED_RE.test(e.cause.message)) {
         return {
           title: 'Couldn’t open the device',
           hint: 'Another app may be using the keyboard. Close it and try again.',
         }
       }
       return { title: 'Connection failed', hint: 'Check the keyboard connection and try again.' }
-    })
-    .exhaustive()
+  }
 }

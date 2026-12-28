@@ -1,6 +1,5 @@
 import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
 import type { KeyIcon } from './icons'
-import { match, P } from 'ts-pattern'
 import { actionLabel, actionName, hidLabel, hidLegend, humanize, keyActionText, MOD_FLAGS, modifierLabel } from './keycode'
 import { wirelessKey } from './wireless-keys'
 
@@ -43,15 +42,21 @@ export function pickerIcon(action: KeyAction) {
   if ('Key' in tap && 'Hid' in tap.Key) return KEY_ICONS[tap.Key.Hid]
 }
 
+const hidCapCache = new Map<HidKeyCode, CapLegend>()
+
 function hidCap(code: HidKeyCode): CapLegend {
+  const cached = hidCapCache.get(code)
+  if (cached) return cached
   const { label, qualifier } = hidLegend(code)
   const side = qualifier === 'left' ? 'L' : qualifier === 'right' ? 'R' : undefined
-  return {
+  const res: CapLegend = {
     main: label === 'Gui' ? 'GUI' : label,
     side,
     icon: KEY_ICONS[code],
     tint: side ? 'mod' : TRANSPORT_KEY.test(code) ? 'wireless' : 'base',
   }
+  hidCapCache.set(code, res)
+  return res
 }
 
 function layerLegend(op: string, layer: number): CapLegend {
@@ -74,64 +79,66 @@ function chordLegend(mods: ModifierCombination): string {
 ///
 /// `caps` only names `User` keys: what each id does depends on the device's
 /// `num_ble_profiles`, so without it they stay bare ids rather than guess.
-function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
-  if (typeof action === 'object' && 'Key' in action && 'Hid' in action.Key)
-    return hidCap(action.Key.Hid)
+const CONTROL_MAIN: Record<string, string> = {
+  ComboToggle: 'Combo',
+  CapsWordToggle: 'Caps Word',
+  ClearEeprom: 'Clear',
+}
 
-  return match(action)
-    .with({ LayerOn: P.select() }, l => layerLegend('MO', l))
-    .with({ LayerOnWithModifier: P.select() }, ([l]) => layerLegend('MO', l))
-    .with({ LayerOff: P.select() }, l => layerLegend('Off', l))
-    .with({ LayerToggle: P.select() }, l => layerLegend('TG', l))
-    .with({ LayerToggleOnly: P.select() }, l => layerLegend('TO', l))
-    .with({ DefaultLayer: P.select() }, l => layerLegend('DF', l))
-    .with({ PersistentDefaultLayer: P.select() }, l => layerLegend('PDF', l))
-    .with({ OneShotLayer: P.select() }, l => layerLegend('OSL', l))
-    .with('TriLayerLower', () => ({ main: 'TriLower', tint: 'layer' as const }))
-    .with('TriLayerUpper', () => ({ main: 'TriUpper', tint: 'layer' as const }))
-    .with({ TriggerMacro: P.select() }, m => ({ main: `Macro ${m}`, tint: 'macro' as const }))
-    .with({ Modifier: P.select() }, m => ({ main: modifierLabel(m), tint: 'mod' as const }))
-    .with({ KeyWithModifier: P.select() }, ([k, m]) => ({
-      ...hidCap(k),
-      tag: `+ ${chordLegend(m)}`,
-      tint: 'mod' as const,
-    }))
-    .with({ OneShotModifier: P.select() }, m => ({ main: 'OSM', tag: modifierLabel(m), tint: 'mod' as const }))
-    .with({ OneShotKey: P.select() }, k => ({ main: 'OSK', tag: hidLabel(k), tint: 'mod' as const }))
-    .with({ KeyboardControl: P.select() }, c => ({
-      main: ({ ComboToggle: 'Combo', CapsWordToggle: 'Caps Word', ClearEeprom: 'Clear' } as Record<string, string>)[c] ?? humanize(c),
+const NO_CAP: CapLegend = { main: '—', tint: 'trns' }
+const TRNS_CAP: CapLegend = { main: '▽', tint: 'trns' }
+const TRI_LOWER_CAP: CapLegend = { main: 'TriLower', tint: 'layer' }
+const TRI_UPPER_CAP: CapLegend = { main: 'TriUpper', tint: 'layer' }
+
+function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
+  if (typeof action !== 'object') {
+    if (action === 'TriLayerLower') return TRI_LOWER_CAP
+    if (action === 'TriLayerUpper') return TRI_UPPER_CAP
+    return { main: humanize(actionLabel(action)), tint: 'base' }
+  }
+  if ('Key' in action && 'Hid' in action.Key) return hidCap(action.Key.Hid)
+  if ('LayerOn' in action) return layerLegend('MO', action.LayerOn)
+  if ('LayerOnWithModifier' in action) return layerLegend('MO', action.LayerOnWithModifier[0])
+  if ('LayerOff' in action) return layerLegend('Off', action.LayerOff)
+  if ('LayerToggle' in action) return layerLegend('TG', action.LayerToggle)
+  if ('LayerToggleOnly' in action) return layerLegend('TO', action.LayerToggleOnly)
+  if ('DefaultLayer' in action) return layerLegend('DF', action.DefaultLayer)
+  if ('PersistentDefaultLayer' in action) return layerLegend('PDF', action.PersistentDefaultLayer)
+  if ('OneShotLayer' in action) return layerLegend('OSL', action.OneShotLayer)
+  if ('TriggerMacro' in action) return { main: `Macro ${action.TriggerMacro}`, tint: 'macro' }
+  if ('Modifier' in action) return { main: modifierLabel(action.Modifier), tint: 'mod' }
+  if ('KeyWithModifier' in action) {
+    return { ...hidCap(action.KeyWithModifier[0]), tag: `+ ${chordLegend(action.KeyWithModifier[1])}`, tint: 'mod' }
+  }
+  if ('OneShotModifier' in action) return { main: 'OSM', tag: modifierLabel(action.OneShotModifier), tint: 'mod' }
+  if ('OneShotKey' in action) return { main: 'OSK', tag: hidLabel(action.OneShotKey), tint: 'mod' }
+  if ('KeyboardControl' in action) {
+    const c = action.KeyboardControl
+    return {
+      main: CONTROL_MAIN[c] ?? humanize(c),
       tag: c === 'ComboToggle' ? 'Toggle' : c === 'ClearEeprom' ? 'EEPROM' : undefined,
-      tint: (TRANSPORT_CONTROL.test(c) ? 'wireless' : 'base') as Tint,
-    }))
-    // Profile, output and dongle keys: the same blue as the other keys that
-    // change how the board reaches a host, named when `caps` says what they do.
-    // The picker carries the `hold 5s` note; on a 1u cap the name is all that fits.
-    .with({ User: P.select() }, id => ({
-      main: wirelessKey(id, caps)?.label ?? `User ${id}`,
-      tint: 'wireless' as const,
-    }))
-    .otherwise(a => ({ main: humanize(actionLabel(a)), tint: 'base' as const }))
+      tint: TRANSPORT_CONTROL.test(c) ? 'wireless' : 'base',
+    }
+  }
+  if ('User' in action) return { main: wirelessKey(action.User, caps)?.label ?? `User ${action.User}`, tint: 'wireless' }
+  return { main: humanize(actionLabel(action)), tint: 'base' }
 }
 
 export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLegend {
-  if (typeof action === 'object' && 'Single' in action) return actionLegend(action.Single, caps)
-
-  const legend = (a: Action) => actionLegend(a, caps)
-  if (action === 'No') return { main: '—', tint: 'trns' }
-  if (action === 'Transparent') return { main: '▽', tint: 'trns' }
-  return match(action)
-    .with({ Tap: P.select() }, a => ({ ...legend(a), tag: 'tap' }))
-    // A hold-tap reads as its tap key, with the hold target underneath — the
-    // shape the design gives LT(n, key) and MT(mod, key).
-    .with({ TapHold: P.select() }, ([tap, hold]) => {
-      const held = legend(hold)
-      const tapped = legend(tap)
-      const modifier = typeof hold === 'object' && 'Modifier' in hold ? chordLegend(hold.Modifier) : ''
-      const heldName = modifier || (held.side ?? '') + held.main
-      return { ...tapped, tag: `Hold ${heldName}`, tint: held.tint }
-    })
-    .with({ Morse: P.select() }, m => ({ main: `Morse ${m}`, tint: 'macro' as const }))
-    .exhaustive()
+  if (action === 'No') return NO_CAP
+  if (action === 'Transparent') return TRNS_CAP
+  if ('Single' in action) return actionLegend(action.Single, caps)
+  if ('Tap' in action) return { ...actionLegend(action.Tap, caps), tag: 'tap' }
+  if ('TapHold' in action) {
+    const [tap, hold] = action.TapHold
+    const held = actionLegend(hold, caps)
+    const tapped = actionLegend(tap, caps)
+    const modifier = typeof hold === 'object' && 'Modifier' in hold ? chordLegend(hold.Modifier) : ''
+    const heldName = modifier || (held.side ?? '') + held.main
+    return { ...tapped, tag: `Hold ${heldName}`, tint: held.tint }
+  }
+  if ('Morse' in action) return { main: `Morse ${action.Morse}`, tint: 'macro' }
+  return action satisfies never
 }
 
 export function ruleLegend(action: KeyAction, caps?: DeviceCapabilities) {

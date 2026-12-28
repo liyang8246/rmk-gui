@@ -1,0 +1,58 @@
+<script lang='ts'>
+  import type { ToastType } from './toast.svelte'
+  import { flip } from 'svelte/animate'
+  import { prefersReducedMotion } from 'svelte/motion'
+  import { fly } from 'svelte/transition'
+  import Icon from '../components/ui/Icon.svelte'
+  import { toast } from './toast.svelte'
+  import './extra-icons'
+
+  const duration = $derived(prefersReducedMotion.current ? 0 : 150)
+  const ICONS: Record<ToastType, { icon: string, class: string }> = {
+    success: { icon: 'lucide:circle-check', class: 'text-ok' },
+    warning: { icon: 'lucide:triangle-alert', class: 'text-brand-darker' },
+    error: { icon: 'lucide:circle-x', class: 'text-destructive' },
+    info: { icon: 'lucide:info', class: 'text-info' },
+  }
+</script>
+
+{#each toast.items as t (t.id)}
+  <div class='max-w-full' animate:flip={{ duration }}>
+    <div
+      role='status'
+      transition:fly|global={{ duration, y: 8 }}
+      class='toast-card'
+      onmouseenter={() => toast.hold(t.id)}
+      onmouseleave={() => toast.release(t.id)}
+    >
+      <Icon
+        class={`
+          ${ICONS[t.type].class}
+          mt-0.5 flex-none
+        `}
+        icon={ICONS[t.type].icon}
+        width={16}
+        height={16}
+      />
+      <span class='min-w-0'>
+        <span class='block text-[13px] font-medium'>{t.title}</span>
+        {#if t.detail}
+          <span class='mt-0.5 block text-xs/relaxed text-muted-foreground'>
+            {t.detail}
+          </span>
+        {/if}
+      </span>
+      <button
+        type='button'
+        aria-label='Dismiss'
+        class='
+          ml-auto cursor-pointer p-1 text-muted-foreground
+          hover:text-foreground
+        '
+        onclick={() => toast.dismiss(t.id)}
+      >
+        <Icon icon='lucide:x' width={14} height={14} />
+      </button>
+    </div>
+  </div>
+{/each}

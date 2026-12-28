@@ -3,6 +3,10 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 
 const RECEIVE_WINDOW = 16
 
+function toBytes(data: ArrayBuffer | number[]): Uint8Array {
+  return data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data)
+}
+
 export class TauriByteLink {
   private closed = false
 
@@ -10,12 +14,13 @@ export class TauriByteLink {
   private reader = new ReadableStream<Uint8Array>({
     pull: controller => new Promise<void>((resolve, reject) => {
       let left = RECEIVE_WINDOW
-      const channel = new Channel<number[]>((data) => {
+      const channel = new Channel<ArrayBuffer | number[]>((raw) => {
+        const bytes = toBytes(raw)
         if (!this.closed) {
-          if (data.length) controller.enqueue(new Uint8Array(data))
+          if (bytes.length) controller.enqueue(bytes)
           else controller.close()
         }
-        if (!data.length || --left === 0) resolve()
+        if (!bytes.length || --left === 0) resolve()
       })
       void invoke('rynk_stream', { session: this.sessionId, channel, count: RECEIVE_WINDOW }).catch(reject)
     }),
@@ -24,7 +29,7 @@ export class TauriByteLink {
   constructor(private sessionId: string, readonly label: string) {}
 
   async send(frame: Uint8Array): Promise<void> {
-    await invoke('rynk_send', { session: this.sessionId, data: Array.from(frame) })
+    await invoke('rynk_send', frame, { headers: { 'x-rynk-session': this.sessionId } })
   }
 
   async recv(): Promise<Uint8Array> {
