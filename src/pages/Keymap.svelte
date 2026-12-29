@@ -6,6 +6,7 @@
 </script>
 
 <script lang='ts'>
+  import type { History } from '../lib/history.svelte'
   import type { KeyAction, Variant } from '../rynk'
   import { onDestroy, onMount } from 'svelte'
   import Board from '../components/Board.svelte'
@@ -14,7 +15,6 @@
   import IconBtn from '../components/ui/IconBtn.svelte'
   import { sameKeyAction } from '../lib/action-eq'
   import { drag } from '../lib/drag.svelte'
-  import { History } from '../lib/history.svelte'
   import { workspaceBlocked } from '../lib/screens.svelte'
   import { macTitlebar } from '../lib/titlebar'
   import { toast } from '../lib/toast.svelte'
@@ -22,6 +22,7 @@
   import { demoSelection } from '../stores/keyboard/demo'
 
   interface Props {
+    history: History
     layer: number
     variantIndex: number
     variants: Variant[]
@@ -29,18 +30,16 @@
     onlayer: (layer: number) => void
   }
 
-  const { layer, variants, variantIndex, onlayer, onvariant }: Props = $props()
+  const { history, layer, variants, variantIndex, onlayer, onvariant }: Props = $props()
 
   let selected = $state<{ row: number, col: number } | null>(keyboardStore.isDemo ? demoSelection : null)
   let autoAdvance = $state(false)
+  let selection = 0
   let editingEncoder = $state<number | null>(null)
   let needsTarget = $state(false)
   let hintTimer: ReturnType<typeof setTimeout>
   onMount(() => keyboardStore.watchDefaultLayer())
   onDestroy(() => clearTimeout(hintTimer))
-
-  const history = new History()
-  let writes = $state(0)
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const variant = $derived(variants[variantIndex] ?? variants[0])
@@ -60,27 +59,33 @@
     onvariant(Number(value))
   }
 
-  function write(row: number, col: number, action: KeyAction) {
-    const layerId = layer
-    const before = actions[row]?.[col]
-    if (before === undefined) return
-    writes++
-    void keyboardStore.setKey(layerId, row, col, action).match(
-      () => {
-        if (!sameKeyAction(before, action)) history.record({ layer: layerId, row, col, before, after: action })
-      },
-      e => toast.error(describeKeyboardError(e)),
-    ).finally(() => writes--)
+  function select(row: number, col: number) {
+    selected = { row, col }
+    selection++
   }
 
-  /// Walks the variant's own key order, so auto-advance follows the board's
-  /// reading order rather than the raw matrix.
-  function advance() {
-    if (!variant || !selected) return
-    const keys = variant.keys
-    const at = keys.findIndex(k => k.row === selected!.row && k.col === selected!.col)
-    const next = keys[(at + 1) % keys.length]
-    if (next) selected = { row: next.row, col: next.col }
+  function write(row: number, col: number, action: KeyAction, advance = false) {
+    const layerId = layer
+    const layout = variantIndex
+    const before = actions[row]?.[col]
+    if (before === undefined) return
+    const edit = selection
+    if (advance && variant) {
+      const keys = variant.keys
+      const at = keys.findIndex(k => k.row === row && k.col === col)
+      const next = keys[(at + 1) % keys.length]
+      if (next) selected = { row: next.row, col: next.col }
+    }
+    history.writes++
+    void keyboardStore.setKey(layerId, row, col, action).match(
+      () => {
+        if (!sameKeyAction(before, action)) history.record({ variant: layout, layer: layerId, row, col, before, after: action })
+      },
+      (error) => {
+        if (advance && selected && selection === edit) select(row, col)
+        toast.error(describeKeyboardError(error))
+      },
+    ).finally(() => history.writes--)
   }
 
   function assign(action: KeyAction, step = true) {
@@ -90,14 +95,13 @@
       hintTimer = setTimeout(() => (needsTarget = false), 1400)
       return
     }
-    write(selected.row, selected.col, action)
-    if (autoAdvance && step) advance()
+    write(selected.row, selected.col, action, autoAdvance && step)
   }
 
   function dropOn(row: number, col: number) {
     if (!drag.action) return
     write(row, col, drag.action)
-    selected = { row, col }
+    select(row, col)
     drag.end()
   }
 
@@ -110,15 +114,16 @@
   }
 
   function step(direction: 'undo' | 'redo') {
-    if (writes) return
+    if (history.writes) return
     const edit = direction === 'undo' ? history.undo() : history.redo()
     if (!edit) return
-    if (edit.layer !== layer) {
+    const hidden = !variant?.keys.some(k => k.row === edit.row && k.col === edit.col)
+    if (hidden) onvariant(edit.variant)
+    if (edit.layer !== layer || hidden) {
       switchLayer(edit.layer)
-      if (variant?.keys.some(k => k.row === edit.row && k.col === edit.col))
-        selected = { row: edit.row, col: edit.col }
+      select(edit.row, edit.col)
     }
-    writes++
+    history.writes++
     void keyboardStore.setKey(edit.layer, edit.row, edit.col, direction === 'undo' ? edit.before : edit.after).match(
       () => {},
       (error) => {
@@ -126,7 +131,7 @@
         else history.undo()
         toast.error(describeKeyboardError(error))
       },
-    ).finally(() => writes--)
+    ).finally(() => history.writes--)
   }
 </script>
 
@@ -144,24 +149,14 @@
           onselect={switchLayer}
         />
         {#if variants.length > 1}
-          {#if variantSelect.current}
-            {@const VariantSelect = variantSelect.current}
+          {#await variantSelect() then VariantSelect}
             <VariantSelect
               items={variants.map((v, i) => ({ value: String(i), label: v.name || `Variant ${i}` }))}
               value={String(variantIndex)}
               label='Layout variant'
               onchange={switchVariant}
             />
-          {:else}
-            {#await variantSelect.load() then VariantSelect}
-              <VariantSelect
-                items={variants.map((v, i) => ({ value: String(i), label: v.name || `Variant ${i}` }))}
-                value={String(variantIndex)}
-                label='Layout variant'
-                onchange={switchVariant}
-              />
-            {/await}
-          {/if}
+          {/await}
         {/if}
       </div>
       <div class='history-tools'>
@@ -175,8 +170,8 @@
           Auto-advance <span class='desktop-switch' aria-hidden='true'></span>
         </button>
         <span class='history-divider' aria-hidden='true'></span>
-        <IconBtn icon='rmk:undo-2' title='Undo' disabled={!!writes || !history.canUndo} onclick={() => step('undo')} />
-        <IconBtn icon='rmk:redo-2' title='Redo' disabled={!!writes || !history.canRedo} onclick={() => step('redo')} />
+        <IconBtn icon='rmk:undo-2' title='Undo' disabled={!!history.writes || !history.canUndo} onclick={() => step('undo')} />
+        <IconBtn icon='rmk:redo-2' title='Redo' disabled={!!history.writes || !history.canRedo} onclick={() => step('redo')} />
       </div>
     </div>
     {#if variant}
@@ -185,7 +180,7 @@
         {caps}
         layer={actions}
         {selected}
-        onselect={(row, col) => { selected = { row, col } }}
+        onselect={select}
         onassign={dropOn}
         onencoder={hasEncoders ? id => (editingEncoder = id) : undefined}
       />
@@ -198,22 +193,13 @@
 </div>
 
 {#if editingEncoder !== null}
-  {#if encoderDialog.current}
-    {@const EncoderDialog = encoderDialog.current}
+  {#await encoderDialog() then EncoderDialog}
     <EncoderDialog
       encoder={editingEncoder}
       {layer}
       onclose={() => (editingEncoder = null)}
     />
-  {:else}
-    {#await encoderDialog.load() then EncoderDialog}
-      <EncoderDialog
-        encoder={editingEncoder}
-        {layer}
-        onclose={() => (editingEncoder = null)}
-      />
-    {/await}
-  {/if}
+  {/await}
 {/if}
 
 <style>

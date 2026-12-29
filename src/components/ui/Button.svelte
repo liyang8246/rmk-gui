@@ -7,30 +7,18 @@
     size?: 'sm' | 'default'
     disabled?: boolean
     title?: string
-    class?: string
     onclick?: () => void
     children: Snippet
   }
 
   const description = $props.id()
-  const {
-    variant = 'outline',
-    size = 'default',
-    disabled = false,
-    title,
-    class: klass = '',
-    onclick,
-    children,
-  }: Props = $props()
+  const { variant, size, disabled, title, onclick, children }: Props = $props()
 </script>
 
 <button
   type='button'
-  class={['desktop-hover desktop-action', variant === 'brand' && `
-    desktop-primary
-  `, size === 'sm'
-      ? `h-7`
-      : `h-[30px]`, klass]}
+  class={['desktop-hover desktop-action', size === 'sm' ? 'h-7' : 'h-[30px]']}
+  class:desktop-primary={variant === 'brand'}
   onpointerenter={variant === 'brand' ? aimControl : undefined}
   onpointermove={variant === 'brand' ? aimControl : undefined}
   onpointerdown={variant === 'brand' ? aimControl : undefined}

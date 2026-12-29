@@ -11,10 +11,10 @@
     anchored?: boolean
     titleId?: string
     descriptionId?: string
-    onOpenChangeComplete?: (open: boolean) => void
-    onOpenAutoFocus?: (event: Event) => void
-    onCloseAutoFocus?: (event: Event) => void
-    onEscapeKeydown?: (event: KeyboardEvent) => void
+    onclose?: () => void
+    onback?: () => void
+    initialFocus?: string
+    restoreFocus?: (previous: HTMLElement | null) => void
     attachContent?: Attachment<HTMLElement>
     children: Snippet
   }
@@ -27,15 +27,15 @@
     anchored,
     titleId,
     descriptionId,
-    onOpenChangeComplete,
-    onOpenAutoFocus,
-    onCloseAutoFocus,
-    onEscapeKeydown,
+    onclose,
+    onback,
+    initialFocus = '[data-initial-focus]',
+    restoreFocus,
     attachContent,
     children,
   }: Props = $props()
 
-  const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])'
+  const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]'
 
   let contentEl: HTMLDivElement | undefined
   let overlayEl: HTMLDivElement | undefined
@@ -43,27 +43,24 @@
   let closing = false
 
   function focusables(root: HTMLElement): HTMLElement[] {
-    return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el =>
-      !el.closest('[hidden], [inert]') && el.offsetParent !== null,
-    )
+    return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+      if (el.tabIndex < 0 || el.matches(':disabled') || el.offsetParent === null) return false
+      return !el.closest('[hidden], [inert], details:not([open]) > :not(summary)')
+    })
   }
 
   function finishClose() {
     if (closing) return
     closing = true
-    const event = new Event('closeautofocus', { cancelable: true })
-    onCloseAutoFocus?.(event)
-    if (!event.defaultPrevented && previouslyFocused?.isConnected) {
-      previouslyFocused.focus({ preventScroll: true })
-    }
+    restoreFocus?.(previouslyFocused)
     const nodes = [contentEl, overlayEl].filter((n): n is HTMLDivElement => !!n)
     const animations = nodes.flatMap(n => n.getAnimations())
     if (animations.length === 0) {
-      onOpenChangeComplete?.(false)
+      onclose?.()
       return
     }
     void Promise.allSettled(animations.map(a => a.finished)).then(() => {
-      if (contentEl?.isConnected) onOpenChangeComplete?.(false)
+      if (contentEl?.isConnected) onclose?.()
     })
   }
 
@@ -73,24 +70,13 @@
     return () => node.remove()
   }
 
-  function attachOverlay(node: HTMLDivElement) {
-    overlayEl = node
-    return () => {
-      if (overlayEl === node) overlayEl = undefined
-    }
-  }
-
   function initFocus(node: HTMLDivElement) {
     contentEl = node
     const cleanup = attachContent?.(node)
     const frame = requestAnimationFrame(() => {
       if (!open || !node.isConnected) return
-      const event = new Event('openautofocus', { cancelable: true })
-      onOpenAutoFocus?.(event)
-      if (!event.defaultPrevented) {
-        const first = node.querySelector<HTMLElement>('[data-initial-focus]') ?? focusables(node)[0]
-        ;(first ?? node).focus({ preventScroll: true })
-      }
+      const first = node.querySelector<HTMLElement>(initialFocus) ?? focusables(node)[0] ?? node
+      first.focus({ preventScroll: true })
     })
     return () => {
       cancelAnimationFrame(frame)
@@ -102,32 +88,20 @@
   function onkeydown(event: KeyboardEvent) {
     if (!open) return
     if (event.key === 'Escape') {
-      onEscapeKeydown?.(event)
-      if (!event.defaultPrevented) {
-        event.preventDefault()
-        open = false
-      }
+      if (event.defaultPrevented) return
+      event.preventDefault()
+      if (onback) onback()
+      else open = false
       return
     }
     if (event.key !== 'Tab' || !contentEl) return
     const list = focusables(contentEl)
-    if (!list.length) {
-      event.preventDefault()
-      contentEl.focus({ preventScroll: true })
-      return
-    }
-    const first = list[0]!
-    const last = list[list.length - 1]!
+    const first = list[0] ?? contentEl
+    const last = list[list.length - 1] ?? contentEl
     const active = document.activeElement
-    if (event.shiftKey) {
-      if (active === first || !contentEl.contains(active)) {
-        event.preventDefault()
-        last.focus()
-      }
-    }
-    else if (active === last || !contentEl.contains(active)) {
+    if (!list.length || active === (event.shiftKey ? first : last) || !contentEl.contains(active)) {
       event.preventDefault()
-      first.focus()
+      ;(event.shiftKey ? last : first).focus({ preventScroll: !list.length })
     }
   }
 
@@ -151,7 +125,7 @@
     data-anchored={anchored || undefined}
     inert={!open}
     onclick={() => (open = false)}
-    {@attach attachOverlay}
+    {@attach (node) => { overlayEl = node }}
   ></div>
   <div class={frameClass ?? 'contents'}>
     <div

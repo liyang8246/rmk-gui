@@ -1,17 +1,13 @@
-import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, KeyboardAction, LightAction, MacroOp, ModifierCombination } from '../rynk'
-import { hidLegend, hidName, humanize, NO_MODIFIERS } from './keycode'
+import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, KeyboardAction, LightAction, MacroOp } from '../rynk'
+import { hidLegend, hidName, humanize, MOD_FLAGS, NO_MODIFIERS } from './keycode'
 import { wirelessKeys } from './wireless-keys'
 
 export interface CatalogEntry {
-  /// Keys the picker grid. Labels collide — `Backslash` and `NonusBackslash`
-  /// both print `\` — and a duplicate key tears down the each block.
+  // Use the ID for keyed rows because several HID codes share a legend.
   id: string
   label: string
-  /// Small second line that tells colliding labels apart: `num`, `web`, `left`.
   sub?: string
   action: KeyAction
-  /// Set for plain HID keys: the modifier row can re-emit them as
-  /// `KeyWithModifier` without re-deriving what was picked.
   hid?: HidKeyCode
   title?: string
 }
@@ -23,7 +19,7 @@ export interface CatalogGroup {
 
 const hidEntryCache = new Map<HidKeyCode, CatalogEntry>()
 
-function key(code: HidKeyCode): CatalogEntry {
+export function hidEntry(code: HidKeyCode): CatalogEntry {
   const cached = hidEntryCache.get(code)
   if (cached) return cached
   const { label, qualifier } = hidLegend(code)
@@ -32,8 +28,6 @@ function key(code: HidKeyCode): CatalogEntry {
   return entry
 }
 
-/// `id` and `title` keep the firmware's own spelling; only the label is spaced,
-/// so a long action name has somewhere to wrap on a fixed-width chip.
 function act(name: string, action: Action, title?: string): CatalogEntry {
   return { id: name, label: humanize(name), action: { Single: action }, title: title ?? name }
 }
@@ -55,33 +49,22 @@ const LAUNCHERS = ['Mail', 'Calculator', 'MyComputer', 'ControlPanel', 'Assistan
 const KEYBOARD_CONTROL = ['Bootloader', 'Reboot', 'ClearEeprom', 'ComboOn', 'ComboOff', 'ComboToggle', 'CapsWordToggle'] satisfies KeyboardAction[]
 const LIGHTING = ['BacklightToggle', 'BacklightUp', 'BacklightDown', 'BacklightStep', 'BacklightToggleBreathing', 'RgbTog', 'RgbModeForward', 'RgbModeReverse', 'RgbHui', 'RgbHud', 'RgbSai', 'RgbSad', 'RgbVai', 'RgbVad', 'RgbSpi', 'RgbSpd'] satisfies LightAction[]
 
-const SINGLE_MODIFIER = {
-  LCtrl: 'left_ctrl',
-  LShift: 'left_shift',
-  LAlt: 'left_alt',
-  LGui: 'left_gui',
-  RCtrl: 'right_ctrl',
-  RShift: 'right_shift',
-  RAlt: 'right_alt',
-  RGui: 'right_gui',
-} as const satisfies Record<string, keyof ModifierCombination>
-
 // MT uses Modifier while a plain HID modifier remains a distinct action for trigger matching.
-export const TAP_HOLD_MODIFIERS: CatalogEntry[] = Object.entries(SINGLE_MODIFIER).map(([code, flag]) => ({
+export const TAP_HOLD_MODIFIERS: CatalogEntry[] = MOD_FLAGS.map(([flag, , , code]) => ({
   id: code,
   label: code.slice(1),
-  title: `Modifier: ${hidName(code as HidKeyCode)}`,
+  title: `Modifier: ${hidName(code)}`,
   action: { Single: { Modifier: { ...NO_MODIFIERS, [flag]: true } } },
 }))
 
-const STATIC_OSM_ENTRIES: readonly CatalogEntry[] = Object.entries(SINGLE_MODIFIER).map(([code, flag]) => {
-  const { label, qualifier } = hidLegend(code as HidKeyCode)
+const STATIC_OSM_ENTRIES: readonly CatalogEntry[] = MOD_FLAGS.map(([flag, , , code]) => {
+  const { label, qualifier } = hidLegend(code)
   return {
     id: `OSM ${code}`,
     label: `OSM ${label}`,
     sub: qualifier,
     action: { Single: { OneShotModifier: { ...NO_MODIFIERS, [flag]: true } } } satisfies KeyAction,
-    title: `One-shot ${hidName(code as HidKeyCode)}`,
+    title: `One-shot ${hidName(code)}`,
   }
 })
 const STATIC_SPECIAL_ENTRIES: readonly CatalogEntry[] = [
@@ -118,29 +101,19 @@ export function actionCatalog(
   const computer: CatalogEntry[] = []
   const other: CatalogEntry[] = []
 
-  // Single O(N) pass classifies every pattern-matched HID code and collects unclaimed codes.
-  for (let i = 0; i < hid.length; i++) {
-    const code = hid[i]!
-    if (LETTER.test(code)) letters.push(key(code))
-    else if (DIGIT.test(code)) digits.push(key(code))
-    else if (FUNCTION.test(code)) funcs.push(key(code))
-    else if (KEYPAD.test(code)) keypad.push(key(code))
-    else if (MODIFIER.test(code)) modifiers.push(key(code))
-    else if (MEDIA.test(code)) media.push(key(code))
-    else if (MOUSE.test(code)) mouse.push(key(code))
-    else if (COMPUTER.test(code)) computer.push(key(code))
-    else if (!FIXED_CLAIMED.has(code)) other.push(key(code))
+  for (const code of hid) {
+    if (LETTER.test(code)) letters.push(hidEntry(code))
+    else if (DIGIT.test(code)) digits.push(hidEntry(code))
+    else if (FUNCTION.test(code)) funcs.push(hidEntry(code))
+    else if (KEYPAD.test(code)) keypad.push(hidEntry(code))
+    else if (MODIFIER.test(code)) modifiers.push(hidEntry(code))
+    else if (MEDIA.test(code)) media.push(hidEntry(code))
+    else if (MOUSE.test(code)) mouse.push(hidEntry(code))
+    else if (COMPUTER.test(code)) computer.push(hidEntry(code))
+    else if (!FIXED_CLAIMED.has(code)) other.push(hidEntry(code))
   }
 
-  const pickList = (list: readonly HidKeyCode[]) => {
-    const out: CatalogEntry[] = []
-    for (let i = 0; i < list.length; i++) {
-      const code = list[i]!
-      if (hidSet.has(code)) out.push(key(code))
-    }
-    return out
-  }
-
+  const pickList = (list: readonly HidKeyCode[]) => list.filter(code => hidSet.has(code)).map(hidEntry)
   const numLayers = caps?.num_layers ?? 0
   const layerEntries: CatalogEntry[] = []
   const layerSpecs: readonly [string, (l: number) => Action, (l: number) => string][] = [
@@ -220,8 +193,6 @@ export function actionCatalog(
   return groups
 }
 
-/// `TapHold` holds plain `Action`s, so composite picks (morse, transparent)
-/// cannot serve as a hold. Returns null for those.
 export function asAction(action: KeyAction): Action | null {
   if (action === 'No') return 'No'
   if (typeof action === 'object' && 'Single' in action) return action.Single
@@ -229,7 +200,6 @@ export function asAction(action: KeyAction): Action | null {
   return null
 }
 
-/// The plain HID key behind a pick, or null when it is anything richer.
 export function asHidKey(action: KeyAction): HidKeyCode | null {
   const plain = asAction(action)
   if (plain === null || typeof plain !== 'object' || !('Key' in plain)) return null

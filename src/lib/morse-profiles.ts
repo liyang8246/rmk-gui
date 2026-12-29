@@ -5,7 +5,8 @@ export const DEFAULT_PROFILE = 0xFF
 
 function profileStorageKey(device: KeyboardDevice, imported: boolean): string | undefined {
   const { vendor_id, product_id, serial_number, rmk_version } = device.info
-  if (!serial_number.trim()) return
+  // Anonymous boards may share warnings, but must never inherit another board's verified IDs.
+  if (!imported && (!serial_number.trim() || serial_number === 'rynk:RMK')) return
   return `rmk-tap-hold-profiles:${imported ? 'imported:' : ''}${JSON.stringify([
     vendor_id,
     product_id,

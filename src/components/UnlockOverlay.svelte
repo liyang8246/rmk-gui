@@ -13,8 +13,7 @@
 
   const { onclose }: Props = $props()
 
-  /// The firmware samples the held challenge on each poll and lapses ~500ms
-  /// after polls stop, so cancelling is simply closing this overlay.
+  // Firmware stops sampling the chord after roughly 500 ms without a poll.
   const POLL_MS = 150
 
   const status = $derived(keyboardStore.status?.lockStatus)

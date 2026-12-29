@@ -1,10 +1,11 @@
 <script lang='ts'>
-  import type { MorseProfile } from '../rynk'
+  import type { KeyAction, MorseProfile } from '../rynk'
   import { capLegend } from '../lib/legend'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
+  import { emptyMorse } from '../stores/keyboard/slots'
   import MorseProfileFields from './MorseProfileFields.svelte'
   import RadioGroup from './ui/RadioGroup.svelte'
   import RadioItem from './ui/RadioItem.svelte'
@@ -21,23 +22,42 @@
   const profile = $derived(selected?.profile ?? behavior?.morse_default_profile)
 
   const references = $derived.by(() => {
-    if (slot !== null) return []
-    const target = id ?? DEFAULT_PROFILE
     const users: string[] = []
-    for (const [layer, rows] of (keyboardStore.config?.keymap ?? []).entries()) {
-      for (const row of rows) {
-        for (const action of row) {
-          if (typeof action === 'object' && 'TapHold' in action && action.TapHold[2] === target)
-            users.push(`Layer ${layer} · ${capLegend(action, keyboardStore.device?.capabilities).main}`)
-        }
-      }
+    const possible: string[] = []
+    const target = id ?? DEFAULT_PROFILE
+    const config = keyboardStore.config
+    if (slot !== null || !config) return { users, hint: undefined }
+    function add(action: KeyAction, location: string) {
+      if (typeof action !== 'object' || !('TapHold' in action)) return
+      const direct = action.TapHold[2] === target
+      if (!direct && target !== DEFAULT_PROFILE) return
+      const label = `${location} · ${capLegend(action, keyboardStore.device?.capabilities).main}`
+      if (direct) users.push(label)
+      else possible.push(`${label} (Profile ${action.TapHold[2]})`)
     }
+    config.keymap.forEach((rows, layer) => {
+      for (const row of rows) row.forEach(action => add(action, `Layer ${layer}`))
+    })
+    config.encoders.forEach((layers, encoder) => layers.forEach((binding, layer) => {
+      add(binding.clockwise, `Encoder ${encoder} CW · Layer ${layer}`)
+      add(binding.counter_clockwise, `Encoder ${encoder} CCW · Layer ${layer}`)
+    }))
+    config.combos.forEach((combo, i) => add(combo.output, `Combo ${i}`))
+    config.forks.forEach((fork, i) => {
+      add(fork.positive_output, `Fork ${i} matched`)
+      add(fork.negative_output, `Fork ${i} otherwise`)
+    })
     if (target === DEFAULT_PROFILE) {
+      const fields = Object.keys(emptyMorse().profile) as (keyof MorseProfile)[]
       for (const { morse, index } of entries) {
-        if (Object.values(morse.profile).every(value => value == null)) users.push(`Morse ${index}`)
+        if (fields.some(key => morse.profile[key] == null))
+          users.push(`Morse ${index}`)
       }
     }
-    return users
+    const hint = possible.length
+      ? `These keys may also inherit individual defaults. The keyboard does not report which fields they override. ${possible.join(' · ')}`
+      : undefined
+    return { users, hint }
   })
 
   function updateProfile(patch: Partial<MorseProfile>) {
@@ -84,11 +104,13 @@
           {unverified ? 'Unverified profile. The keyboard may use default timing.' : 'This profile is read-only.'}
         </p>
       {:else}
-        <h3 class='mb-2 text-[13px] font-medium'>{selected ? `Morse ${slot}` : 'Default'}</h3>
+        <h3 class='mb-2 text-[13px] font-medium' title={references.hint}>
+          {selected ? `Morse ${slot}` : 'Default'}
+        </h3>
         <MorseProfileFields {profile} defaults={selected ? behavior?.morse_default_profile : undefined} onchange={updateProfile} />
       {/if}
-      {#if references.length}
-        <p class='profile-usages'><span>Used by</span>{references.join(' · ')}</p>
+      {#if references.users.length}
+        <p class='profile-usages' title={references.hint}><span>Used by</span>{references.users.join(' · ')}</p>
       {/if}
     </div>
   </div>

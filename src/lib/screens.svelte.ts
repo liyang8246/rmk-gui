@@ -1,3 +1,5 @@
+import { toast } from './toast.svelte'
+
 export type ScreenId
   = | 'keymap' | 'macros' | 'combos' | 'morse' | 'forks' | 'tester'
     | 'device' | 'settings'
@@ -21,6 +23,19 @@ export function workspaceBlocked() {
 
 class ScreenState {
   current = $state<ScreenId>('keymap')
+
+  macroSlot = $state<number | null>(null)
+  macroText = $state<Record<number, { value: string, saving: boolean } | undefined>>({})
+  pendingText(mode: 'now' | 'after-writes' = 'now') {
+    return Object.values(this.macroText).find(draft => draft?.value && (mode === 'now' || !draft.saving))
+  }
+
+  canLeaveKeyboard(mode: 'now' | 'after-writes' = 'now') {
+    const draft = this.pendingText(mode)
+    if (!draft) return true
+    toast.warning(draft.saving ? 'Wait for the text step to finish saving.' : 'Add or cancel the text step in Macros before leaving.')
+    return false
+  }
 
   profileView = $state<ProfileView>('default')
   profileTrigger = $state<HTMLElement>()

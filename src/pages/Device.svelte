@@ -13,6 +13,7 @@
   import { parseBackup, STENO_WARNING } from '../lib/backup'
   import { activeOutput, batteryCells, firmwareVersion, formFactor, outputLabel } from '../lib/device'
   import { renderVariants } from '../lib/layout'
+  import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, deviceStore, keyboardStore } from '../stores'
 
@@ -107,7 +108,7 @@
   }
 
   function applyImport() {
-    if (!pendingBackup) return
+    if (!pendingBackup || !screens.canLeaveKeyboard()) return
     const { backup, notes: confirmedNotes } = pendingBackup
     pendingBackup = null
     toast.info('Restoring backup…')
@@ -126,6 +127,7 @@
   })
 
   function reboot() {
+    if (!screens.canLeaveKeyboard()) return
     void deviceStore.reboot().match(
       () => toast.info('Rebooting…'),
       (error) => {
@@ -138,6 +140,7 @@
   }
 
   function resetStorage() {
+    if (!screens.canLeaveKeyboard()) return
     void keyboardStore.storageReset('Full').match(
       () => toast.info('Restarting keyboard…', 'Reconnect to check the default settings.'),
       (error) => {
@@ -149,8 +152,13 @@
     )
   }
 
+  function needsRoom(slot: number) {
+    return caps && activeLinks >= caps.max_connections && profiles[slot]?.state !== 'Connected'
+  }
+
   async function changeProfile(kind: ProfileChange['kind'], slot: number) {
-    if (pending) return
+    const disconnects = kind === 'switch' ? needsRoom(slot) : profiles[slot]?.state === 'Connected'
+    if (pending || (disconnects && !screens.canLeaveKeyboard())) return
     pending = { kind, slot, queued: false }
     const result = await (kind === 'switch'
       ? keyboardStore.switchBleProfile(slot)
@@ -255,7 +263,7 @@
               class='desktop-hover device-profile-trigger'
               disabled={!!pending}
               onclick={() => {
-                if (caps && activeLinks >= caps.max_connections && profile.state !== 'Connected') confirming = { kind: 'switch', slot }
+                if (needsRoom(slot)) confirming = { kind: 'switch', slot }
                 else void changeProfile('switch', slot)
               }}
             >

@@ -7,41 +7,21 @@
   --accent-wash: color-mix(in srgb, var(--rmk-accent) 8%, var(--surface));
   --switch-on: var(--rmk-accent);
   --rmk-brand-darker: color-mix(in srgb, var(--rmk-accent) 76%, #152739);
-  --rmk-brand-dark: var(--rmk-accent);
   --rmk-brand: var(--rmk-accent);
   --rmk-brand-light: color-mix(in srgb, var(--rmk-accent) 13%, white);
   --surface: #fff;
   --background: 0 0% 100%;
   --foreground: 213 22% 16%;
-  --card: 0 0% 100%;
   --popover: 0 0% 100%;
   --muted: 240 4.8% 95.9%;
   --muted-foreground: 213 11% 36%;
   --destructive: 0 84.2% 60.2%;
-  --border: 240 5.9% 90%;
-  --input: 240 5.9% 90%;
-  --ring: 240 10% 3.9%;
 
-  --base-100: 0 0% 100%;
   --base-200: 210 16% 95%;
   --base-300: 211 14% 88%;
 
-  /* Keycap surface — the `warm` tone at the design's shipped defaults. */
-  --kc-top: 40 25% 99%;
   --kc-border: 40 10% 85%;
-  --kc-fg: 240 6% 26%;
-  --kc-fg-soft: 240 4% 46%;
   --kc-mod-top: 40 16% 95%;
-  --kc-trns-top: 40 10% 96%;
-  --kc-plate: 40 14% 93%;
-  --kc-case: 40 12% 87%;
-  --kc-amber-top: #fbe7c0;
-  --kc-amber-border: #ecca82;
-  --kc-amber-fg: #8a5718;
-  --kc-blue-top: #dceafb;
-  --kc-blue-border: #b3cdf0;
-  --kc-blue-fg: #2c5ea6;
-  --kc-ring: rgb(255 185 0 / 0.22);
 }
 
 .dark {
@@ -52,40 +32,22 @@
   --accent-wash: color-mix(in srgb, var(--accent-line) 13%, var(--surface));
   --switch-on: var(--accent-line);
   --rmk-brand-darker: var(--state-ink);
-  --rmk-brand-dark: var(--accent-line);
   --rmk-brand: var(--accent-line);
   --rmk-brand-light: var(--accent-wash);
   --background: 218 16% 10%;
   --foreground: 210 29% 95%;
-  --card: 216 14% 19%;
   --popover: 216 14% 18%;
   --muted: 215 12% 22%;
   --muted-foreground: 214 14% 72%;
   --destructive: 355 89% 77%;
-  --border: 216 12% 28%;
-  --input: 216 12% 32%;
-  --ring: 213 32% 76%;
   --color-ok: #72d5a7;
   --color-info: #8ebffc;
 
-  --base-100: 216 13% 15%;
   --base-200: 215 12% 22%;
   --base-300: 215 12% 33%;
 
-  --kc-top: 240 4% 25%;
   --kc-border: 240 4% 33%;
-  --kc-fg: 40 22% 90%;
-  --kc-fg-soft: 240 6% 70%;
   --kc-mod-top: 240 4% 19%;
-  --kc-trns-top: 240 4% 17%;
-  --kc-plate: 240 5% 16%;
-  --kc-case: 240 5% 12%;
-  --kc-amber-top: #493516;
-  --kc-amber-border: #6e4e1e;
-  --kc-amber-fg: #f5ce86;
-  --kc-blue-top: #26344b;
-  --kc-blue-border: #35496a;
-  --kc-blue-fg: #a9c8f2;
 }
 
 /* Maintain contrast for custom accents, including black and saturated blues. */
@@ -100,9 +62,7 @@
 @layer base {
   html,
   body {
-    height: 100%;
-    margin: 0;
-    overflow: hidden;
+    @apply h-full m-0 overflow-hidden;
   }
 
   body {
@@ -113,8 +73,7 @@
   }
 
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    @apply w-[10px] h-[10px];
   }
 
   ::-webkit-scrollbar-thumb {

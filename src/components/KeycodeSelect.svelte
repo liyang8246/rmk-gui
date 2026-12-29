@@ -6,6 +6,7 @@
   import { lazy } from '../lib/lazy'
   import { pickerBindingLabel, pickerIcon } from '../lib/legend'
   import { basicExtras, pickerGroups, pickerLabel, pickerWidth } from '../lib/picker-groups'
+  import { extraRowsHtml, markCurrent } from '../lib/picker-keys'
   import { keyboardStore } from '../stores'
 
   // The dock and dialogs share the device's actions, but each picker filters its own choices.
@@ -17,60 +18,6 @@
 
   const advancedBuilder = lazy(() => import('./AdvancedBuilder.svelte').then(m => m.default))
   const layerPicker = lazy(() => import('./LayerPicker.svelte').then(m => m.default))
-
-  function escAttr(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
-  }
-
-  function escText(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-  }
-
-  const extraHtmlCache = new WeakMap<CatalogGroup[], string>()
-
-  function extraRowsHtml(groupsList: CatalogGroup[]): string {
-    let html = extraHtmlCache.get(groupsList)
-    if (html !== undefined) return html
-    html = ''
-    for (const row of groupsList) {
-      html += `<section class="picker-group"><h3>${escText(row.name)}</h3><div class="picker-key-row">`
-      for (const entry of row.entries) {
-        const label = pickerLabel(entry)
-        const width = pickerWidth(label)
-        const icon = label === 'Shift' ? 'rmk:key-shift' : pickerIcon(entry.action)
-        const glyph = icon ? keyGlyph(icon) : undefined
-        const iconSize = icon === 'rmk:key-space' ? 22 : icon?.startsWith('rmk:arrow') ? 14 : 16
-        const title = entry.title ?? entry.label
-        const attrs = [
-          'class="key-surface candidate-key"',
-          width !== 33 ? `style="width:${width}px"` : '',
-          'type="button"',
-          `aria-label="${escAttr(title)}"`,
-          glyph ? `title="${escAttr(title)}"` : '',
-          'data-candidate=""',
-          `data-entry-id="${escAttr(entry.id)}"`,
-          icon?.startsWith('rmk:key-') ? 'data-sign="true"' : '',
-          'data-state="rest"',
-          `data-legend="${escAttr(label)}"`,
-          'draggable="true"',
-        ].filter(Boolean).join(' ')
-        let body: string
-        if (glyph) {
-          const tr = glyph.transform ? ` transform="${glyph.transform}"` : ''
-          const sw = glyph.strokeWidth !== undefined ? ` stroke-width="${glyph.strokeWidth}"` : ''
-          body = `<span class="key-engraving"><svg aria-hidden="true" role="img" width="${iconSize}" height="${iconSize}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="${glyph.path}"${tr}${sw}/></svg></span>`
-        }
-        else {
-          const cls = label.length > 1 ? 'key-engraving key-letter key-word' : 'key-engraving key-letter'
-          body = `<span class="${cls}">${escText(label)}</span>`
-        }
-        html += `<button ${attrs}>${body}</button>`
-      }
-      html += '</div></section>'
-    }
-    extraHtmlCache.set(groupsList, html)
-    return html
-  }
 </script>
 
 <script lang='ts'>
@@ -94,7 +41,6 @@
   interface Props {
     onpick: (action: KeyAction, step?: boolean) => void
     trigger?: boolean
-    hidOnly?: boolean
     actionOnly?: boolean
     macroOnly?: boolean
     panel?: boolean
@@ -103,7 +49,7 @@
     onmanageprofile?: (view: ProfileView) => void
   }
 
-  const { onpick, trigger = false, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target, onmanageprofile }: Props = $props()
+  const { onpick, trigger = false, actionOnly = false, macroOnly = false, panel = false, binding, target, onmanageprofile }: Props = $props()
 
   const TABS = [
     { name: 'Basic', groups: ['Basic', 'Other'] },
@@ -131,9 +77,8 @@
   let hasNext = $state(false)
 
   const groups = $derived.by(() => {
-    if (!hidOnly && !actionOnly && !macroOnly) return available
+    if (!actionOnly && !macroOnly) return available
     return available.map(g => ({ ...g, entries: g.entries.filter((entry) => {
-      if (hidOnly) return entry.hid !== undefined
       const action = asAction(entry.action)
       return action !== null && !(macroOnly && typeof action === 'object' && 'TriggerMacro' in action)
     }) })).filter(g => g.entries.length)
@@ -158,7 +103,7 @@
   })
   const tabs = $derived(TABS.filter(tab => tab.groups.length
     ? groups.some(g => (tab.groups as readonly string[]).includes(g.name))
-    : tab.name === 'Mapped' ? trigger : !hidOnly && (tab.name === 'Modifiers' || (!actionOnly && !macroOnly))))
+    : tab.name === 'Mapped' ? trigger : (tab.name === 'Modifiers' || (!actionOnly && !macroOnly))))
   const currentBinding = $derived(!panel ? binding : undefined)
   const extra = $derived(groups === available ? extras : basicExtras(groups))
   const needle = $derived(query.trim().toLowerCase().replace(/^(mo|df|pdf|tg|to|osl|loff|off)\s*(\d+)$/, '$1 $2').replace(/^off /, 'loff '))
@@ -166,19 +111,9 @@
   const searching = $derived(Boolean(needle) && !building)
 
   const current = $derived(TABS.find(t => t.name === group)?.groups ?? [])
-  // Build the search index lazily only when the user actually types a query.
-  let cachedSearchGroups: CatalogGroup[] | undefined
-  let cachedSearchFn: ((term: string) => CatalogGroup[]) | undefined
-  function runSearch(term: string): CatalogGroup[] {
-    if (cachedSearchGroups !== groups || !cachedSearchFn) {
-      cachedSearchGroups = groups
-      cachedSearchFn = indexPicker(groups)
-    }
-    return cachedSearchFn(term)
-  }
-
+  const search = $derived(indexPicker(groups))
   const shown = $derived.by<CatalogGroup[]>(() => {
-    if (needle) return runSearch(needle)
+    if (needle) return search(needle)
     return building ? groups : groups.filter(g => (current as readonly string[]).includes(g.name))
   })
   const presets = $derived.by(() => {
@@ -253,17 +188,7 @@
     return target instanceof Element ? target.closest<HTMLButtonElement>('.candidate-key[data-entry-id]') : null
   }
 
-  function onRowPointerOver(event: PointerEvent) {
-    const btn = entryButton(event.target)
-    if (btn) aimKeyNode(btn, event)
-  }
-
-  function onRowPointerMove(event: PointerEvent) {
-    const btn = entryButton(event.target)
-    if (btn) aimKeyNode(btn, event)
-  }
-
-  function onRowPointerDown(event: PointerEvent) {
+  function aimRow(event: PointerEvent) {
     const btn = entryButton(event.target)
     if (btn) aimKeyNode(btn, event)
   }
@@ -281,21 +206,8 @@
 
   function syncExtraCurrent(node: HTMLDivElement) {
     const active = currentBinding
-    const matchId = active
-      ? extra.flatMap(g => g.entries).find(e => sameKeyAction(active, e.action))?.id
-      : undefined
-    const prev = node.querySelector<HTMLButtonElement>('[aria-current="true"]')
-    if (prev && prev.dataset.entryId !== matchId) {
-      prev.removeAttribute('aria-current')
-      prev.dataset.state = 'rest'
-    }
-    if (matchId) {
-      const next = node.querySelector<HTMLButtonElement>(`[data-entry-id="${CSS.escape(matchId)}"]`)
-      if (next && next !== prev) {
-        next.setAttribute('aria-current', 'true')
-        next.dataset.state = 'match'
-      }
-    }
+    const match = active && extra.flatMap(g => g.entries).find(e => sameKeyAction(active, e.action))
+    markCurrent(node, 'entry-id', match?.id)
   }
 
   function onRowDragStart(event: DragEvent) {
@@ -411,9 +323,9 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class='picker-scroll'
-    onpointerover={onRowPointerOver}
-    onpointermove={onRowPointerMove}
-    onpointerdown={onRowPointerDown}
+    onpointerover={aimRow}
+    onpointermove={aimRow}
+    onpointerdown={aimRow}
     onclick={onRowClick}
     ondragstart={onRowDragStart}
     {@attach attachScroll}
@@ -433,8 +345,7 @@
         {@render rows(mapped)}
       </div>
     {:else if building}
-      {#if advancedBuilder.current}
-        {@const AdvancedBuilderView = advancedBuilder.current}
+      {#await advancedBuilder() then AdvancedBuilderView}
         {#key group}
           <AdvancedBuilderView
             kind={group === 'Modifiers' ? 'modifiers' : 'tap-hold'}
@@ -453,28 +364,7 @@
             }}
           />
         {/key}
-      {:else}
-        {#await advancedBuilder.load() then AdvancedBuilderView}
-          {#key group}
-            <AdvancedBuilderView
-              kind={group === 'Modifiers' ? 'modifiers' : 'tap-hold'}
-              groups={shown}
-              query={needle}
-              {target}
-              activeSlot={editor.slot}
-              {binding}
-              showCurrent={!panel}
-              {onpick}
-              {onmanageprofile}
-              onslot={(slot) => {
-                editor = { target, slot }
-                query = ''
-                resetScroll()
-              }}
-            />
-          {/key}
-        {/await}
-      {/if}
+      {/await}
     {:else if group === 'One-shot' && !searching}
       <div class='picker-column one-shot-list'>
         {#each ['Left', 'Right'] as side (side)}
@@ -494,14 +384,9 @@
       </div>
     {:else if group === 'Layer' && !searching}
       <div class='picker-column'>
-        {#if layerPicker.current}
-          {@const LayerPickerView = layerPicker.current}
+        {#await layerPicker() then LayerPickerView}
           <LayerPickerView entries={layers} current={currentBinding} draggable onpick={entry => onpick(entry.action)} />
-        {:else}
-          {#await layerPicker.load() then LayerPickerView}
-            <LayerPickerView entries={layers} current={currentBinding} draggable onpick={entry => onpick(entry.action)} />
-          {/await}
-        {/if}
+        {/await}
       </div>
     {:else if searching || group !== 'Basic'}
       {#if shown.length === 0}

@@ -26,6 +26,8 @@ impl Session {
     }
 }
 
+pub static COMMAND_SENT: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 pub type Sessions = Mutex<HashMap<String, Session>>;
 
 pub async fn rynk_pump<R, W>(
@@ -46,6 +48,10 @@ pub async fn rynk_pump<R, W>(
                     Ok(0) | Err(_) => return,
                     Ok(n) => rest = &rest[n..],
                 }
+            }
+            // The parked topic reader also sends single-byte sync delimiters.
+            if data.len() > 1 {
+                COMMAND_SENT.notify_waiters();
             }
             let _ = ack.send(());
         }

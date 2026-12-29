@@ -12,15 +12,12 @@ export interface ConnectedDevice {
 
 export interface TransportInfo {
   kind: 'usb' | 'ble' | 'tcp' | 'hid'
-  /// Distinguishes rows and their live sessions.
   id: string
   // WebHID has no serial number, so only USB can identify a replacement handle.
   reconnectKey?: string
   label: string
   connect: () => Promise<ConnectedDevice>
-  /// Web only: the `USBDevice`/`HIDDevice` this entry stands for. Neither API
-  /// gives a device an id, so the object itself is the identity — it lets a
-  /// freshly granted handle be matched back to its row in the list.
+  // WebHID has no serial number, so track granted handles by identity.
   handle?: USBDevice | HIDDevice
 }
 
@@ -59,8 +56,6 @@ export async function closeAllSessions(): Promise<void> {
   return close()
 }
 
-/// Devices reachable without a user gesture. Native builds enumerate the
-/// transports directly; the browser offers what the user has already granted.
 export async function discover(onBleUnavailable?: () => void): Promise<TransportInfo[]> {
   if (!isTauri()) {
     if (!canUseWebUsb() && !canUseWebHid()) return []

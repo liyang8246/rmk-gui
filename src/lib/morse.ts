@@ -1,10 +1,7 @@
-/// A morse pattern is a tap/hold sequence packed into a u16: `0b1` is empty,
-/// and each step shifts left and sets the low bit for hold. The high set bit
-/// is a marker, not a step, so the first step is the bit just below it.
+// The highest set bit marks the start. Subsequent bits encode taps (0) or holds (1).
 
 export type MorseStep = 'tap' | 'hold'
 
-/// The wire's named encodings, used as picker presets.
 export const TAP = 0b10
 export const HOLD = 0b11
 export const DOUBLE_TAP = 0b100

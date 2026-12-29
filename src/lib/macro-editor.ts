@@ -57,7 +57,7 @@ export function fromSteps(steps: readonly MacroStep[]): MacroOp[] {
   })
 }
 
-/// Content keys survive the rebuild every write causes, so a moved row keeps its DOM node.
+// Keep the DOM node for a reordered step across the full list rebuild.
 export function stepKeys(steps: readonly MacroStep[]): string[] {
   const seen = new Map<string, number>()
   return steps.map((step) => {
@@ -68,7 +68,7 @@ export function stepKeys(steps: readonly MacroStep[]): string[] {
   })
 }
 
-/// `to` is an insertion index into the original list, so `steps.length` means "move to the end".
+// The insertion index refers to the list before removal.
 export function moveStep<T>(steps: readonly T[], from: number, to: number): T[] {
   const next = [...steps]
   const [step] = next.splice(from, 1)

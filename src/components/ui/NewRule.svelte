@@ -18,7 +18,7 @@
     if (firstFree < 0) return
     draft = firstFree
     await tick()
-    const row = document.querySelector('.desktop-content [data-draft]')
+    const row = document.querySelector('.desktop-content [data-draft]:not(:has(.macro-text))')
     row?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion.current ? 'instant' : 'smooth' })
     row?.querySelector<HTMLElement>('.combo-terms button, .rule-key, .rule-add button')?.focus({ preventScroll: true })
   }

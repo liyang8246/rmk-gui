@@ -117,12 +117,7 @@
 </aside>
 
 {#if unlocking}
-  {#if unlockDialog.current}
-    {@const UnlockDialog = unlockDialog.current}
+  {#await unlockDialog() then UnlockDialog}
     <UnlockDialog onclose={() => (unlocking = false)} />
-  {:else}
-    {#await unlockDialog.load() then UnlockDialog}
-      <UnlockDialog onclose={() => (unlocking = false)} />
-    {/await}
-  {/if}
+  {/await}
 {/if}

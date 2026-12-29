@@ -5,7 +5,6 @@ import { renderVariants } from './layout'
 
 export interface BatteryCell {
   label: string
-  /// null when the device reports no level, which is not the same as 0%.
   level: number | null
   charging: boolean
 }
@@ -42,8 +41,6 @@ export function outputLabel(type: ConnectionType | null): 'USB' | 'BLE' | '—' 
   return type === 'Ble' ? 'BLE' : 'USB'
 }
 
-/// Stands in for the design's "60% ANSI" line: the firmware names its render
-/// variant, and a board that ships none falls back to its matrix size.
 export function formFactor(device: KeyboardDevice | null): string {
   if (!device) return ''
   const variants = renderVariants(device.layout, device.capabilities)

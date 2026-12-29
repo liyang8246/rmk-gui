@@ -35,17 +35,11 @@
     open = false
   }
 
-  function focusCategory(event: Event) {
-    if (slim) return
-    const category = document.querySelector<HTMLElement>('.picker-dialog .picker-tabs [aria-checked="true"]')
-    if (!category) return
-    event.preventDefault()
-    category.focus({ preventScroll: true })
-  }
-
-  async function restoreFocus(event: Event) {
-    if (!trigger) return
-    event.preventDefault()
+  async function restoreFocus(previous: HTMLElement | null) {
+    if (!trigger) {
+      if (previous?.isConnected) previous.focus({ preventScroll: true })
+      return
+    }
     // Saving a macro step or adding the first key can replace the original button.
     await tick()
     const nearby = row?.isConnected ? row : neighbor
@@ -113,15 +107,8 @@
   anchored={animated}
   {titleId}
   descriptionId={subtitle ? descId : undefined}
-  onOpenChangeComplete={(value) => { if (!value) onclose() }}
-  onOpenAutoFocus={focusCategory}
-  onCloseAutoFocus={restoreFocus}
-  onEscapeKeydown={onback
-    ? (event) => {
-      event.preventDefault()
-      onback()
-    }
-    : undefined}
+  {onclose} {onback} {restoreFocus}
+  initialFocus={slim ? undefined : '.picker-tabs [aria-checked="true"]'}
   attachContent={position}
 >
   <div class='dialog-header'>

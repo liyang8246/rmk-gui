@@ -32,8 +32,10 @@
   import { MediaQuery } from 'svelte/reactivity'
   import { catalog } from '../lib/catalog.svelte'
   import { restoreDialogFocus } from '../lib/dialog-focus'
+  import { History } from '../lib/history.svelte'
   import { renderVariants } from '../lib/layout'
   import { preference, savePreference } from '../lib/preferences'
+  import { initDrafts } from '../lib/rule-draft.svelte'
   import { screens } from '../lib/screens.svelte'
   import { preloadToaster } from '../lib/Toaster.svelte'
   import Connect from '../pages/Connect.svelte'
@@ -44,6 +46,8 @@
   import '../assets/css/workspace.css'
   import '../lib/extra-icons'
 
+  const history = new History()
+  initDrafts()
   let layer = $state(0)
   const narrowScreen = new MediaQuery('(max-width: 639px)')
   const webkit = CSS.supports('font', '-apple-system-body')
@@ -63,7 +67,13 @@
   else void catalog.load()
   preloadToaster()
 
+  const sessionDevice = keyboardStore.device
   onDestroy(() => {
+    // A conflict refresh replaces the workspace without ending the device session.
+    if (keyboardStore.device !== sessionDevice) {
+      screens.macroSlot = null
+      screens.macroText = {}
+    }
     screens.profileTrigger = undefined
     screens.profileView = 'default'
   })
@@ -125,6 +135,7 @@
   `]}>
     {#if screens.current === 'keymap'}
       <Keymap
+        {history}
         {layer}
         {variants}
         {variantIndex}
@@ -135,18 +146,13 @@
       <Tester {variant} />
     {:else}
       {@const pageLoader = pages[screens.current]}
-      {#if pageLoader.current}
-        {@const ActivePage = pageLoader.current}
+      {#await pageLoader() then ActivePage}
         <ActivePage />
-      {:else}
-        {#await pageLoader.load() then ActivePage}
-          <ActivePage />
-        {:catch}
-          <p class='m-auto' role='alert'>Could not load this page. <button type='button' class='
-            underline
-          ' onclick={() => location.reload()}>Reload</button></p>
-        {/await}
-      {/if}
+      {:catch}
+        <p class='m-auto' role='alert'>Could not load this page. <button type='button' class='
+          underline
+        ' onclick={() => location.reload()}>Reload</button></p>
+      {/await}
     {/if}
   </main>
 </div>
@@ -156,11 +162,7 @@
 {/if}
 
 {#if screens.profileTrigger}
-  {#if profileModal.current}
-    {@render profileDialog(profileModal.current)}
-  {:else}
-    {#await profileModal.load() then parts}
-      {@render profileDialog(parts)}
-    {/await}
-  {/if}
+  {#await profileModal() then parts}
+    {@render profileDialog(parts)}
+  {/await}
 {/if}

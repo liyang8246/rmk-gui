@@ -4,7 +4,6 @@ interface Toast {
   id: number
   type: ToastType
   title: string
-  /// A second, smaller line — connection errors carry a next step to try.
   detail?: string
 }
 
@@ -12,9 +11,6 @@ const DURATION_MS = 4000
 const ERROR_DURATION_MS = 10_000
 
 class ToastStore {
-  /// Oldest first, and the list grows rather than keeping a single slot, so a
-  /// burst of device errors — three profile commands each reporting back,
-  /// say — no longer overwrites itself.
   items = $state<Toast[]>([])
 
   #seq = 0
@@ -49,8 +45,6 @@ class ToastStore {
     clearTimeout(this.#timers.get(id))
   }
 
-  /// The full duration again, not the remainder: a held toast was being read,
-  /// and the arithmetic is not worth the bookkeeping.
   release(id: number) {
     this.#arm(id)
   }

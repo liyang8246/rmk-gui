@@ -1,18 +1,11 @@
 <script lang='ts'>
   import type { Snippet } from 'svelte'
-  import Card from './Card.svelte'
 
-  interface Props {
-    children: Snippet
-  }
-
-  const { children }: Props = $props()
+  const { children }: { children: Snippet } = $props()
 </script>
 
-<!-- The one empty state: for firmware built without a feature, and for a
-     feature with nothing configured yet. -->
-<Card>
+<div class='min-w-0 py-2'>
   <p class='py-3 text-center text-[13px] text-muted-foreground'>
     {@render children()}
   </p>
-</Card>
+</div>

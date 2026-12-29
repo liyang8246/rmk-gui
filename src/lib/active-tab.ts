@@ -18,3 +18,16 @@ export function revealActiveTab(tab: HTMLElement) {
     if (frame !== undefined) cancelAnimationFrame(frame)
   }
 }
+
+export function navigationIndex(key: string, index: number, length: number) {
+  if (!length) return -1
+  switch (key) {
+    case 'Home': return 0
+    case 'End': return length - 1
+    case 'ArrowUp':
+    case 'ArrowLeft': return (index + length - 1) % length
+    case 'ArrowDown':
+    case 'ArrowRight': return (index + 1) % length
+    default: return -1
+  }
+}

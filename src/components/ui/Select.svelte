@@ -1,4 +1,5 @@
 <script lang='ts'>
+  import { navigationIndex } from '../../lib/active-tab'
   import Icon from './Icon.svelte'
 
   interface Item {
@@ -24,13 +25,6 @@
   let open = $state(false)
   let highlighted = $state(-1)
   let triggerEl: HTMLButtonElement | undefined
-
-  function attachTrigger(node: HTMLButtonElement) {
-    triggerEl = node
-    return () => {
-      if (triggerEl === node) triggerEl = undefined
-    }
-  }
 
   function openMenu() {
     open = true
@@ -82,15 +76,14 @@
       if (target && (node.contains(target) || triggerEl?.contains(target))) return
       closeMenu()
     }
-    const onResize = () => position()
 
     window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('resize', onResize)
-    window.addEventListener('scroll', onResize, true)
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('scroll', onResize, true)
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
       node.remove()
     }
   }
@@ -104,35 +97,23 @@
 
   function onMenuKeydown(event: KeyboardEvent) {
     if (event.defaultPrevented) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
+    const { key } = event
+    if (key === 'Tab') return closeMenu(true)
+    if (key === 'Escape') {
       event.stopPropagation()
       closeMenu(true)
     }
-    else if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      highlighted = (highlighted + 1) % items.length
-    }
-    else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      highlighted = (highlighted - 1 + items.length) % items.length
-    }
-    else if (event.key === 'Home') {
-      event.preventDefault()
-      highlighted = 0
-    }
-    else if (event.key === 'End') {
-      event.preventDefault()
-      highlighted = items.length - 1
-    }
-    else if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
+    else if (key === 'Enter' || key === ' ') {
       const item = items[highlighted]
       if (item) pick(item.value)
     }
-    else if (event.key === 'Tab') {
-      closeMenu()
+    else {
+      if (key === 'ArrowLeft' || key === 'ArrowRight') return
+      const next = navigationIndex(key, highlighted, items.length)
+      if (next < 0) return
+      highlighted = next
     }
+    event.preventDefault()
   }
 </script>
 
@@ -148,7 +129,7 @@
   data-state={open ? 'open' : 'closed'}
   onclick={() => open ? closeMenu() : openMenu()}
   onkeydown={onTriggerKeydown}
-  {@attach attachTrigger}
+  {@attach (node) => { triggerEl = node }}
 >
   {#if placeholder}<Icon icon='rmk:plus' width={14} />{/if}
   {#if prefix}<span class='select-prefix'>{prefix}</span>{/if}
