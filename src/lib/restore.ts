@@ -7,7 +7,7 @@ import { ALL_LAYERS, emptyFork } from '../stores/keyboard/slots'
 import { sameAction, sameTrigger } from './action-eq'
 import { matchBackupLayout, STENO_WARNING } from './backup'
 import { validateMacro } from './macro-validate'
-import { DEFAULT_PROFILE, referencedProfileIds } from './morse-profiles'
+import { DEFAULT_PROFILE } from './morse-profiles'
 import { emptyForkSlot } from './rule-slots'
 import { wirelessKeys } from './wireless-keys'
 
@@ -31,6 +31,7 @@ export async function prepareRestore(
   backup: KeyboardBackup,
   layout: LayoutInfo,
   caps: DeviceCapabilities,
+  profileIds: readonly number[],
   readCurrent: () => KeyboardConfig | Promise<KeyboardConfig>,
   macroSize: (ops: MacroOp[]) => number,
 ): Promise<Result<RestorePlan, string>> {
@@ -76,7 +77,6 @@ export async function prepareRestore(
     return false
   }
 
-  const profiles = new Set(referencedProfileIds(current))
   const wireActions: MacroOp[] = []
   let invalidKey = false
   const sourceKeys = wirelessKeys(backup.wireless)
@@ -206,7 +206,7 @@ export async function prepareRestore(
     }
     const [tap, hold, profile] = value.TapHold
     if (!Number.isInteger(profile) || profile < 0 || profile > 255) invalidKey = true
-    if (profile !== DEFAULT_PROFILE && !profiles.has(profile))
+    if (profile !== DEFAULT_PROFILE && !profileIds.includes(profile))
       notes.add(`Tap-hold profile ${profile} is compiled into firmware. Its timing may differ or fall back to the default.`)
     const fittedTap = action(tap)
     const fittedHold = action(hold)

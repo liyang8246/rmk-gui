@@ -19,7 +19,7 @@
 
 <div
   class='
-    pointer-events-none fixed inset-x-4 top-0 bottom-4 z-50 flex flex-col
+    pointer-events-none fixed inset-x-4 top-0 bottom-4 z-100 flex flex-col
     items-center justify-end gap-2
   '
   aria-live='polite'

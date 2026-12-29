@@ -212,6 +212,7 @@ class KeyboardStoreClass {
   #device = $state.raw<KeyboardDevice | null>(null)
   #config = $state.raw<KeyboardConfig | null>(null)
   #tapHoldProfileIds = $state.raw<number[]>([])
+  #importedProfiles: number[] = []
   #status = $state<KeyboardStatus | null>(null)
 
   get reloadVersion() { return this.#reloadVersion }
@@ -269,6 +270,7 @@ class KeyboardStoreClass {
       : referencedProfileIds(this.#config)
     if (!added.length) return
     const ids = [...new Set([...this.#tapHoldProfileIds, ...added])]
+      .filter(id => !this.#importedProfiles.includes(id))
       .sort((a, b) => a - b)
     if (ids.length === this.#tapHoldProfileIds.length && ids.every((id, i) => id === this.#tapHoldProfileIds[i])) return
     this.#tapHoldProfileIds = ids
@@ -337,6 +339,7 @@ class KeyboardStoreClass {
     this.#device = null
     this.#config = null
     this.#tapHoldProfileIds = []
+    this.#importedProfiles = []
     this.#status = null
     // WASM borrows the client for both requests and the parked topic read.
     await connected?.link.close().catch(() => {})
@@ -429,6 +432,7 @@ class KeyboardStoreClass {
     this.#device = newDevice
     this.#config = newConfig
     this.#tapHoldProfileIds = loadTapHoldProfileIds(newDevice)
+    this.#importedProfiles = loadTapHoldProfileIds(newDevice, true)
     this.rememberTapHoldProfiles()
     this.#status = newStatus
   }
@@ -465,7 +469,13 @@ class KeyboardStoreClass {
       if (session.client !== client) return
       this.#config = config
       this.#reloadVersion++
-      if (!imported) this.rememberTapHoldProfiles()
+      if (imported) {
+        // The firmware stores a reference even if the compiled profile is absent.
+        this.#importedProfiles = referencedProfileIds(config).filter(id => !this.#tapHoldProfileIds.includes(id))
+        saveTapHoldProfileIds(this.#device, this.#importedProfiles, true)
+      }
+      else { this.rememberTapHoldProfiles()
+}
     }
     catch (cause) {
       void this.handleDeath(client, toKeyboardError(cause))
@@ -758,7 +768,7 @@ class KeyboardStoreClass {
         const layout = mode === 'preview' ? device.layout : await c.get_layout()
         // USB and BLE can edit the same device. Macro writes also depend on current slot sizes.
         const current = () => caps.ble_enabled || caps.max_macros ? fetchConfig(c, caps) : this.#config!
-        const plan = await prepareRestore(backup, layout, caps, current, ops => c.macro_size(ops))
+        const plan = await prepareRestore(backup, layout, caps, this.#tapHoldProfileIds, current, ops => c.macro_size(ops))
         if (plan.isErr()) return err({ type: 'invalid', cause: plan.error })
         const config = plan.value
         if (mode === 'preview') return ok(config.notes)

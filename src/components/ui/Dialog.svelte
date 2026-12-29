@@ -88,7 +88,7 @@
       const event = new Event('openautofocus', { cancelable: true })
       onOpenAutoFocus?.(event)
       if (!event.defaultPrevented) {
-        const first = focusables(node)[0]
+        const first = node.querySelector<HTMLElement>('[data-initial-focus]') ?? focusables(node)[0]
         ;(first ?? node).focus({ preventScroll: true })
       }
     })

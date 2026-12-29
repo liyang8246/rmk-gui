@@ -172,7 +172,7 @@ export function parseBackup(text: string): KeyboardBackup {
   if (config.combos.some(combo => combo.layer != null && !isByte(combo.layer)))
     throw new Error('Invalid combo layer.')
   for (const morse of config.morses) {
-    if (!validProfile(morse.profile) || morse.actions.some(([pattern]) => !Number.isInteger(pattern) || pattern < 0 || pattern > 65535))
+    if (!validProfile(morse.profile) || morse.actions.some(([pattern]) => !Number.isInteger(pattern) || pattern <= 0 || pattern > 65535))
       throw new Error('Invalid Morse pattern or profile.')
   }
   const defaults = emptyFork()

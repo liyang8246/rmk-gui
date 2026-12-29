@@ -20,6 +20,7 @@
   const current = $derived(items.find(i => i.value === value)?.label ?? (value || placeholder))
   const alignEnd = $derived(Boolean(placeholder || swatch || (prefix && label !== 'Profile')))
 
+  const menuId = $props.id()
   let open = $state(false)
   let highlighted = $state(-1)
   let triggerEl: HTMLButtonElement | undefined
@@ -102,6 +103,7 @@
   }
 
   function onMenuKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented) return
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -141,6 +143,7 @@
   `, swatch && 'accent-select']}
   aria-label={label}
   aria-haspopup='listbox'
+  aria-controls={open ? menuId : undefined}
   aria-expanded={open}
   data-state={open ? 'open' : 'closed'}
   onclick={() => open ? closeMenu() : openMenu()}
@@ -157,7 +160,9 @@
 {#if open}
   <div
     class='select-menu p-[5px]'
+    id={menuId}
     role='listbox'
+    aria-activedescendant={items[highlighted] ? `${menuId}-${highlighted}` : undefined}
     tabindex={-1}
     aria-label={label}
     data-swatch={swatch || undefined}
@@ -169,7 +174,9 @@
     {#each items as item, idx (item.value)}
       {@const selected = item.value === value}
       <div
+        id='{menuId}-{idx}'
         role='option'
+        {@attach idx === highlighted ? node => node.scrollIntoView({ block: 'nearest' }) : undefined}
         tabindex={-1}
         aria-selected={selected}
         data-highlighted={idx === highlighted || undefined}

@@ -36,6 +36,7 @@
   const held = new SvelteMap<string | number, string>()
   const pressed = $derived(matrix && caps ? pressedCells(matrix, caps.num_rows, caps.num_cols) : new Set(held.values()))
   let keyboardNavigation = false
+  let testTitle: HTMLHeadingElement
 
   function press(source: string | number, cell: string) {
     held.set(source, cell)
@@ -43,20 +44,24 @@
   }
 
   function testKey(event: KeyboardEvent) {
-    if (!keyboardStore.isDemo || event.isComposing || event.defaultPrevented || workspaceBlocked()) return
+    if (locked || event.isComposing || event.defaultPrevented || workspaceBlocked()) return
     if (event.code === 'Tab') {
+      // The first Tab lands on the test surface. A second Tab reaches the controls.
+      if (!keyboardNavigation && !event.shiftKey) {
+        event.preventDefault()
+        testTitle.focus()
+      }
       keyboardNavigation = true
-      return
     }
     if ((event.ctrlKey || event.metaKey) && !/^(?:Control|Meta)/.test(event.code)) return
-    // Keep native button activation after Tab, without repeating the last pointer click.
-    const activates = (event.code === 'Enter' || event.code === 'Space') && event.target instanceof HTMLButtonElement
+    const activates = (event.key === 'Enter' || event.code === 'Space') && event.target instanceof HTMLButtonElement
     if (activates && keyboardNavigation) return
+    if (activates) event.preventDefault()
+    if (!keyboardStore.isDemo) return
     for (const { row, col } of variant?.keys ?? []) {
       const action = layer[row]?.[col]
       const hid = action && asHidKey(action)
       if (hid && demoKeyboardCode(hid) === event.code) {
-        if (activates) event.preventDefault()
         if (!event.repeat) press(event.code, `${row},${col}`)
         break
       }
@@ -134,7 +139,7 @@
   class='tester-page'>
   <div class='page-title' data-tauri-drag-region={macTitlebar}>
     <div>
-      <h1 class='text-xl font-semibold tracking-tight text-foreground'>
+      <h1 class='text-xl font-semibold tracking-tight text-foreground' tabindex='-1' {@attach (node) => { testTitle = node }}>
         Key test
       </h1>
     </div>

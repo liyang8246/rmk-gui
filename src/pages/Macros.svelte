@@ -44,6 +44,7 @@
   const rules = $derived(ruleSlots(slots, draft, steps => !steps.length))
   const used = $derived(demo ? rules.used : keyboardStore.macroBytes)
   const locked = $derived(!caps?.macros_writable)
+  const full = $derived(!demo && used >= space)
 
   function update(slot: number, steps: MacroStep[]) {
     return keyboardStore.setMacro(slot, fromSteps(steps)).orTee(e => toast.error(describeKeyboardError(e)))
@@ -175,14 +176,14 @@
 <ScreenScroll title='Macros' count={space ? `${used} / ${space} ${demo ? 'slots' : 'bytes'}` : undefined}>
   {#snippet actions()}
     {#if space > 0}
-      {#if caps?.ble_enabled && !locked && (used >= space || rules.firstFree < 0)}
+      {#if caps?.ble_enabled && !locked && (full || rules.firstFree < 0)}
         <IconBtn icon='rmk:refresh-cw' title='Refresh macros' onclick={() => void keyboardStore.refreshMacros().mapErr(e => toast.error(describeKeyboardError(e)))} />
       {/if}
       <NewRule
         label='New macro'
         firstFree={rules.firstFree}
-        disabled={locked}
-        title={locked ? 'Macros are read-only on this keyboard' : undefined}
+        disabled={locked || full}
+        title={locked ? 'Macros are read-only on this keyboard' : full ? 'Macro memory is full' : undefined}
         bind:draft
       />
     {/if}
@@ -343,7 +344,7 @@
               </div>
               <Button disabled={!textDraft.value || textDraft.saving} onclick={() => appendText(entry.slot)}>Add text</Button>
               <IconBtn icon='rmk:x' title='Cancel text step' disabled={textDraft.saving} onclick={() => (textDrafts[entry.slot] = undefined)} />
-            {:else if !locked && (demo || used < space)}
+            {:else if !locked && !full}
               <Select
                 label='Add step to Macro {entry.slot}'
                 placeholder='Add step'

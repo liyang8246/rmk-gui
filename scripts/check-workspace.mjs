@@ -131,6 +131,20 @@ async function checkWorkspace(page) {
     assert.equal(await pane.locator('.page-count').textContent(), count, id)
   }
 
+  await nav('morse')
+  await category('Timing')
+  const hold = pane.getByRole('spinbutton', { name: 'Hold timeout' })
+  await hold.fill('250')
+  await category('Morse 0')
+  await page.keyboard.press('Tab')
+  assert.equal(await pane.getByRole('button', { name: 'Use default for Hold timeout' }).count(), 0)
+  await category('Default')
+  assert.equal(await hold.inputValue(), '250')
+  await hold.fill('275')
+  await category('Morse')
+  await category('Timing')
+  assert.equal(await hold.inputValue(), '275')
+
   await nav('macros')
   const field = pane.locator('.macro-text').first()
   await field.fill('谢谢！')
@@ -150,6 +164,10 @@ async function checkWorkspace(page) {
   assert.equal(await field.inputValue(), 'Hi there!')
 
   await nav('tester')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  assert.equal(await page.locator('.desktop-nav-row[aria-current=page]').getAttribute('data-page'), 'tester')
+  await button('Reset').click()
   await page.keyboard.down('w')
   await page.keyboard.down('w')
   await page.locator('.physical-key[data-legend="W"][data-live]').waitFor()

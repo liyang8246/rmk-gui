@@ -346,6 +346,20 @@ describe('known Tap & Hold profiles', () => {
     expect(keyboardStore.tapHoldProfileIds).toEqual([])
   })
 
+  it('keeps an imported profile unverified across edits and reconnections', async () => {
+    const client = await connected()
+    const file = exportedBackup()
+    file.config.keymap[0]![0]![0] = custom
+    await restoreFile(file)
+    await keyboardStore.setKey(0, 0, 0, { TapHold: [{ Key: { Hid: 'X' } }, { Key: { Hid: 'LShift' } }, 0] })
+    expect(keyboardStore.tapHoldProfileIds).toEqual([])
+    await keyboardStore.resetStore()
+    await connected(client)
+    expect(keyboardStore.tapHoldProfileIds).toEqual([])
+    const preview = await keyboardStore.previewImport(parseBackup(JSON.stringify(file)))
+    expect(preview._unsafeUnwrap().join(' ')).toMatch(/profile 0/)
+  })
+
   it('collects newly referenced profiles from every binding type', async () => {
     const client = new FakeClient()
     client.caps = { ...FULL_CAPS, max_combos: 1 }
@@ -1093,6 +1107,15 @@ describe('import', () => {
     file.config.forks[0].positive_output = 'No'
     await restoreFile(file)
     expect(client.forks[0]?.trigger).toEqual(trigger)
+  })
+
+  it('rejects a zero Morse pattern before applying any table', async () => {
+    const client = await fullConnected()
+    const file = exportedBackup()
+    file.config.morses[0]!.actions = [[0, { Key: { Hid: 'A' } }]]
+    client.calls.length = 0
+    await expect(restoreFile(file)).rejects.toThrow(/Morse pattern/)
+    expect(client.calls).toEqual([])
   })
 
   it('rejects an unknown HID name in a combo before applying any table', async () => {

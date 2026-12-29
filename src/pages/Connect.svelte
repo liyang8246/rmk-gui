@@ -272,6 +272,15 @@
   {:else}
     {#await switcher.load() then parts}
       {@render switcherDialog(parts)}
+    {:catch}
+      <div class='
+        absolute inset-0 z-50 flex items-center justify-center gap-3
+        desktop-backplate
+      ' role='alert'>
+        Could not load the keyboard list.
+        <Button onclick={onback}>Back to workspace</Button>
+        <Button onclick={() => location.reload()}>Reload</Button>
+      </div>
     {/await}
   {/if}
 {:else}
