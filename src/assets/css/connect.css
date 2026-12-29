@@ -139,6 +139,11 @@
   display: flex;
   flex-direction: column;
 }
+.connect-region:has(.connect-picker-hairline) { min-height: auto; }
+@utility connect-picker-hairline {
+  border-block: 1px solid var(--panel-edge);
+  padding: 16px 0;
+}
 @utility connect-skeleton {
   display: flex;
   align-items: center;

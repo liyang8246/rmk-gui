@@ -102,7 +102,7 @@
 @utility dialog-tools { display: flex; align-items: center; margin-left: auto; gap: 8px; }
 .dialog-tools .desktop-action:not(.desktop-icon) { box-shadow: none; }
 
-.device-switcher .connect-region { min-height: 112px; }
+.device-switcher .connect-region:not(:has(.connect-picker-hairline)) { min-height: 112px; }
 @utility device-switcher {
   left: var(--device-x);
   bottom: var(--device-y);

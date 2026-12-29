@@ -67,12 +67,22 @@
       ? 'Pair and connect the keyboard in your system’s Bluetooth settings, then scan again.'
       : 'Pair the keyboard in your system’s Bluetooth settings, then connect below.',
   }
+  const PICK_HINTS: Record<ConnectionMethod, string> = {
+    usb: 'Select a device in your browser',
+    ble: 'Pair in system Bluetooth settings, then select here',
+  }
   const available = $derived(deviceStore.browserTransports)
   const method = $derived(deviceStore.method)
   const canPick = $derived(!native && available.includes(PICKS[method]))
   const found = $derived(deviceStore.visibleDevices)
   const waiting = $derived(keyboardStore.connection?.phase === 'waiting')
   const busy = $derived(keyboardStore.connection?.phase === 'connecting' || deviceStore.connecting !== null)
+
+  function startDemo() {
+    ondemo?.()
+    screens.go('keymap')
+    keyboardStore.startDemo()
+  }
 
   function selectMethod(next: ConnectionMethod) {
     deviceStore.method = next
@@ -120,7 +130,7 @@
   </div>
 {/snippet}
 
-{#snippet stripLead(device: typeof found[number], active: boolean, detail?: string, Projection?: typeof LayoutProjectionComponent)}
+{#snippet stripLead(label: string, active: boolean, detail?: string, Projection?: typeof LayoutProjectionComponent)}
   <span class='connect-strip-ic'>
     {#if active && variant && Projection}
       <Projection {variant} class='h-5 w-8' />
@@ -128,10 +138,10 @@
       <Icon icon='rmk:keyboard' width={20} />
     {/if}
   </span>
-  <div class='connect-strip-text'>
-    <b class='truncate'>{device.label}</b>
+  <span class='connect-strip-text'>
+    <b class='truncate'>{label}</b>
     {#if detail}<span aria-live='polite'>{detail}</span>{/if}
-  </div>
+  </span>
 {/snippet}
 
 {#snippet devices(Projection?: typeof LayoutProjectionComponent)}
@@ -149,7 +159,7 @@
           {@const failed = deviceStore.hasFailed(device.id)}
           {#if pending && waiting}
             <div class='key-surface connect-strip cursor-default' data-state='target'>
-              {@render stripLead(device, false, 'Waiting for keyboard…', Projection)}
+              {@render stripLead(device.label, false, 'Waiting for keyboard…', Projection)}
               <div class='ml-auto'>
                 <Button onclick={() => deviceStore.disconnect()}>Cancel</Button>
               </div>
@@ -165,7 +175,7 @@
               onpointerdown={aimKey}
               onclick={() => active ? (open = false) : deviceStore.connect(device)}
             >
-              {@render stripLead(device, active, device.kind === 'tcp' ? KIND_LABELS.tcp : undefined, Projection)}
+              {@render stripLead(device.label, active, device.kind === 'tcp' ? KIND_LABELS.tcp : undefined, Projection)}
               <span class='connect-strip-go'>
                 {#if pending}
                   Connecting…
@@ -193,6 +203,28 @@
           </span>
         </div>
       </div>
+    {:else if canPick}
+      <div class='connect-picker-hairline'>
+        <button
+          type='button'
+          class='key-surface connect-strip'
+          data-state='rest'
+          disabled={busy}
+          onpointerenter={aimKey}
+          onpointermove={aimKey}
+          onpointerdown={aimKey}
+          onclick={() => deviceStore.pick(PICKS[method])}
+        >
+          {@render stripLead('Choose keyboard', false, PICK_HINTS[method])}
+          <span class='connect-strip-go'>
+            {#if deviceStore.connecting === `web-${PICKS[method]}`}
+              Connecting…
+            {:else}
+              <Icon icon='rmk:chevron-right' width={15} />
+            {/if}
+          </span>
+        </button>
+      </div>
     {:else}
       <div class='connect-empty-hairline'>
         {#if method === 'ble' && deviceStore.bleUnavailable}
@@ -212,31 +244,16 @@
         {keyboardStore.isDemo ? 'Exit demo' : 'Disconnect'}
       </Button>
     {:else if canPick}
-      <button
-        type='button'
-        class='desktop-hover connect-quiet'
-        disabled={busy}
-        onclick={() => {
-          ondemo?.()
-          screens.go('keymap')
-          keyboardStore.startDemo()
-        }}
-      >
-        Try a demo keyboard
-      </button>
+      <button type='button' class='desktop-hover connect-quiet' disabled={busy} onclick={startDemo}>Try a demo keyboard</button>
     {:else}
-      <Button disabled={busy} onclick={() => {
-        ondemo?.()
-        screens.go('keymap')
-        keyboardStore.startDemo()
-      }}>Try a demo keyboard</Button>
+      <Button disabled={busy} onclick={startDemo}>Try a demo keyboard</Button>
     {/if}
-    {#if canPick}
-      <Button variant={found.length ? 'outline' : 'brand'} disabled={busy} onclick={() => deviceStore.pick(PICKS[method])}>
-        <Icon icon={found.length ? 'rmk:plus' : 'rmk:arrow-right'} width={found.length ? 13 : 15} />
-        {deviceStore.connecting === `web-${PICKS[method]}` ? 'Connecting…' : found.length ? 'Connect new keyboard' : 'Connect keyboard'}
+    {#if canPick && found.length > 0}
+      <Button variant='outline' disabled={busy} onclick={() => deviceStore.pick(PICKS[method])}>
+        <Icon icon='rmk:plus' width={13} />
+        {deviceStore.connecting === `web-${PICKS[method]}` ? 'Connecting…' : 'Connect new keyboard'}
       </Button>
-    {:else if !native}
+    {:else if !canPick && !native}
       <span class='text-xs text-muted-foreground'>This browser has no {KIND_LABELS[method]} support.</span>
     {/if}
   </div>

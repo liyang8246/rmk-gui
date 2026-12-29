@@ -188,7 +188,7 @@
       <EmptyCard>No forks yet.</EmptyCard>
     {:else}
       <div class='fork-rule-row rule-head'>
-        <span>Rule</span><span>Trigger</span><span>Conditions</span><span>If matched</span><span>Otherwise</span><span></span>
+        <span>Rule</span><span>Trigger</span><span></span><span>Conditions</span><span></span><span>If matched</span><span></span><span>Otherwise</span><span></span>
       </div>
       {#each rules.visible as { slot, fresh } (slot)}
         {@const fork = forks[slot]!}
@@ -203,6 +203,7 @@
             '>Trigger</span>
             {@render keyChip(slot, 'trigger', fork.trigger, false)}
           </div>
+          <span class='fork-op' aria-hidden='true'>+</span>
           <div>
             <span class='
               mb-1 block text-xs text-muted-foreground
@@ -214,6 +215,7 @@
               onclick={event => openConditions(slot, fork, event.currentTarget)}
             >
               <span>
+                <span class='sr-only'>Condition for fork {slot} </span>
                 {#if !fork.layers}No active layers
                 {:else if !match.length}Never matches
                 {:else}{match.join(' or ')}{#if suppressed.length} except {suppressed.join(' or ')}{/if}
@@ -222,6 +224,7 @@
               <Icon icon='rmk:chevron-down' width={13} height={13} />
             </button>
           </div>
+          <Icon icon='rmk:arrow-right' class='fork-op' width={16} height={16} />
           <div>
             <span class='
               mb-1 block text-xs text-muted-foreground
@@ -229,6 +232,7 @@
             '>If matched</span>
             {@render keyChip(slot, 'positive_output', fork.positive_output, true)}
           </div>
+          <span class='fork-op' aria-hidden='true'>/</span>
           <div>
             <span class='
               mb-1 block text-xs text-muted-foreground
