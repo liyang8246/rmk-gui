@@ -11,10 +11,12 @@
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
   import Segmented from '../components/ui/Segmented.svelte'
   import Select from '../components/ui/Select.svelte'
+  import { sameTrigger } from '../lib/action-eq'
   import { ruleLegend } from '../lib/legend'
+  import { RuleDraft } from '../lib/rule-draft.svelte'
   import { emptyComboSlot, ruleSlots } from '../lib/rule-slots'
   import { toast } from '../lib/toast.svelte'
-  import { describeKeyboardError, keyboardStore } from '../stores'
+  import { keyboardStore } from '../stores'
 
   const EMPTY: Combo = { actions: [], output: 'No', layer: undefined }
   const TABS = [
@@ -30,12 +32,13 @@
 
   let tab = $state<'combos' | 'timing'>('combos')
   let picking = $state<Target | null>(null)
-  let draft = $state<number | null>(null)
+  const draft = new RuleDraft<Combo>(EMPTY, (slot, value) => keyboardStore.setCombo(slot, value))
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const behavior = $derived(keyboardStore.config?.behavior)
-  const combos = $derived(keyboardStore.config?.combos ?? [])
-  const rules = $derived(ruleSlots(combos, draft, emptyComboSlot))
+  const saved = $derived(keyboardStore.config?.combos ?? [])
+  const combos = $derived(draft.overlay(saved))
+  const rules = $derived(ruleSlots(saved, draft.slot, emptyComboSlot))
   const maxKeys = $derived(caps?.max_combo_keys ?? 0)
   const hasTiming = $derived(combos.length > 0 && !!behavior)
 
@@ -54,45 +57,49 @@
     if (picking?.kind === 'trigger') dropKey(picking.slot, picking.at)
   }
 
-  function save(slot: number, combo: Combo) {
-    return keyboardStore.setCombo(slot, combo).orTee(e => toast.error(describeKeyboardError(e)))
-  }
-
-  function remove(slot: number) {
-    const combo = combos[slot]
-    if (draft === slot) draft = null
-    if (!combo || emptyComboSlot(combo)) return
-    void save(slot, { ...EMPTY }).andTee(() => toast.success(`Deleted combo ${slot}`))
-  }
-
   function apply(action: KeyAction) {
     const target = picking
     if (!target) return
     const combo = combos[target.slot]
     if (!combo) return
+    if (target.kind !== 'output' && combo.actions.some((a, i) => (target.kind === 'add' || i !== target.at) && sameTrigger(a, action))) {
+      toast.warning('Choose a different trigger key')
+      return false
+    }
     if (target.kind === 'output') {
-      save(target.slot, { ...combo, output: action })
+      if (action === 'Transparent') {
+        toast.warning('A combo cannot fall through to another layer')
+        return false
+      }
+      draft.edit(target.slot, { ...combo, output: action })
     }
     else if (target.kind === 'add') {
-      save(target.slot, { ...combo, actions: [...combo.actions, action] })
+      draft.edit(target.slot, { ...combo, actions: [...combo.actions, action] })
     }
     else {
       const actions = combo.actions.slice()
       actions[target.at] = action
-      save(target.slot, { ...combo, actions })
+      draft.edit(target.slot, { ...combo, actions })
     }
   }
 
   function dropKey(slot: number, at: number) {
     const combo = combos[slot]
     if (!combo) return
-    save(slot, { ...combo, actions: combo.actions.filter((_, i) => i !== at) })
+    if (combo.actions.length <= 2 && draft.slot !== slot) {
+      if (draft.slot !== null) {
+        toast.warning('Save or discard the current draft first')
+        return
+      }
+      draft.slot = slot
+    }
+    draft.edit(slot, { ...combo, actions: combo.actions.filter((_, i) => i !== at) })
   }
 
   function setLayer(slot: number, value: string) {
     const combo = combos[slot]
     if (!combo) return
-    save(slot, { ...combo, layer: value === 'any' ? undefined : Number(value) })
+    draft.edit(slot, { ...combo, layer: value === 'any' ? undefined : Number(value) })
   }
 </script>
 
@@ -107,7 +114,11 @@
 >
   {#snippet actions()}
     {#if tab === 'combos' && combos.length > 0}
-      <NewRule label='New combo' firstFree={rules.firstFree} bind:draft />
+      {#if draft.value}
+        <Button variant='brand' disabled={draft.saving || !draft.value.actions.length} onclick={() => draft.create()}>Save combo</Button>
+      {:else}
+        <NewRule label='New combo' firstFree={rules.firstFree} bind:draft={draft.slot} />
+      {/if}
     {/if}
   {/snippet}
 
@@ -123,9 +134,10 @@
     <div class='combo-rule-row rule-head'>
       <span>Rule</span><span>Press together</span><span></span><span>Output</span><span>Active on</span><span></span><span></span>
     </div>
-    {#each rules.visible as { item: combo, slot, fresh } (slot)}
-      <div class='combo-rule-row rule-row' data-draft={fresh || undefined} data-editing={picking?.slot === slot || undefined}>
-        <span class='rule-id'>#{slot}{#if fresh}<small>Draft</small>{/if}</span>
+    {#each rules.visible as { slot } (slot)}
+      {@const combo = combos[slot]!}
+      <div class='combo-rule-row rule-row' inert={draft.saving && draft.slot === slot} data-draft={draft.slot === slot || undefined} data-editing={picking?.slot === slot || undefined}>
+        <span class='rule-id'>#{slot}{#if draft.slot === slot}<small>Draft</small>{/if}</span>
         <div>
           <span class='
             mb-1 block text-xs text-muted-foreground
@@ -185,7 +197,7 @@
             <IconBtn icon='rmk:circle-plus' title='Add a trigger key' size={30} onclick={() => (picking = { slot, kind: 'add' })} />
           {/if}
         </div>
-        <IconBtn icon='rmk:trash-2' size={30} title='Delete combo {slot}' onclick={() => remove(slot)} />
+        <IconBtn icon='rmk:trash-2' size={30} title={draft.slot === slot ? 'Discard draft' : `Delete combo ${slot}`} onclick={() => draft.remove(slot, EMPTY, `Deleted combo ${slot}`)} />
       </div>
     {/each}
   {/if}
@@ -195,6 +207,7 @@
   <PickerOverlay
     {caps}
     target={picking}
+    trigger={picking.kind !== 'output'}
     title={pickTitle}
     subtitle='Combo {picking.slot}'
     binding={selectedBinding}

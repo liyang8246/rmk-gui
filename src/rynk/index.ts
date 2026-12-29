@@ -14,7 +14,7 @@ export interface TransportInfo {
   kind: 'usb' | 'ble' | 'tcp' | 'hid'
   /// Distinguishes rows and their live sessions.
   id: string
-  /// Web descriptor used to find a replacement handle only when unique.
+  // WebHID has no serial number, so only USB can identify a replacement handle.
   reconnectKey?: string
   label: string
   connect: () => Promise<ConnectedDevice>
@@ -61,7 +61,7 @@ export async function closeAllSessions(): Promise<void> {
 
 /// Devices reachable without a user gesture. Native builds enumerate the
 /// transports directly; the browser offers what the user has already granted.
-export async function discover(): Promise<TransportInfo[]> {
+export async function discover(onBleUnavailable?: () => void): Promise<TransportInfo[]> {
   if (!isTauri()) {
     if (!canUseWebUsb() && !canUseWebHid()) return []
     const { grantedHidDevices, grantedUsbDevices, hidLabel, openHid, openUsb, usbLabel } = await import('./web')
@@ -70,7 +70,7 @@ export async function discover(): Promise<TransportInfo[]> {
       ...usbs.map(device => ({
         kind: 'usb' as const,
         id: browserId(device),
-        reconnectKey: device.serialNumber
+        reconnectKey: device.serialNumber && device.serialNumber !== 'rynk:RMK'
           ? ['usb', device.vendorId, device.productId, device.serialNumber].join(':')
           : undefined,
         label: usbLabel(device),
@@ -80,7 +80,6 @@ export async function discover(): Promise<TransportInfo[]> {
       ...hids.map(device => ({
         kind: 'hid' as const,
         id: browserId(device),
-        reconnectKey: ['hid', device.vendorId, device.productId, device.productName].join(':'),
         label: hidLabel(device),
         connect: () => openHid(device),
         handle: device,
@@ -90,7 +89,10 @@ export async function discover(): Promise<TransportInfo[]> {
   const { connectBle, connectTcp, connectUsb, discoverBle, discoverTcp, discoverUsb } = await import('./tauri')
   const [usbs, bles, tcps] = await Promise.all([
     discoverUsb().catch(() => []),
-    discoverBle().catch(() => []),
+    discoverBle().catch(() => {
+      onBleUnavailable?.()
+      return []
+    }),
     discoverTcp().catch(() => []),
   ])
   return [

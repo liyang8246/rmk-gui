@@ -53,7 +53,7 @@ const UART_READY = '[RMK] uart ready'
 async function waitForLine(log: string[], needle: string, child: ChildProcess, deadlineMs: number) {
   const start = Date.now()
   while (!log.join('').includes(needle)) {
-    if (child.exitCode !== null) throw new Error(`qemu exited ${child.exitCode} before ${needle}`)
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) throw new Error(`qemu exited ${child.exitCode} before ${needle}`)
     if (Date.now() - start > deadlineMs) throw new Error(`timed out waiting for ${needle}`)
     await new Promise((r) => { setTimeout(r, 100) })
   }
@@ -87,14 +87,15 @@ export interface QemuFixture {
 /// serial port is safe to talk to.
 export async function spawnQemu(): Promise<QemuFixture> {
   const port = await freePort()
-  const qemu = spawn('node', ['run.mjs'], {
-    cwd: new URL('.', import.meta.url).pathname,
+  const qemu = spawn(process.execPath, ['qemu/run.mjs'], {
+    cwd: new URL('../', import.meta.url),
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, RMK_QEMU_PORT: String(port) },
   })
   // Held rather than inherited: cargo's progress would drown the reporter, but
   // a failed handshake is undebuggable without the build and semihosting output.
   const log: string[] = []
+  qemu.on('error', error => log.push(error.message))
   qemu.stdout?.on('data', (d: Buffer) => log.push(d.toString()))
   qemu.stderr?.on('data', (d: Buffer) => log.push(d.toString()))
   process.on('exit', () => qemu.kill('SIGKILL'))

@@ -1,4 +1,4 @@
-import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, KeyboardAction, LightAction, ModifierCombination } from '../rynk'
+import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, KeyboardAction, LightAction, MacroOp, ModifierCombination } from '../rynk'
 import { hidLegend, hidName, humanize, NO_MODIFIERS } from './keycode'
 import { wirelessKeys } from './wireless-keys'
 
@@ -66,6 +66,14 @@ const SINGLE_MODIFIER = {
   RGui: 'right_gui',
 } as const satisfies Record<string, keyof ModifierCombination>
 
+// MT uses Modifier while a plain HID modifier remains a distinct action for trigger matching.
+export const TAP_HOLD_MODIFIERS: CatalogEntry[] = Object.entries(SINGLE_MODIFIER).map(([code, flag]) => ({
+  id: code,
+  label: code.slice(1),
+  title: `Modifier: ${hidName(code as HidKeyCode)}`,
+  action: { Single: { Modifier: { ...NO_MODIFIERS, [flag]: true } } },
+}))
+
 const STATIC_OSM_ENTRIES: readonly CatalogEntry[] = Object.entries(SINGLE_MODIFIER).map(([code, flag]) => {
   const { label, qualifier } = hidLegend(code as HidKeyCode)
   return {
@@ -77,7 +85,7 @@ const STATIC_OSM_ENTRIES: readonly CatalogEntry[] = Object.entries(SINGLE_MODIFI
   }
 })
 const STATIC_SPECIAL_ENTRIES: readonly CatalogEntry[] = [
-  act('GraveEsc', { Special: 'GraveEscape' }, 'Grave, or Escape when a modifier is held'),
+  act('GraveEsc', { Special: 'GraveEscape' }, 'Escape, or Grave when a modifier is held'),
   act('Repeat', { Special: 'Repeat' }, 'Repeat the last key'),
 ]
 const STATIC_CONTROL_ENTRIES: readonly CatalogEntry[] = KEYBOARD_CONTROL.map(c => act(c, { KeyboardControl: c }))
@@ -95,6 +103,7 @@ export function actionCatalog(
   hid: readonly HidKeyCode[] = [],
   // Morse references must fit the live table even when the firmware advertises more capacity.
   morseSlots = 0,
+  macros?: readonly MacroOp[][],
 ): CatalogGroup[] {
   if (hid.length === 0) return []
 
@@ -144,13 +153,18 @@ export function actionCatalog(
     ['LOFF', l => ({ LayerOff: l }), l => `Turn layer ${l} off`],
   ]
   for (const [prefix, makeAction, makeTitle] of layerSpecs) {
+    if (prefix === 'PDF' && !caps?.storage_enabled) continue
     for (let l = 0; l < numLayers; l++) layerEntries.push(act(`${prefix} ${l}`, makeAction(l), makeTitle(l)))
   }
-  layerEntries.push(act('TriLower', 'TriLayerLower'), act('TriUpper', 'TriLayerUpper'))
+  if (numLayers > 1) layerEntries.push(act('TriLower', 'TriLayerLower'))
+  if (numLayers > 2) layerEntries.push(act('TriUpper', 'TriLayerUpper'))
 
   const advancedEntries: CatalogEntry[] = [...STATIC_OSM_ENTRIES, ...STATIC_SPECIAL_ENTRIES]
   const maxMacros = caps?.max_macros ?? 0
-  for (let i = 0; i < maxMacros; i++) advancedEntries.push(act(`Macro ${i}`, { TriggerMacro: i }))
+  for (let i = 0; i < maxMacros; i++) {
+    if (caps?.macros_writable || macros?.[i]?.length)
+      advancedEntries.push(act(`Macro ${i}`, { TriggerMacro: i }))
+  }
   for (let i = 0; i < morseSlots; i++) {
     advancedEntries.push({
       id: `Morse ${i}`,
@@ -180,7 +194,7 @@ export function actionCatalog(
     { name: 'System', entries: [...computer, ...pickList(LAUNCHERS)] },
     { name: 'Layer', entries: layerEntries },
     { name: 'Advanced', entries: advancedEntries },
-    { name: 'Control', entries: [...STATIC_CONTROL_ENTRIES] },
+    { name: 'Control', entries: STATIC_CONTROL_ENTRIES.filter(e => e.id !== 'ClearEeprom' || caps?.storage_enabled) },
   ]
 
   const wireless = wirelessKeys(caps)

@@ -1,6 +1,7 @@
 import type { ConnectedDevice, TransportInfo } from '../rynk'
 import type { KeyboardError } from './keyboard'
 import { isTauri } from '@tauri-apps/api/core'
+import { preference, savePreference } from '../lib/preferences'
 import { toast } from '../lib/toast.svelte'
 import { canUseWebHid, canUseWebUsb, closeAllSessions, discover, requestHidDevice, requestUsbDevice, withDeadline } from '../rynk'
 import { explainKeyboardError, keyboardStore, toKeyboardError } from './keyboard'
@@ -33,9 +34,15 @@ async function connectWithDeadline(info: TransportInfo): Promise<ConnectedDevice
   }
 }
 
+function methodFor(kind: TransportInfo['kind']) {
+  return kind === 'ble' || kind === 'hid' ? 'ble' : 'usb'
+}
+
 class DeviceStoreClass {
+  method = $state<'usb' | 'ble'>('usb')
   #devices = $state.raw<TransportInfo[]>([])
   #scanning = $state(false)
+  bleUnavailable = $state(false)
   /// Transport id being connected, so only that row shows a spinner.
   #connecting = $state<string | null>(null)
   /// Rows whose last connect attempt failed: falling back to 'ready' would be
@@ -43,17 +50,18 @@ class DeviceStoreClass {
   /// same row clears its mark.
   #failed = $state<string[]>([])
   #connectedId = $state<string | null>(null)
-  #connectedKind = $state<TransportInfo['kind'] | null>(null)
   #rebootedDevice: TransportInfo | undefined
   #booted = false
   #autoConnect = $state(true)
 
   get devices() { return this.#devices }
+  get visibleDevices() { return this.#devices.filter(device => methodFor(device.kind) === this.method) }
   get autoConnect() { return this.#autoConnect }
 
   setAutoConnect(enabled: boolean) {
     this.#autoConnect = enabled
-    localStorage.setItem(AUTO_CONNECT_KEY, String(enabled))
+    savePreference(AUTO_CONNECT_KEY, String(enabled))
+    if (enabled) savePreference(STAY_DISCONNECTED_KEY, null)
   }
 
   get scanning() { return this.#scanning }
@@ -65,16 +73,14 @@ class DeviceStoreClass {
     return keyboardStore.connection?.phase === 'connected' ? this.#connectedId : null
   }
 
-  /// How this app is talking to the keyboard — a different question from which
-  /// transport the keyboard is typing over, which `activeOutput` answers.
-  get connectedKind() {
-    return keyboardStore.connection?.phase === 'connected' ? this.#connectedKind : null
-  }
-
   async scan(): Promise<TransportInfo[] | undefined> {
     this.#scanning = true
     try {
-      const devices = await discover()
+      let unavailable = false
+      const devices = await discover(() => {
+        unavailable = true
+      })
+      this.bleUnavailable = unavailable
       this.#devices = devices
       // Marks are per-row; a row that vanished takes its mark with it.
       this.#failed = this.#failed.filter(id => devices.some(d => d.id === id))
@@ -93,12 +99,12 @@ class DeviceStoreClass {
   async boot(): Promise<void> {
     if (this.#booted) return
     this.#booted = true
-    this.#autoConnect = localStorage.getItem(AUTO_CONNECT_KEY) !== 'false'
+    this.#autoConnect = preference(AUTO_CONNECT_KEY) !== 'false'
     this.#scanning = true
     // Native only: a reloaded frontend leaves the Rust side holding the port.
     if (isTauri()) await closeAllSessions().catch(() => {})
     await this.scan()
-    if (!this.#autoConnect || localStorage.getItem(STAY_DISCONNECTED_KEY) !== null) return
+    if (!this.#autoConnect || preference(STAY_DISCONNECTED_KEY) !== null) return
     const only = this.#devices.length === 1 ? this.#devices[0] : undefined
     if (only && !keyboardStore.connection) await this.connect(only)
   }
@@ -118,6 +124,7 @@ class DeviceStoreClass {
     const previous = this.#devices.filter(matching)
     const wasUnique = previous.length === 1 && previous[0]?.handle === info.handle
     const rebooted = this.#rebootedDevice?.id === info.id ? this.#rebootedDevice : undefined
+    if (rebooted) this.#rebootedDevice = undefined
     const deadline = Date.now() + REENUMERATION_TIMEOUT_MS
     let detached = false
     for (;;) {
@@ -128,11 +135,9 @@ class DeviceStoreClass {
         ?? (wasUnique && replacements.length === 1 ? replacements[0] : undefined)
       // macOS can list a Bluetooth HID handle for several seconds after Reboot.
       detached ||= rebooted !== undefined && !devices.some(device => device.handle === rebooted.handle)
-      if (live && (!rebooted || detached || live.handle !== rebooted.handle)) {
-        if (rebooted) this.#rebootedDevice = undefined
-        return live
-      }
+      if (live && (rebooted?.kind !== 'hid' || detached || live.handle !== rebooted.handle)) return live
       if (!rebooted || Date.now() >= deadline) break
+      if (!reconnectKey && detached && devices.some(d => d.kind === info.kind)) break
       await new Promise<void>(resolve => setTimeout(resolve, REENUMERATION_POLL_MS))
     }
     toast.error('Keyboard unavailable', 'Choose the keyboard again once it is connected.')
@@ -140,7 +145,8 @@ class DeviceStoreClass {
 
   async connect(info: TransportInfo): Promise<void> {
     if (this.#connecting) return
-    localStorage.removeItem(STAY_DISCONNECTED_KEY)
+    savePreference(STAY_DISCONNECTED_KEY, null)
+    this.method = methodFor(info.kind)
     this.#connecting = info.id
     try {
       if (info.handle) {
@@ -168,17 +174,21 @@ class DeviceStoreClass {
         return
       }
       this.#connectedId = info.id
-      this.#connectedKind = info.kind
       this.#rebootedDevice = undefined
     }
     catch (e) {
+      // A native USB ID lasts only until the keyboard re-enumerates.
+      if (info.kind === 'usb' && !info.handle) {
+        const devices = await this.scan()
+        if (devices && !devices.some(d => d.id === info.id)) {
+          toast.error('Keyboard unavailable', 'Choose the keyboard again once it is connected.')
+          return
+        }
+      }
       this.fail(toKeyboardError(e), info.id)
     }
   }
 
-  /// `id` is the row to mark failed; picker- and scan-level faults have no
-  /// row. `#connectedId`/`#connectedKind` are left alone — their getters gate
-  /// on the connected phase, which a failure has already ended.
   private fail(error: KeyboardError, id?: string) {
     const help = explainKeyboardError(error)
     toast.error(help.title, help.hint)
@@ -200,7 +210,7 @@ class DeviceStoreClass {
       // The picker only grants access; the grant then joins the same list every
       // other device comes from, so one device never has two identities.
       const handle = kind === 'hid' ? await requestHidDevice() : await requestUsbDevice()
-      localStorage.removeItem(STAY_DISCONNECTED_KEY)
+      savePreference(STAY_DISCONNECTED_KEY, null)
       if (keyboardStore.connection) await keyboardStore.resetStore()
       await this.scan()
       const listed = this.#devices.find(d => d.handle === handle)
@@ -229,9 +239,8 @@ class DeviceStoreClass {
   }
 
   async disconnect(): Promise<void> {
-    localStorage.setItem(STAY_DISCONNECTED_KEY, '1')
+    if (!keyboardStore.isDemo) savePreference(STAY_DISCONNECTED_KEY, '1')
     this.#connectedId = null
-    this.#connectedKind = null
     this.#rebootedDevice = undefined
     await keyboardStore.disconnect()
   }

@@ -150,9 +150,6 @@ const wasm = vi.hoisted(() => ({ default: vi.fn(), connect: vi.fn() }))
 vi.mock('./wasm/rynk_wasm.js', () => ({
   ...wasm,
   all_hid_keycodes: () => [],
-  hid_keycode_values: () => [],
-  all_consumer_keys: () => [],
-  all_system_control_keys: () => [],
 }))
 
 it('loads WASM during discovery, retries a failed load and shares initialization with the catalog', async () => {

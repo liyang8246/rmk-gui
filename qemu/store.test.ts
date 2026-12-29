@@ -103,7 +103,6 @@ it('connects and lands the whole fixture config in the store', () => {
 
   const status = keyboardStore.status!
   expect(status.lockStatus.locked).toBe(false)
-  expect(status.matrixState?.pressed_bitmap.every(b => b === 0)).toBe(true)
 })
 
 it('streams the fixture topics into the status', async () => {
@@ -203,8 +202,10 @@ it('loads native macro slots and respects read-only firmware', async () => {
 })
 
 it('polls the matrix state on demand', async () => {
-  const result = await keyboardStore.refreshMatrixState()
-  expect(result._unsafeUnwrap()?.pressed_bitmap.every(b => b === 0)).toBe(true)
+  const read = keyboardStore.openMatrixTester()
+  const result = await read('Start')
+  expect(result._unsafeUnwrap()?.pressed.pressed_bitmap.every(b => b === 0)).toBe(true)
+  await read('Stop')
 })
 
 it('keeps the lock gate open on the insecure fixture', async () => {
@@ -255,6 +256,22 @@ it('reads back shorter and longer backups on the two-layer firmware', async () =
   }
   finally {
     expect((await keyboardStore.importConfig(original)).isOk()).toBe(true)
+  }
+})
+
+it('rejects an unknown nested action before any restore writes', async () => {
+  const config = snapshot(keyboardStore.config!)
+  const combo = { actions: [{ Single: { Key: { Hid: 'X' } } }], output: { Single: { KeyboardControl: 'OutputUsb' } } }
+  const backup = parseBackup(JSON.stringify({ device: keyboardStore.device, config: { ...config, combos: [combo] } }))
+  const writes = vi.spyOn(sock, 'write')
+  try {
+    const result = await keyboardStore.importConfig(backup)
+    expect(result._unsafeUnwrapErr().type).toBe('invalid')
+    const commands = writes.mock.calls.flatMap(([packet]) => commandsIn(packet as Uint8Array))
+    expect(commands).not.toContain(0x0602) // SetBehaviorConfig is the first restore write.
+  }
+  finally {
+    writes.mockRestore()
   }
 })
 

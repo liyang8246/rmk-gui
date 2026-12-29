@@ -11,7 +11,7 @@ WASM_OUT = ROOT / "src" / "rynk" / "wasm"
 def has_rynk(repo):
     return (repo / "rynk" / "rynk-wasm" / "Cargo.toml").is_file()
 
-# Prefer a local checkout so edits to rynk land here without a push; CI has neither and clones.
+# Use an explicit checkout only. A sibling repository may speak a different protocol.
 def resolve_repo():
     env = os.environ.get("RMK_REPO")
     if env:
@@ -19,9 +19,6 @@ def resolve_repo():
         if not has_rynk(repo):
             sys.exit(f"RMK_REPO={repo} has no rynk/rynk-wasm/Cargo.toml")
         return repo, False
-    sibling = ROOT.parent / "rmk"
-    if has_rynk(sibling):
-        return sibling, False
     work = Path(tempfile.mkdtemp(prefix="rmk-wasm-"))
     # fetch, not clone: `clone --branch` takes a ref, never a sha.
     subprocess.run(["git", "init", "-q", str(work)], check=True)
@@ -43,13 +40,11 @@ if node_bin:
             " const fs = await import('node:fs');"
             " await m.default({ module_or_path: fs.readFileSync('./src/rynk/wasm/rynk_wasm_bg.wasm') });"
             " const hid = m.all_hid_keycodes();"
-            " const vals = [...m.hid_keycode_values()];"
             " const out = ["
             "  '// Generated from rynk-wasm (rmk-types) for zero-WASM demo startup.',"
             "  \"import type { HidKeyCode } from '../rynk'\","
             "  '',"
             "  `export const STATIC_HID_CODES = '${hid.join(' ')}'.split(' ') as readonly HidKeyCode[]`,"
-            "  `export const STATIC_HID_VALUES = new Uint8Array([${vals.join(', ')}])`,"
             "  '',"
             " ].join('\\n');"
             " fs.writeFileSync('src/lib/static-hid.ts', out);"

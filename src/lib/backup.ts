@@ -1,8 +1,11 @@
 import type { Result } from 'neverthrow'
-import type { DeviceCapabilities, LayoutInfo, Rect, StenoKey } from '../rynk'
+import type { DeviceCapabilities, LayoutInfo, MorseProfile, Rect, StenoKey } from '../rynk'
 import type { KeyboardConfig } from '../stores/keyboard/types'
+import type { WirelessCapabilities } from './wireless-keys'
 import { err, ok } from 'neverthrow'
+import { emptyFork } from '../stores/keyboard/slots'
 import { matrixVariant } from './layout'
+import { STATIC_HID_CODES } from './static-hid'
 
 // Rynk 0.2 backups stored the Plover HID chart index wherever a Steno action appeared.
 const LEGACY_STENO_KEYS: readonly StenoKey[] = [
@@ -95,6 +98,17 @@ function isByte(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 255
 }
 
+function validFlags(flags: Record<string, boolean>, defaults: Record<string, boolean>) {
+  return Object.keys(defaults).every(key => typeof flags[key] === 'boolean')
+}
+
+function validProfile(profile: MorseProfile) {
+  return (profile.mode == null || ['Normal', 'PermissiveHold', 'HoldOnOtherPress'].includes(profile.mode))
+    && [profile.enable_flow_tap, profile.unilateral_tap].every(v => v == null || typeof v === 'boolean')
+    && [profile.hold_timeout_ms, profile.gap_timeout_ms, profile.quick_tap_timeout_ms]
+      .every(v => v == null || (Number.isInteger(v) && v >= 0 && v <= 8191))
+}
+
 function isCoord(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v)
 }
@@ -126,13 +140,21 @@ function isBackupLayout(v: unknown): v is BackupLayout {
   })
 }
 
+export const STENO_WARNING = 'This backup uses Steno. Rynk cannot verify whether the keyboard supports it.'
+
 export interface KeyboardBackup {
+  wireless?: WirelessCapabilities
   layout?: BackupLayout
   config: KeyboardConfig
 }
 
 export function parseBackup(text: string): KeyboardBackup {
+  const hidCodes = new Set<unknown>(STATIC_HID_CODES)
   const parsed: unknown = JSON.parse(text, (key, value: unknown) => {
+    if (key === 'Hid' || key === 'OneShotKey' || key === 'KeyWithModifier') {
+      const code = key === 'KeyWithModifier' && Array.isArray(value) ? value[0] : value
+      if (!hidCodes.has(code)) throw new Error(`Unknown HID key ${String(code)}`)
+    }
     if (key === 'Steno' && typeof value === 'number') {
       const steno = LEGACY_STENO_KEYS[value]
       if (steno === undefined) throw new RangeError(`Unknown steno key index ${value}`)
@@ -147,8 +169,39 @@ export function parseBackup(text: string): KeyboardBackup {
     ? (rawDevice as Record<string, unknown>).layout ?? undefined
     : undefined
   if (rawLayout !== undefined && !isBackupLayout(rawLayout)) throw new Error('The backup contains an incomplete layout mapping.')
-  for (const fork of config.forks) fork.layers ??= 0xFFFFFFFF
-  return { layout: rawLayout, config }
+  if (config.combos.some(combo => combo.layer != null && !isByte(combo.layer)))
+    throw new Error('Invalid combo layer.')
+  for (const morse of config.morses) {
+    if (!validProfile(morse.profile) || morse.actions.some(([pattern]) => !Number.isInteger(pattern) || pattern <= 0 || pattern > 65535))
+      throw new Error('Invalid Morse pattern or profile.')
+  }
+  const defaults = emptyFork()
+  for (const fork of config.forks) {
+    fork.layers ??= defaults.layers
+    if (!Number.isInteger(fork.layers) || fork.layers < 0 || fork.layers > defaults.layers || typeof fork.bindable !== 'boolean')
+      throw new Error('Invalid fork layers or chaining setting.')
+    for (const state of [fork.match_any, fork.match_none]) {
+      for (const group of ['modifiers', 'leds', 'mouse'] as const) {
+        if (!validFlags(state[group], defaults.match_any[group]))
+          throw new Error('Invalid fork conditions.')
+      }
+    }
+    if (!validFlags(fork.kept_modifiers, defaults.kept_modifiers))
+      throw new Error('Invalid fork modifiers.')
+  }
+  let wireless: WirelessCapabilities | undefined
+  if (rawDevice && typeof rawDevice === 'object' && 'capabilities' in rawDevice) {
+    const caps = rawDevice.capabilities
+    if (caps && typeof caps === 'object') {
+      const { ble_enabled, num_ble_profiles, is_split, dongle_profile } = caps as Record<string, unknown>
+      if (typeof ble_enabled === 'boolean' && isByte(num_ble_profiles) && typeof is_split === 'boolean') {
+        // Rynk 0.2 exposed the dongle action without a dedicated capability.
+        const legacyDongle = 'max_morse' in caps ? num_ble_profiles : undefined
+        wireless = { ble_enabled, num_ble_profiles, is_split, dongle_profile: isByte(dongle_profile) ? dongle_profile : legacyDongle }
+      }
+    }
+  }
+  return { layout: rawLayout, wireless, config }
 }
 
 // Comparing offsets at 0.00001 key units removes rounding noise from translated firmware f32 coordinates.

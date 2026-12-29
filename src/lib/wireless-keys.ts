@@ -1,5 +1,7 @@
 import type { DeviceCapabilities } from '../rynk'
 
+export type WirelessCapabilities = Pick<DeviceCapabilities, 'ble_enabled' | 'num_ble_profiles' | 'is_split' | 'dongle_profile'>
+
 /// One `Action::User(id)` the firmware gives a wireless meaning.
 export interface WirelessKey {
   id: number
@@ -10,7 +12,7 @@ export interface WirelessKey {
 }
 
 // RMK reserves these User key offsets even when a split or dongle slot is absent.
-export function wirelessKeys(caps: DeviceCapabilities | undefined): WirelessKey[] {
+export function wirelessKeys(caps: WirelessCapabilities | undefined): WirelessKey[] {
   if (!caps?.ble_enabled) return []
   const profiles = caps.num_ble_profiles
   const keys: WirelessKey[] = Array.from({ length: profiles }, (_, slot) => ({
@@ -35,6 +37,6 @@ export function wirelessKeys(caps: DeviceCapabilities | undefined): WirelessKey[
 
 /// What `User(id)` means on this device, or null when the ladder does not reach
 /// it — a keymap can hold a `User` id the firmware ignores.
-export function wirelessKey(id: number, caps: DeviceCapabilities | undefined): WirelessKey | null {
+export function wirelessKey(id: number, caps: WirelessCapabilities | undefined): WirelessKey | null {
   return wirelessKeys(caps).find(k => k.id === id) ?? null
 }

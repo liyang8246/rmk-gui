@@ -13,24 +13,20 @@ pub struct BleDeviceInfo {
     pub name: Option<String>,
 }
 
-/// An adapter that is off, or whose permission the user has not answered, parks
-/// in `wait_available` instead of erroring — and the device list waits on every
-/// transport, so an unbounded BLE probe would hide the USB keyboards too.
 const DISCOVER_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// No scan: a keyboard the host is typing on is already connected, and a
-/// connected peripheral stops advertising — scanning would never find it.
-/// `rynk-ble` asks the adapter for connected peers exposing the Rynk service,
-/// which is also the only way to tell a Rynk keyboard from any other.
+async fn connected_devices() -> Result<Vec<BleDevice>, String> {
+    // An adapter can be switched off between listing a device and opening its row.
+    match tokio::time::timeout(DISCOVER_TIMEOUT, BleDevice::discover()).await {
+        Ok(result) => result.map_err(|e| e.to_string()),
+        Err(_) => Err("Bluetooth adapter unavailable".into()),
+    }
+}
+
 #[tauri::command]
 pub async fn rynk_discover_ble() -> Result<Vec<BleDeviceInfo>, String> {
-    let devices = match tokio::time::timeout(DISCOVER_TIMEOUT, BleDevice::discover()).await {
-        Ok(result) => result.map_err(|e| e.to_string())?,
-        // No adapter, or no answer yet: report no BLE keyboards rather than
-        // stalling the picker. A later rescan picks them up.
-        Err(_) => return Ok(Vec::new()),
-    };
-    Ok(devices
+    Ok(connected_devices()
+        .await?
         .into_iter()
         .map(|d| BleDeviceInfo {
             id: format!("{:?}", d.id()),
@@ -41,9 +37,8 @@ pub async fn rynk_discover_ble() -> Result<Vec<BleDeviceInfo>, String> {
 
 #[tauri::command]
 pub async fn rynk_connect_ble(id: String, sessions: State<'_, Sessions>) -> Result<String, String> {
-    let device = BleDevice::discover()
-        .await
-        .map_err(|e| e.to_string())?
+    let device = connected_devices()
+        .await?
         .into_iter()
         .find(|d| format!("{:?}", d.id()) == id)
         .ok_or_else(|| "keyboard is no longer connected".to_string())?;

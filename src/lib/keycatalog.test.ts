@@ -43,6 +43,17 @@ describe('actionCatalog', () => {
     expect(labels('bksp backspace')).toEqual([])
   })
 
+  it('names the Record command and keeps its wire name searchable', () => {
+    const groups = pickerGroups(actionCatalog(CAPS, ['MediaSelect']))
+    const search = indexPicker(groups)
+    for (const term of ['record', 'mediaselect']) {
+      const entry = search(term)[0]!.entries[0]!
+      expect(entry.id).toBe('MediaSelect')
+      expect(entry.title).toBe('Record')
+      expect(pickerLabel(entry, term)).toBe('Record')
+    }
+  })
+
   it('names every group distinctly', () => {
     const names = actionCatalog(CAPS, HID).map(g => g.name)
     expect(new Set(names).size).toBe(names.length)
@@ -67,10 +78,26 @@ describe('actionCatalog', () => {
     expect(advanced).toContain('OSM LCtrl')
   })
 
+  it('only exposes populated read-only macros and preserves their slot numbers', () => {
+    const caps = { ...CAPS, macros_writable: false, max_macros: 3 }
+    const entries = actionCatalog(caps, HID, 0, [[], [{ Char: 65 }], []]).flatMap(g => g.entries)
+    expect(entries.filter(e => e.id.startsWith('Macro ')).map(e => e.action)).toEqual([{ Single: { TriggerMacro: 1 } }])
+  })
+
   it('offers one Morse reference per live slot, not per capacity slot', () => {
     const advanced = actionCatalog(CAPS, HID, 2).find(g => g.name === 'Advanced')!
     const morses = advanced.entries.filter(e => e.id.startsWith('Morse'))
     expect(morses.map(e => e.action)).toEqual([{ Morse: 0 }, { Morse: 1 }])
+  })
+
+  it('offers tri-layer actions only when their fixed layer exists', () => {
+    const tri = (num_layers: number) => actionCatalog({ ...CAPS, num_layers }, HID)
+      .flatMap(g => g.entries)
+      .filter(entry => entry.id.startsWith('Tri'))
+      .map(entry => entry.id)
+    expect(tri(1)).toEqual([])
+    expect(tri(2)).toEqual(['TriLower'])
+    expect(tri(3)).toEqual(['TriLower', 'TriUpper'])
   })
 
   it('offers one layer action per layer', () => {

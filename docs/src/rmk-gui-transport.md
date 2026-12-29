@@ -28,7 +28,7 @@ hands it a `JsByteLink`. The backend's only job is to produce that link.
                   │
     ┌─────────────┴──────────────┐
     │  Tauri backend (Rust)       │     │  Web (browser)
-    │  invoke('rynk_send/recv')   │     │  navigator.usb / navigator.hid
+    │  rynk_send / rynk_stream    │     │  navigator.usb / navigator.hid
     │  ┌─ usb (rynk-usb / nusb)   │     │  ┌─ WebUsbLink (vendor bulk)
     │  ├─ tcp (tokio TcpStream)   │     │  └─ WebHidLink (BLE-bonded)
     │  └─ ble (rynk-ble / bluest) │
@@ -41,7 +41,7 @@ hands it a `JsByteLink`. The backend's only job is to produce that link.
 src-tauri/src/
 ├── main.rs                 — fn main() + tauri::Builder + generate_handler
 └── transport/
-    ├── mod.rs              — Session model, spawn_tokio_io/spawn_session, rynk_pump, rynk_send/recv/close/close_all
+    ├── mod.rs              — Session registry, transport pump and byte streams
     ├── usb.rs              — UsbDeviceInfo, rynk_discover_usb, rynk_connect_usb
     ├── tcp.rs              — TcpDeviceInfo, rynk_discover_tcp, rynk_connect_tcp
     └── ble.rs              — BleDeviceInfo, rynk_discover_ble, rynk_connect_ble
@@ -54,10 +54,6 @@ src/rynk/
 
 ## Tauri Commands
 
-Ten commands, all returning `Result<T, String>` except `rynk_discover_tcp`,
-which returns a plain `Vec<TcpDeviceInfo>` — the probe cannot fail, only come
-up empty:
-
 | Command | Module | Purpose |
 |---------|--------|---------|
 | `rynk_discover_usb` | `usb.rs` | List devices carrying the Rynk vendor interface triple |
@@ -67,65 +63,25 @@ up empty:
 | `rynk_connect_ble` | `ble.rs` | Open via `rynk-ble` (GATT attach), pump the halves |
 | `rynk_connect_tcp` | `tcp.rs` | Connect TCP, split read/write |
 | `rynk_send` | `mod.rs` | Write bytes to session (waits for write ack) |
+| `rynk_stream` | `mod.rs` | Stream a bounded window of binary messages |
 | `rynk_recv` | `mod.rs` | Read bytes from session (parks until data) |
 | `rynk_close` | `mod.rs` | Close session, drop transport |
 | `rynk_close_all` | `mod.rs` | Close every session (frontend teardown) |
 
 ## Session Model
 
-Every connection — USB, TCP, or BLE — produces the same `Session` struct:
+Each USB, BLE or TCP connection owns one `rynk_pump` task. The task runs
+the read and write loops concurrently. TCP uses Tokio adapters for the same
+`embedded-io-async` interface as USB and BLE.
 
-```rust
-struct Session {
-    cmd_tx: mpsc::Sender<SessionCmd>,           // send/close commands → task
-    data_rx: Arc<Mutex<mpsc::Receiver<Vec<u8>>>>, // recv ← task
-}
-```
-
-`Arc<Mutex<>>` on `data_rx` is required because `rynk_recv` must release the
-global sessions lock before awaiting `rx.recv()`. Without the `Arc` clone,
-the sessions lock would be held across the recv await, serializing all
-sessions behind one parked recv.
-
-### SessionCmd
-
-```rust
-enum SessionCmd {
-    Send(Vec<u8>, oneshot::Sender<()>),  // write + ack when done
-    Close,
-}
-```
-
-The `oneshot` ack on `Send` is critical: `rynk_send` resolves only once the
-task has written the bytes into the transport, honoring the rynk transport
-contract ("A successful `write` MUST commit the returned bytes"). Without
-it, the frontend's awaited `send()` would resolve while the bytes still sat
-queued in the command channel.
-
-### Reader/writer task
-
-Each transport spawns a `tokio::spawn` task that owns the transport and runs
-a `tokio::select!` loop:
-
-- **TCP** (`spawn_tokio_io`): uses `tokio::io::split` to get separate
-  `AsyncRead` + `AsyncWrite` halves. The select loop reads from the read half
-  and writes from the command channel.
-- **USB and BLE** (`rynk_pump` via `spawn_session`): the same loop shape over
-  the `embedded-io-async` halves `rynk-usb` / `rynk-ble` hand out
-  (`UsbReader`/`UsbWriter`, `BleReader`/`BleWriter`). `spawn_session`
-  registers a session around a pump built at the caller's concrete types —
-  the pump's future only proves `Send` once the halves are concrete.
-
-All three produce `(cmd_tx, data_rx)` feeding into the same `Session` struct.
-The unification point is the Session contract, not a shared spawn function.
-
-### EOF signaling
-
-When the transport reads `Ok(0)` or an error, the task sends `Vec::new()`
-(empty array) on `data_tx` and breaks. `rynk_recv` returns this empty array.
-The frontend's `TauriByteLink.recv()` returns `new Uint8Array(0)`, which
-`WasmReader` reads as `Ok(0)` (EOF) — the rynk driver surfaces that as
-`RynkHostError::Disconnected`.
+- `rynk_send` queues a frame with a one-shot acknowledgement. The command
+  resolves after the writer accepts the entire frame, including partial writes.
+- `rynk_stream` borrows the session's receive queue without holding the global
+  sessions lock. It groups incoming chunks at COBS delimiters and drains
+  available data before reporting EOF as an empty byte array.
+- Closing a session removes it from the registry, cancels the task and waits
+  for both transport halves to drop. This also releases pending reads and
+  writes when the device stops responding.
 
 ## USB Transport
 
@@ -157,8 +113,8 @@ mismatches with QEMU's IPv4-only listener.
 
 ### Connect
 
-`rynk_connect_tcp` connects a `tokio::net::TcpStream`, splits it, and feeds
-to `spawn_tokio_io`.
+`rynk_connect_tcp` connects a `tokio::net::TcpStream`, splits it and passes
+both halves to `rynk_pump` through `spawn_session`.
 
 ## BLE Transport
 
@@ -179,10 +135,9 @@ a connected peripheral stops advertising — scanning would never find it.
 exposing the Rynk service UUID, which is also the only way to tell a Rynk
 keyboard from any other.
 
-`rynk_discover_ble` wraps the call in a 3s timeout (`DISCOVER_TIMEOUT`): an
-adapter that is off, or whose permission the user has not answered, parks in
-`wait_available` instead of erroring — and the device list waits on every
-transport, so an unbounded BLE probe would hide the USB keyboards too.
+Listing and opening a device both use a three-second discovery timeout.
+If the adapter is off or the permission prompt is unanswered, the Bluetooth
+tab reports that access is unavailable. USB discovery remains usable.
 
 Each device is identified by its `bluest` `DeviceId` formatted as a string —
 the stable picker key, unlike the BLE name, which may be absent or shared.
@@ -205,20 +160,12 @@ per chunk, capped to the characteristic's `max_write_len` clamped to
 
 ### TauriByteLink (`src/rynk/tauri.ts`)
 
-Wraps Tauri `invoke` calls into the `JsByteLink` shape:
-
-```typescript
-class TauriByteLink {
-  constructor(private sessionId: string, readonly label: string) {}
-  async send(frame: Uint8Array) { await invoke('rynk_send', { session: ..., data: Array.from(frame) }) }
-  async recv(): Promise<Uint8Array> { return new Uint8Array(await invoke('rynk_recv', ...)) }
-  async close() { await invoke('rynk_close', ...) }
-}
-```
-
-`rynk-wasm` only ever uses `label`, `send`, and `recv`; `close()` (and
-`closeAllSessions()` → `rynk_close_all`) is the page's teardown — the
-protocol layer never closes a link.
+The frontend sends binary frames with the session ID in the
+`x-rynk-session` header. A `ReadableStream` pulls up to 16 messages at a time
+from `rynk_stream` through a Tauri channel. The reader consumes one chunk per
+`recv()` and returns an empty array at EOF. Closing the link cancels the reader
+and calls `rynk_close`. On startup the app calls `rynk_close_all` to release
+devices left open by a webview reload.
 
 ### WebUsbLink (`src/rynk/web.ts`)
 

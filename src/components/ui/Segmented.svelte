@@ -32,7 +32,6 @@
   aria-label={label}
   orientation='horizontal'
   {disabled}
-  onmousedown={event => event.preventDefault()}
   bind:value={() => value, v => onchange(v as T)}
 >
   {#each items as item (item.value)}

@@ -47,9 +47,8 @@ context, which these APIs require — an IP address will not work.
 Upstream CI runs the same package build so binding generation is checked
 without committing generated files. In `rmk-gui`,
 `scripts/build-rynk-wasm.py` runs this build and vendors the resulting `pkg/`
-into `src/rynk/wasm/`, preferring a local RMK checkout (`RMK_REPO` or the
-sibling `../rmk`) and otherwise downloading the published crate source for the
-pinned version.
+into `src/rynk/wasm/`. The build fetches the pinned RMK revision unless
+`RMK_REPO` points to a local checkout.
 
 ## TypeScript Declarations
 

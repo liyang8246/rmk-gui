@@ -34,14 +34,13 @@
   import { deviceStore, keyboardStore } from '../stores'
 
   interface Props {
-    method: ConnectionMethod
     trigger?: HTMLButtonElement
     onback?: () => void
     ondemo?: () => void
     variant?: Variant
   }
 
-  let { method: selected = $bindable(), trigger, onback, ondemo, variant }: Props = $props()
+  const { trigger, onback, ondemo, variant }: Props = $props()
   const switchTitleId = $props.id()
   let open = $state(true)
 
@@ -49,13 +48,6 @@
     { value: 'usb', label: 'USB', icon: 'rmk:usb' },
     { value: 'ble', label: 'Bluetooth', icon: 'rmk:bluetooth' },
   ] as const satisfies readonly { value: ConnectionMethod, label: string, icon: string }[]
-
-  const TAB_OF: Record<TransportInfo['kind'], ConnectionMethod> = {
-    usb: 'usb',
-    tcp: 'usb',
-    ble: 'ble',
-    hid: 'ble',
-  }
 
   const KIND_LABELS: Record<TransportInfo['kind'], string> = {
     usb: 'USB',
@@ -72,20 +64,18 @@
   const HINTS: Record<ConnectionMethod, string> = {
     usb: 'Plug the keyboard in over USB.',
     ble: native
-      ? 'Turn the keyboard on and bring it in range.'
+      ? 'Pair and connect the keyboard in your system’s Bluetooth settings, then scan again.'
       : 'Pair the keyboard in your system’s Bluetooth settings, then connect below.',
   }
   const available = $derived(deviceStore.browserTransports)
-  // Auto-connect can start on the other tab before the user picks a transport.
-  const connecting = $derived(deviceStore.devices.find(device => device.id === deviceStore.connecting))
-  const method = $derived(connecting ? TAB_OF[connecting.kind] : selected)
+  const method = $derived(deviceStore.method)
   const canPick = $derived(!native && available.includes(PICKS[method]))
-  const found = $derived(deviceStore.devices.filter(device => TAB_OF[device.kind] === method))
+  const found = $derived(deviceStore.visibleDevices)
   const waiting = $derived(keyboardStore.connection?.phase === 'waiting')
   const busy = $derived(keyboardStore.connection?.phase === 'connecting' || deviceStore.connecting !== null)
 
   function selectMethod(next: ConnectionMethod) {
-    selected = next
+    deviceStore.method = next
     void deviceStore.scan()
   }
 
@@ -205,8 +195,13 @@
       </div>
     {:else}
       <div class='connect-empty-hairline'>
-        <b>No {method === 'usb' ? 'USB' : 'Bluetooth'} keyboards found</b>
-        <span>{HINTS[method]}</span>
+        {#if method === 'ble' && deviceStore.bleUnavailable}
+          <b>Bluetooth unavailable</b>
+          <span>Turn on Bluetooth and allow access in system settings, then scan again.</span>
+        {:else}
+          <b>No {method === 'usb' ? 'USB' : 'Bluetooth'} keyboards found</b>
+          <span>{HINTS[method]}</span>
+        {/if}
       </div>
     {/if}
   </div>
@@ -277,6 +272,15 @@
   {:else}
     {#await switcher.load() then parts}
       {@render switcherDialog(parts)}
+    {:catch}
+      <div class='
+        absolute inset-0 z-50 flex items-center justify-center gap-3
+        desktop-backplate
+      ' role='alert'>
+        Could not load the keyboard list.
+        <Button onclick={onback}>Back to workspace</Button>
+        <Button onclick={() => location.reload()}>Reload</Button>
+      </div>
     {/await}
   {/if}
 {:else}

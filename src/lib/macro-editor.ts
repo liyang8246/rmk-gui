@@ -1,9 +1,10 @@
 import type { Action, MacroOp } from '../rynk'
 
-export type StepKind = 'tap' | 'press' | 'release' | 'text' | 'delay' | 'pause'
+export type StepKind = Exclude<MacroStep['kind'], 'control'>
 export type MacroStep
   = | { kind: 'tap' | 'press' | 'release', action: Action }
     | { kind: 'text', value: string }
+    | { kind: 'control', code: number }
     | { kind: 'delay', ms: number }
     | { kind: 'pause' }
 
@@ -16,6 +17,10 @@ export function toSteps(ops: readonly MacroOp[]): MacroStep[] {
       steps.push({ kind: 'pause' })
     }
     else if ('Char' in op) {
+      if (op.Char < 32 || op.Char === 127) {
+        steps.push({ kind: 'control', code: op.Char })
+        continue
+      }
       const last = steps[steps.length - 1]
       const char = String.fromCharCode(op.Char)
       if (last?.kind === 'text') last.value += char
@@ -44,6 +49,7 @@ export function fromSteps(steps: readonly MacroStep[]): MacroOp[] {
       case 'press': return [{ Press: step.action }]
       case 'release': return [{ Release: step.action }]
       case 'text': return [...step.value].map(c => ({ Char: c.codePointAt(0)! }))
+      case 'control': return [{ Char: step.code }]
       case 'delay': return [{ Delay: step.ms }]
       case 'pause': return ['PauseForRelease']
       default: throw new Error('Invalid macro step')

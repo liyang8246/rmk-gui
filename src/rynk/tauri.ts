@@ -3,10 +3,6 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 
 const RECEIVE_WINDOW = 16
 
-function toBytes(data: ArrayBuffer | number[]): Uint8Array {
-  return data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data)
-}
-
 export class TauriByteLink {
   private closed = false
 
@@ -15,7 +11,7 @@ export class TauriByteLink {
     pull: controller => new Promise<void>((resolve, reject) => {
       let left = RECEIVE_WINDOW
       const channel = new Channel<ArrayBuffer | number[]>((raw) => {
-        const bytes = toBytes(raw)
+        const bytes = new Uint8Array(raw)
         if (!this.closed) {
           if (bytes.length) controller.enqueue(bytes)
           else controller.close()

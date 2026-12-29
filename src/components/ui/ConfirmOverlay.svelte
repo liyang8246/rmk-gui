@@ -7,12 +7,13 @@
     title: string
     confirmLabel: string
     destructive?: boolean
+    disabled?: boolean
     onconfirm: () => void
     onclose: () => void
     children: Snippet
   }
 
-  const { title, confirmLabel, destructive, onconfirm, onclose, children: content }: Props = $props()
+  const { title, confirmLabel, destructive, disabled, onconfirm, onclose, children: content }: Props = $props()
   let confirmed = false
 
   function finishClose() {
@@ -32,6 +33,7 @@
         <Button onclick={close}>Cancel</Button>
         <Button
           variant='brand'
+          {disabled}
           onclick={() => {
             confirmed = true
             close()

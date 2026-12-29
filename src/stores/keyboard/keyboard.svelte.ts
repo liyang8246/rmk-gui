@@ -22,8 +22,9 @@ import { validateMacro } from '../../lib/macro-validate'
 import { loadTapHoldProfileIds, referencedProfileIds, saveTapHoldProfileIds, tapHoldProfileId } from '../../lib/morse-profiles'
 import { toast } from '../../lib/toast.svelte'
 import { connectClient } from '../../rynk'
+import { transportError, withDeadline } from '../../rynk/deadline'
 import { createDemoKeyboard } from './demo'
-import { explainKeyboardError, toKeyboardError } from './errors'
+import { describeKeyboardError, explainKeyboardError, toKeyboardError } from './errors'
 
 type MatrixTestMode = 'Start' | 'Sample' | 'Stop'
 interface MatrixCapture {
@@ -34,54 +35,31 @@ const session = {
   client: null as RynkClient | null,
   connected: null as ConnectedDevice | null,
   chain: Promise.resolve() as Promise<void>,
-  topicsReady: false,
+  timer: undefined as ReturnType<typeof setTimeout> | undefined,
   endingClient: null as RynkClient | null,
   // Held so teardown can await the parked next_topic() before freeing the client.
   topicLoop: null as Promise<void> | null,
-  // Set at init so enqueue() can report a dead link without reaching into the store.
-  onDeath: null as ((cause: KeyboardError) => void) | null,
 }
 
 function notConnected<T>(): ResultAsync<T, KeyboardError> {
   return errAsync<T, KeyboardError>({ type: 'invalid', cause: 'not connected' })
 }
 
-function enqueue<T>(
-  fn: () => PromiseLike<Result<T, KeyboardError>>,
-): ResultAsync<T, KeyboardError> {
-  const result: Promise<Result<T, KeyboardError>> = session.chain
-    .then(() => fn())
-    .then(
-      (r: Result<T, KeyboardError>) => r,
-      (e: unknown) => err<T, KeyboardError>(toKeyboardError(e)),
-    )
-    .then((r: Result<T, KeyboardError>) => {
-      // A dead link never recovers, so drop the session rather than leave a
-      // connected-looking store the user can keep editing.
-      if (r.isErr() && r.error.type === 'transport') session.onDeath?.(r.error)
-      return r
-    })
-  session.chain = result.then(
-    () => {},
-    () => {},
-  )
-  return new ResultAsync(result)
-}
-
-/// Commands and reads that need no optimistic update or rollback.
-function runCommand<T>(call: (c: RynkClient) => Promise<T>): ResultAsync<T, KeyboardError> {
-  return enqueue(() => {
-    const client = session.client
-    // Checked inside the chain, not at enqueue time: the link can die while queued.
-    if (!client) return notConnected<T>()
-    return ResultAsync.fromThrowable(() => call(client), toKeyboardError)()
-  })
-}
-
 interface Mutation {
+  matches?: (c: RynkClient, before: KeyboardConfig) => Promise<boolean>
   update: (current: KeyboardConfig) => Partial<KeyboardConfig>
   call: (c: RynkClient) => Promise<void>
+  paged?: boolean
   bindings?: KeyAction[]
+}
+
+// WASM records can omit unset fields or return their properties in a different order.
+function sameRecord(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  return Object.keys({ ...left, ...right }).every(key => sameRecord(left[key], right[key]))
 }
 
 function replaceAt<T>(items: T[], index: number, value: T): T[] {
@@ -200,10 +178,8 @@ async function fetchStatus(client: RynkClient, caps: DeviceCapabilities): Promis
     () => client.get_current_layer(),
     () => client.get_led_indicator(),
   )
-  // The firmware rejects matrix reads while locked.
-  const [matrixState, sleepState, wpm, connectionStatus] = await readGroup(
+  const [sleepState, wpm, connectionStatus] = await readGroup(
     client,
-    () => lockStatus.locked ? Promise.resolve(null) : client.get_matrix_state(),
     () => client.get_sleep_state(),
     () => client.get_wpm(),
     () => client.get_connection_status(),
@@ -215,7 +191,6 @@ async function fetchStatus(client: RynkClient, caps: DeviceCapabilities): Promis
     currentLayer,
     ledIndicator,
     lockStatus,
-    matrixState,
     peripheralStatus,
     sleepState,
     wpm,
@@ -229,11 +204,19 @@ function invalid(cause: string): ResultAsync<void, KeyboardError> {
 class KeyboardStoreClass {
   #connection = $state.raw<ConnectionState | null>(null)
   #handshake?: AbortController
+  #finalWrite?: (sent: Promise<void>) => void
+  #onLayerChange?: () => void
+  #revision = 0
+  #reloadVersion = $state(0)
+  #syncing = $state(false)
   #device = $state.raw<KeyboardDevice | null>(null)
   #config = $state.raw<KeyboardConfig | null>(null)
   #tapHoldProfileIds = $state.raw<number[]>([])
+  #importedProfiles: number[] = []
   #status = $state<KeyboardStatus | null>(null)
 
+  get reloadVersion() { return this.#reloadVersion }
+  get syncing() { return this.#syncing }
   get connection() { return this.#connection }
   get isDemo() { return this.#connection?.phase === 'demo' }
   get device() { return this.#device }
@@ -243,12 +226,51 @@ class KeyboardStoreClass {
   /// Bytes the macros take of the keyboard's `macro_space_size`.
   get macroBytes() { return this.#config ? macroBytes(this.#config.macros) : 0 }
 
+  private enqueue<T>(
+    fn: (client: RynkClient) => Promise<Result<T, KeyboardError>>,
+    allowNotReady = false,
+  ): ResultAsync<T, KeyboardError> {
+    const client = session.client
+    if (!client) return notConnected<T>()
+    let relocked = false
+    const result = session.chain.then(async (): Promise<Result<T, KeyboardError>> => {
+      if (session.client !== client || session.endingClient) return notConnected<T>()
+      try {
+        const reply = await fn(client).catch(cause => err<T, KeyboardError>(toKeyboardError(cause)))
+        if (reply.isErr() && reply.error.type === 'rynk' && reply.error.code === 'Locked' && this.#status?.lockStatus.locked === false)
+          relocked = (await client.get_lock_status()).locked
+        return reply
+      }
+      catch (cause) {
+        return err(toKeyboardError(cause))
+      }
+      finally {
+        if (session.client === client) clearTimeout(session.timer)
+      }
+    })
+    session.chain = result.then(() => {})
+    return new ResultAsync(result.then(async (r) => {
+      if (session.client !== client || r.isOk()) return r
+      const error = r.error
+      if (error.type === 'transport') await this.handleDeath(client, error)
+      // A receiver may stay enumerated after its keyboard loses the session.
+      if (relocked || (error.type === 'rynk' && error.code === 'NotReady' && !allowNotReady))
+        await this.handleDeath(client, toKeyboardError(transportError('keyboard session ended')))
+      return r
+    }))
+  }
+
+  private runCommand<T>(call: (c: RynkClient) => Promise<T>): ResultAsync<T, KeyboardError> {
+    return this.enqueue(async client => ok(await call(client)))
+  }
+
   private rememberTapHoldProfiles(bindings?: KeyAction[]): void {
     const added = bindings
       ? bindings.map(tapHoldProfileId).filter(id => id !== undefined)
       : referencedProfileIds(this.#config)
     if (!added.length) return
     const ids = [...new Set([...this.#tapHoldProfileIds, ...added])]
+      .filter(id => !this.#importedProfiles.includes(id))
       .sort((a, b) => a - b)
     if (ids.length === this.#tapHoldProfileIds.length && ids.every((id, i) => id === this.#tapHoldProfileIds[i])) return
     this.#tapHoldProfileIds = ids
@@ -260,9 +282,13 @@ class KeyboardStoreClass {
       while (session.client === client) {
         const event = await client.next_topic()
         if (session.client !== client) break
-        if (!session.topicsReady) continue
-        if ('LayerChange' in event) this.#status!.currentLayer = event.LayerChange
-        else if ('WpmUpdate' in event) this.#status!.wpm = event.WpmUpdate
+        if ('LayerChange' in event) {
+          this.#status!.currentLayer = event.LayerChange
+          // Releasing a momentary layer after DF can repeat the active layer number.
+          this.#onLayerChange?.()
+          continue
+        }
+        if ('WpmUpdate' in event) this.#status!.wpm = event.WpmUpdate
         else if ('ConnectionChange' in event) this.#status!.connectionStatus = event.ConnectionChange
         else if ('SleepState' in event) this.#status!.sleepState = event.SleepState
         else if ('LedIndicatorChange' in event) this.#status!.ledIndicator = event.LedIndicatorChange
@@ -270,46 +296,54 @@ class KeyboardStoreClass {
         else event satisfies never
       }
     } catch (e) {
-      // next_topic() only rejects when the link dies. A teardown already in
-      // flight nulls session.client first, so handleDeath no-ops in that case.
-      await this.handleDeath(client, toKeyboardError(e), true)
+      void this.handleDeath(client, toKeyboardError(e))
     }
   }
 
-  /// `fromTopicLoop` marks the caller as the topic loop itself, so teardown
-  /// skips awaiting it — awaiting your own promise deadlocks.
-  private async handleDeath(client: RynkClient, cause: KeyboardError, fromTopicLoop: boolean): Promise<void> {
+  private async handleDeath(client: RynkClient, cause: KeyboardError): Promise<void> {
     if (session.client !== client || session.endingClient === client) return
-    // The one death the connect screen cannot report: the session was up and
-    // ended on its own, so the user lands back there with no attempt of their
-    // own to blame the failure on.
     const help = explainKeyboardError(cause)
     toast.error(help.title, help.hint)
-    await this.teardown({ phase: 'error', label: this.#connection?.label ?? '', cause }, fromTopicLoop)
+    await this.teardown({ phase: 'error', label: this.#connection?.label ?? '', cause })
   }
 
-  private async teardown(next: ConnectionState | null, fromTopicLoop = false): Promise<void> {
+  private async teardown(next: ConnectionState | null): Promise<void> {
+    const client = session.client
+    if (client && this.#connection?.phase === 'connected' && next?.phase !== 'error' && !session.endingClient) {
+      // Let edits already shown in the UI reach the device before switching or disconnecting.
+      this.#syncing = true
+      await session.chain
+      if (session.client !== client) return
+      const lock = this.#status?.lockStatus
+      if (lock && !lock.locked && lock.key_positions.length) {
+        const locked = await this.runCommand(c => c.lock())
+        if (session.client !== client) return
+        if (locked.isErr()) toast.warning('Could not confirm that the keyboard locked.')
+      }
+    }
     this.#handshake?.abort()
     this.#handshake = undefined
+    this.#finalWrite = undefined
+    this.#onLayerChange = undefined
     const connected = session.connected
-    const client = session.client
-    const topicLoop = fromTopicLoop ? null : session.topicLoop
+    const topicLoop = session.topicLoop
+    const pending = session.chain
     session.connected = null
     session.client = null
     session.topicLoop = null
     session.chain = Promise.resolve()
-    session.topicsReady = false
+    clearTimeout(session.timer)
+    this.#syncing = false
     session.endingClient = null
-    session.onDeath = null
     this.#connection = next
     this.#device = null
     this.#config = null
     this.#tapHoldProfileIds = []
+    this.#importedProfiles = []
     this.#status = null
-    // Order matters: a parked next_topic() borrows the client, so free() must
-    // wait for the link EOF to unwind the topic loop or wasm-bindgen throws.
-    await connected?.link?.close()
-    await topicLoop
+    // WASM borrows the client for both requests and the parked topic read.
+    await connected?.link.close().catch(() => {})
+    await Promise.all([pending, topicLoop])
     client?.free()
   }
 
@@ -320,54 +354,87 @@ class KeyboardStoreClass {
 
       const handshake = new AbortController()
       this.#handshake = handshake
-      const { client, major, minor } = await connectClient(connected.link, {
+      const { link } = connected
+      let atBoundary = true
+      const { client, major, minor } = await connectClient({
+        label: link.label,
+        close: () => link.close(),
+        recv: async () => {
+          const chunk = await link.recv()
+          // An idle receiver terminates a lost keyboard session with an empty COBS frame.
+          if (session.connected === connected && this.#device?.capabilities.dongle_profile !== undefined) {
+            for (const byte of chunk) {
+              if (!byte && atBoundary) return new Uint8Array()
+              atBoundary = byte === 0
+            }
+          }
+          return chunk
+        },
+        send: (frame) => {
+          // The parked topic reader also sends a lone sync delimiter when the driver resumes.
+          const sent = link.send(frame)
+          if (frame.length <= 1 || session.connected !== connected || !session.client) return sent
+          this.#finalWrite?.(sent)
+          clearTimeout(session.timer)
+          session.timer = setTimeout(() => {
+            if (session.endingClient) void this.disconnect()
+            else if (session.client) void this.handleDeath(session.client, toKeyboardError(transportError('request timed out')))
+          }, 15_000)
+          return sent
+        },
+      }, {
         signal: handshake.signal,
         onWaiting: (waiting) => {
           if (!handshake.signal.aborted)
             this.#connection = { phase: waiting ? 'waiting' : 'connecting', label: connected.label }
         },
       })
-      this.#handshake = undefined
+      if (handshake.signal.aborted) {
+        client.free()
+        throw handshake.signal.reason
+      }
       session.client = client
-      session.onDeath = (cause) => {
-        void this.handleDeath(client, cause, false)
-      }
+      const ready = this.loadKeyboard(client, major, minor, connected.label)
+      session.chain = ready.catch(() => {})
+      await ready
+      handshake.signal.throwIfAborted()
+      this.#handshake = undefined
+      clearTimeout(session.timer)
       session.topicLoop = this.startTopicLoop(client)
-
-      const capabilities = await client.get_capabilities()
-      const [info, layout, behavior, defaultLayer] = await readGroup(
-        client,
-        () => client.get_device_info(),
-        () => client.get_layout(),
-        () => client.get_behavior(),
-        () => client.get_default_layer(),
-      )
-      const newConfig = await fetchConfig(client, capabilities, [behavior, defaultLayer])
-      const newStatus = await fetchStatus(client, capabilities)
-
-      const newDevice: KeyboardDevice = {
-        capabilities,
-        info,
-        version: { major, minor },
-        layout,
-      }
-      // Prefer the name the keyboard reports over the transport label: the
-      // label is a descriptor string a transport may have fallen back past
-      // (bare ids when the descriptor carried no product). Earlier phases keep
-      // the transport label — there is no device info before the handshake.
-      this.#connection = { phase: 'connected', label: info.product_name.trim() || connected.label }
-      this.#device = newDevice
-      this.#config = newConfig
-      this.#tapHoldProfileIds = loadTapHoldProfileIds(newDevice)
-      this.rememberTapHoldProfiles()
-      this.#status = newStatus
-      session.chain = Promise.resolve()
-      session.topicsReady = true
-    } catch (e) {
+    }
+    catch (e) {
       if (session.connected === connected)
         await this.teardown({ phase: 'error', label: connected.label, cause: toKeyboardError(e) })
       throw e
     }
+  }
+
+  private async loadKeyboard(client: RynkClient, major: number, minor: number, label: string) {
+    const capabilities = await client.get_capabilities()
+    const [info, layout, behavior, defaultLayer] = await readGroup(
+      client,
+      () => client.get_device_info(),
+      () => client.get_layout(),
+      () => client.get_behavior(),
+      () => client.get_default_layer(),
+    )
+    const newConfig = await fetchConfig(client, capabilities, [behavior, defaultLayer])
+    const newStatus = await fetchStatus(client, capabilities)
+
+    if (session.client !== client) return
+    const newDevice: KeyboardDevice = {
+      capabilities,
+      info,
+      version: { major, minor },
+      layout,
+    }
+    this.#connection = { phase: 'connected', label: info.product_name.trim() || label }
+    this.#device = newDevice
+    this.#config = newConfig
+    this.#tapHoldProfileIds = loadTapHoldProfileIds(newDevice)
+    this.#importedProfiles = loadTapHoldProfileIds(newDevice, true)
+    this.rememberTapHoldProfiles()
+    this.#status = newStatus
   }
 
   initStore(connected: ConnectedDevice): ResultAsync<void, KeyboardError> {
@@ -395,24 +462,64 @@ class KeyboardStoreClass {
     )
   }
 
+  private async reload(client: RynkClient, imported = false) {
+    if (session.client !== client || !this.#device) return
+    try {
+      const config = await fetchConfig(client, this.#device.capabilities)
+      if (session.client !== client) return
+      this.#config = config
+      this.#reloadVersion++
+      if (imported) {
+        // The firmware stores a reference even if the compiled profile is absent.
+        this.#importedProfiles = referencedProfileIds(config).filter(id => !this.#tapHoldProfileIds.includes(id))
+        saveTapHoldProfileIds(this.#device, this.#importedProfiles, true)
+      }
+      else { this.rememberTapHoldProfiles()
+}
+    }
+    catch (cause) {
+      void this.handleDeath(client, toKeyboardError(cause))
+      throw cause
+    }
+  }
+
   private runMutation(m: Mutation): ResultAsync<void, KeyboardError> {
+    const snapshot = this.#config
+    if (!snapshot) return notConnected()
+    if (this.#syncing) return invalid('Wait for the keyboard settings to finish syncing.')
+    // Present queued edits immediately so the next change builds on them.
+    this.#config = { ...snapshot, ...m.update(snapshot) }
     if (this.isDemo) {
-      this.#config = { ...this.#config!, ...m.update(this.#config!) }
       if (m.bindings) this.rememberTapHoldProfiles(m.bindings)
       return okAsync(undefined)
     }
-    return enqueue(() => {
-      const client = session.client
-      const snapshot = this.#config
-      if (!client || !snapshot) return notConnected<void>()
-      this.#config = { ...snapshot, ...m.update(snapshot) }
-      return ResultAsync.fromThrowable(() => m.call(client), toKeyboardError)()
-        .andTee(() => {
-          if (session.client === client && m.bindings) this.rememberTapHoldProfiles(m.bindings)
-        })
-        .orTee(() => {
-          if (session.client === client) this.#config = snapshot
-        })
+    const revision = this.#revision
+    return this.enqueue<void>(async (client) => {
+      if (revision !== this.#revision) return invalid('A previous edit failed. Please retry your changes.')
+      let error: KeyboardError | void
+      try {
+        if (this.#device?.capabilities.ble_enabled && m.matches && !await m.matches(client, snapshot))
+          error = { type: 'invalid', cause: 'This setting changed on the keyboard. Check the refreshed value and try again.' }
+        else
+          error = await m.call(client)
+      }
+      catch (cause) {
+        error = toKeyboardError(cause)
+      }
+      if (!error) {
+        if (session.client === client && m.bindings) this.rememberTapHoldProfiles(m.bindings)
+        return ok(undefined)
+      }
+      if (session.client === client) {
+        this.#revision++
+        this.#config = snapshot
+        if (error.type === 'invalid' || (error.type === 'rynk' && error.code === 'StorageFault') || m.paged) {
+          this.#syncing = true
+          await this.reload(client).catch(() => {})
+          if (session.client === client) this.#syncing = false
+        }
+      }
+      return err(error)
     })
   }
 
@@ -430,6 +537,7 @@ class KeyboardStoreClass {
     if (col < 0 || col >= rowArr.length) return invalid(`col ${col} out of range`)
 
     return this.runMutation({
+      matches: async (c, before) => sameRecord(await c.get_key(layer, row, col), before.keymap[layer]![row]![col]),
       update: ({ keymap }) => {
         const rows = keymap[layer]!
         const cells = replaceAt(rows[row]!, col, action)
@@ -461,6 +569,7 @@ class KeyboardStoreClass {
     return this.runMutation({
       update: () => ({ keymap }),
       bindings: flat,
+      paged: true,
       call: c => c.write_all_keymap(flat),
     })
   }
@@ -468,8 +577,10 @@ class KeyboardStoreClass {
   setCombo(index: number, combo: Combo): ResultAsync<void, KeyboardError> {
     if (!this.#config) return invalid('not connected')
     if (index < 0 || index >= this.#config.combos.length) return invalid(`combo ${index} out of range`)
+    if (combo.output === 'Transparent') return invalid('A combo cannot fall through to another layer')
 
     return this.runMutation({
+      matches: async (c, before) => sameRecord(await c.get_combo(index), before.combos[index]),
       update: ({ combos }) => ({ combos: replaceAt(combos, index, combo) }),
       bindings: [...combo.actions, combo.output],
       call: c => c.set_combo(index, combo),
@@ -481,6 +592,7 @@ class KeyboardStoreClass {
     if (index < 0 || index >= this.#config.morses.length) return invalid(`morse ${index} out of range`)
 
     return this.runMutation({
+      matches: async (c, before) => sameRecord(await c.get_morse(index), before.morses[index]),
       update: ({ morses }) => ({ morses: replaceAt(morses, index, morse) }),
       call: c => c.set_morse(index, morse),
     })
@@ -491,6 +603,7 @@ class KeyboardStoreClass {
     if (index < 0 || index >= this.#config.forks.length) return invalid(`fork ${index} out of range`)
 
     return this.runMutation({
+      matches: async (c, before) => sameRecord(await c.get_fork(index), before.forks[index]),
       update: ({ forks }) => ({ forks: replaceAt(forks, index, fork) }),
       bindings: [fork.trigger, fork.positive_output, fork.negative_output],
       call: c => c.set_fork(index, fork),
@@ -504,12 +617,38 @@ class KeyboardStoreClass {
     if (layer < 0 || layer >= layers.length) return invalid(`layer ${layer} out of range`)
 
     return this.runMutation({
+      matches: async (c, before) => sameRecord(await c.get_encoder(encoder, layer), before.encoders[encoder]![layer]),
       update: ({ encoders }) => ({
         encoders: replaceAt(encoders, encoder, replaceAt(encoders[encoder]!, layer, action)),
       }),
       bindings: [action.clockwise, action.counter_clockwise],
       call: c => c.set_encoder(encoder, layer, action),
     })
+  }
+
+  watchDefaultLayer() {
+    if (!session.client) return
+    let queued = false
+    const refresh = () => {
+      if (queued || globalThis.document?.hidden) return
+      queued = true
+      void this.runCommand(async (c) => {
+        queued = false
+        const defaultLayer = await c.get_default_layer()
+        if (session.client === c && this.#config && this.#config.defaultLayer !== defaultLayer)
+          this.#config = { ...this.#config, defaultLayer }
+      })
+    }
+    this.#onLayerChange = refresh
+    refresh()
+    // A toggled layer can mask a default-layer change without emitting any topic.
+    const timer = setInterval(refresh, 5000)
+    globalThis.document?.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      globalThis.document?.removeEventListener('visibilitychange', refresh)
+      this.#onLayerChange = undefined
+    }
   }
 
   setDefaultLayer(layer: number): ResultAsync<void, KeyboardError> {
@@ -523,18 +662,38 @@ class KeyboardStoreClass {
     })
   }
 
+  refreshMacros() {
+    const before = this.#config?.macros
+    if (!before) return notConnected<void>()
+    return this.runCommand(async (c) => {
+      const macros = await readSlots(c, before.length, i => c.read_macro(i))
+      if (session.client === c && this.#config?.macros === before)
+        this.#config = { ...this.#config, macros }
+    })
+  }
+
   setMacro(index: number, ops: MacroOp[]): ResultAsync<void, KeyboardError> {
     const caps = this.#device?.capabilities
     if (!this.#config || !caps) return invalid('not connected')
     if (!caps.macros_writable) return invalid('Macros are read-only on this keyboard')
     if (!Number.isInteger(index) || index < 0 || index >= caps.max_macros) return invalid('Macro index out of range')
-    const error = validateMacro(ops)
-    if (error) return invalid(error)
-    if (macroBytes(this.#config.macros.map((m, i) => (i === index ? ops : m))) > caps.macro_space_size)
-      return invalid(MACRO_MEMORY_FULL)
-    return this.runMutation({
+    const before = this.#config.macros
+    const validate = (macros: MacroOp[][]) => validateMacro(ops, macros, index)
+      ?? (macroBytes(replaceAt(macros, index, ops)) > caps.macro_space_size ? MACRO_MEMORY_FULL : null)
+    const save = () => this.runMutation({
+      // Slots share storage and can invoke one another. Check the whole table before writing.
+      matches: async (c, snapshot) => sameRecord(await readSlots(c, caps.max_macros, i => c.read_macro(i)), snapshot.macros),
       update: ({ macros }) => ({ macros: replaceAt(macros, index, ops) }),
       call: c => c.write_macro(index, ops),
+    })
+    const error = validate(before)
+    if (!error) return save()
+    if (!caps.ble_enabled || error !== MACRO_MEMORY_FULL) return invalid(error)
+    return this.refreshMacros().andThen(() => {
+      const live = this.#config?.macros
+      if (!live || !sameRecord(before[index], live[index])) return invalid('Macro changed. Review the refreshed slot and try again.')
+      const reason = validate(live)
+      return reason ? invalid(reason) : save()
     })
   }
 
@@ -542,42 +701,28 @@ class KeyboardStoreClass {
     if (!this.#config) return invalid('not connected')
 
     return this.runMutation({
+      matches: async (c, before) => sameRecord(await c.get_behavior(), before.behavior),
       update: () => ({ behavior }),
       call: c => c.set_behavior(behavior),
     })
   }
 
   lock(): ResultAsync<void, KeyboardError> {
-    return runCommand(async (c) => {
+    return this.runCommand(async (c) => {
       await c.lock()
       const status = await c.get_lock_status()
       if (!this.#status) return
       this.#status.lockStatus = status
-      // Matrix state is unlock-gated, so the cached bitmap is now unreadable.
-      this.#status.matrixState = null
     })
   }
 
   /// One step of the unlock ceremony: the user holds `lockStatus.key_positions`
   /// while the host polls. Call until `locked` clears or `unlocking` lapses.
   unlockPoll(): ResultAsync<LockStatus, KeyboardError> {
-    return runCommand(async (c) => {
+    return this.runCommand(async (c) => {
       const status = await c.unlock_poll()
-      if (this.#status) {
-        this.#status.lockStatus = status
-        if (!status.locked && !this.#status.matrixState)
-          this.#status.matrixState = await c.get_matrix_state()
-      }
+      if (this.#status && session.client === c) this.#status.lockStatus = status
       return status
-    })
-  }
-
-  refreshMatrixState(): ResultAsync<MatrixState | null, KeyboardError> {
-    return runCommand(async (c) => {
-      if (!this.#status || this.#status.lockStatus.locked) return null
-      const state = await c.get_matrix_state()
-      this.#status.matrixState = state
-      return state
     })
   }
 
@@ -585,7 +730,7 @@ class KeyboardStoreClass {
     const client: (RynkClient & MatrixCapture) | null = session.client
     let capture = client?.matrix_test?.bind(client)
     return (mode: MatrixTestMode): ResultAsync<{ pressed: MatrixState, tested: MatrixState | null } | null, KeyboardError> =>
-      runCommand(async (c) => {
+      this.runCommand(async (c) => {
         if (c !== client || this.#status?.lockStatus.locked !== false) return null
         if (capture) {
           try {
@@ -604,39 +749,69 @@ class KeyboardStoreClass {
   }
 
   previewImport(backup: KeyboardBackup): ResultAsync<string[], string> {
-    const c = session.client
-    const device = this.#device
-    const config = this.#config
-    if (!c || !device || !config) return errAsync('Connect a keyboard to restore this backup.')
-    return ResultAsync.fromSafePromise(import('../../lib/restore')).andThen(({ prepareRestore }) =>
-      prepareRestore(backup, device.layout, device.capabilities, config, ops => c.macro_size(ops)).map(plan => plan.notes),
-    )
+    return this.restore(backup, 'preview').mapErr(describeKeyboardError)
   }
 
-  importConfig(backup: KeyboardBackup): ResultAsync<string[], KeyboardError> {
-    return enqueue<string[]>(async () => {
-      const c = session.client
-      const caps = this.#device?.capabilities
-      const current = this.#config
-      if (!c || !caps || !current) return notConnected<string[]>()
-      const [{ prepareRestore }, layout] = await Promise.all([import('../../lib/restore'), c.get_layout()])
-      const plan = prepareRestore(backup, layout, caps, current, ops => c.macro_size(ops))
-      if (plan.isErr()) return err({ type: 'invalid', cause: plan.error })
-      const config = plan.value
+  importConfig(backup: KeyboardBackup, confirmedNotes?: string[]): ResultAsync<string[], KeyboardError> {
+    return this.restore(backup, 'apply', confirmedNotes)
+  }
 
-      await c.set_behavior(config.behavior)
-      await c.set_default_layer(config.defaultLayer)
-      await c.write_all_keymap(config.keymap.flat(2))
-      await c.write_all_combos(config.combos)
-      await c.write_all_morses(config.morses)
-      for (const [i, fork] of config.forks.entries()) await c.set_fork(i, fork)
-      for (const [e, layers] of config.encoders.entries()) {
-        for (const [l, action] of layers.entries()) await c.set_encoder(e, l, action)
+  private restore(backup: KeyboardBackup, mode: 'preview' | 'apply', confirmedNotes?: string[]): ResultAsync<string[], KeyboardError> {
+    const device = this.#device
+    if (!session.client || !device) return notConnected()
+    if (this.#syncing) return errAsync({ type: 'invalid', cause: 'A restore is already in progress.' })
+    this.#syncing = true
+    return this.enqueue<string[]>(async (c) => {
+      try {
+        const { prepareRestore } = await import('../../lib/restore')
+        const caps = device.capabilities
+        const layout = mode === 'preview' ? device.layout : await c.get_layout()
+        // USB and BLE can edit the same device. Macro writes also depend on current slot sizes.
+        const current = () => caps.ble_enabled || caps.max_macros ? fetchConfig(c, caps) : this.#config!
+        const plan = await prepareRestore(backup, layout, caps, this.#tapHoldProfileIds, current, ops => c.macro_size(ops))
+        if (plan.isErr()) return err({ type: 'invalid', cause: plan.error })
+        const config = plan.value
+        if (mode === 'preview') return ok(config.notes)
+        if (confirmedNotes && (confirmedNotes.length !== config.notes.length || config.notes.some(note => !confirmedNotes.includes(note))))
+          return err({ type: 'invalid', cause: 'Keyboard settings changed. Select the backup again to review the new adjustments.' })
+        try {
+          await c.set_behavior(config.behavior)
+          await c.set_default_layer(config.defaultLayer)
+          await c.write_all_keymap(config.keymap.flat(2))
+          await c.write_all_combos(config.combos)
+          await c.write_all_morses(config.morses)
+          for (const [i, fork] of config.forks.entries()) await c.set_fork(i, fork)
+          for (const [e, layers] of config.encoders.entries()) {
+            for (const [l, action] of layers.entries()) await c.set_encoder(e, l, action)
+          }
+          for (const { index, ops } of config.macroWrites) await c.write_macro(index, ops)
+        }
+        catch (cause) {
+          const error = toKeyboardError(cause)
+          if (error.type !== 'transport') await this.reload(c, true).catch(() => {})
+          return err(error)
+        }
+        await this.reload(c, true)
+        return ok(config.notes)
       }
-      for (const { index, ops } of config.macroWrites) await c.write_macro(index, ops)
-      this.#config = await fetchConfig(c, caps)
-      this.rememberTapHoldProfiles()
-      return ok(config.notes)
+      finally {
+        if (session.client === c) this.#syncing = false
+      }
+    })
+  }
+
+  exportConfig(): ResultAsync<KeyboardConfig, KeyboardError> {
+    if (this.isDemo) return okAsync(this.#config!)
+    const caps = this.#device?.capabilities
+    if (!caps) return notConnected()
+    return this.runCommand(client => fetchConfig(client, caps))
+  }
+
+  refreshPeripherals() {
+    const status = this.#status
+    if (!status?.peripheralStatus.length) return okAsync(undefined)
+    return this.runCommand(async (client) => {
+      status.peripheralStatus = await readSlots(client, status.peripheralStatus.length, i => client.get_peripheral_status(i))
     })
   }
 
@@ -662,7 +837,10 @@ class KeyboardStoreClass {
     if (!Number.isInteger(slot) || slot < 0 || (slot >= caps.num_ble_profiles && slot !== caps.dongle_profile))
       return invalid(`ble profile ${slot} out of range`)
     // Profile commands acknowledge queueing. ConnectionChange supplies the resulting state.
-    return runCommand(c => call(c, slot))
+    return this.enqueue<void>(async (c) => {
+      await call(c, slot)
+      return ok(undefined)
+    }, true)
   }
 
   reboot(): ResultAsync<void, KeyboardError> {
@@ -675,31 +853,40 @@ class KeyboardStoreClass {
 
   /// A full wipe reboots the keyboard after erasing storage.
   storageReset(mode: StorageResetMode): ResultAsync<void, KeyboardError> {
-    const caps = this.#device?.capabilities
-    if (!caps) return notConnected<void>()
-    if (mode === 'Full') return this.endSession(c => c.storage_reset(mode))
-    return runCommand(async (c) => {
+    if (!this.#device) return notConnected<void>()
+    if (mode === 'Full') return this.endSession(c => c.storage_reset(mode), true)
+    return this.runCommand(async (c) => {
       await c.storage_reset(mode)
-      this.#config = await fetchConfig(c, caps)
-      this.rememberTapHoldProfiles()
+      await this.reload(c)
     })
   }
 
   /// Restarting commands can drop the link before their reply arrives.
-  private endSession(call: (c: RynkClient) => Promise<void>): ResultAsync<void, KeyboardError> {
+  private endSession(call: (c: RynkClient) => Promise<void>, expectsReply = false): ResultAsync<void, KeyboardError> {
+    const owner = session.client
     const label = this.#connection?.label ?? ''
     // Never rejects: a close() fault must not mask the command's own outcome.
     const close = () => ResultAsync.fromSafePromise(
-      this.teardown({ phase: 'disconnected', label }).catch(() => {}),
+      session.client === owner ? this.teardown({ phase: 'disconnected', label }) : Promise.resolve(),
     )
-    return runCommand((client) => {
+    return this.runCommand(async (client) => {
       session.endingClient = client
-      return call(client)
+      if (expectsReply) return call(client)
+      // Reboot and bootloader jump resolve when enqueued, before the driver writes the frame.
+      const sent = new Promise<void>((resolve) => {
+        this.#finalWrite = resolve
+      })
+      try {
+        await withDeadline(Promise.all([call(client), sent]), 5000, 'restart write timed out')
+      }
+      finally {
+        if (session.client === client) this.#finalWrite = undefined
+      }
     })
       .andThrough(close)
       .orElse((error) => {
         if (error.type === 'invalid' || (error.type === 'rynk' && error.code === 'Locked')) {
-          session.endingClient = null
+          if (session.client === owner) session.endingClient = null
           return errAsync<void, KeyboardError>(error)
         }
         return close().andThen(() => errAsync<void, KeyboardError>(error))

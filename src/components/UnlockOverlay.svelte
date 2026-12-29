@@ -22,7 +22,9 @@
   const held = $derived(positions.length - (status?.remaining_keys ?? positions.length))
 
   function keyLabel(row: number, col: number) {
-    const action = keyboardStore.config?.keymap[0]?.[row]?.[col]
+    const config = keyboardStore.config
+    const active = config?.keymap[keyboardStore.status?.currentLayer ?? config.defaultLayer]?.[row]?.[col]
+    const action = active === 'Transparent' ? config?.keymap[config.defaultLayer]?.[row]?.[col] : active
     if (!action || action === 'No' || action === 'Transparent') return { label: `R${row}C${col}` }
     return ruleLegend(action, keyboardStore.device?.capabilities)
   }
@@ -54,6 +56,11 @@
   })
 </script>
 
+<!-- The keyboard can send Escape while firmware samples the unlock chord. -->
+<svelte:window onkeydowncapture={(event) => {
+  if (event.key === 'Escape') event.preventDefault()
+}} />
+
 <Overlay
   title='Unlock keyboard'
   slim
@@ -61,7 +68,7 @@
 >
   {#snippet children(close)}
     <div class='flex flex-1 flex-col gap-4'>
-      <div class='unlock-content'>
+      <div class='unlock-content' tabindex='-1' data-initial-focus>
         <p>
           Press and hold {positions.length === 1 ? 'this key' : positions.length === 2 ? 'both keys' : `all ${positions.length} keys`} on the keyboard.
         </p>

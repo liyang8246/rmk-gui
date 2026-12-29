@@ -2,7 +2,6 @@
 /* eslint-disable node/prefer-global/process */
 
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -14,17 +13,7 @@ const port = process.env.RMK_QEMU_PORT ?? '7965'
 
 const RMK_GIT = 'https://github.com/rmk-rs/rmk.git'
 
-/// Same resolution order as scripts/build-rynk-wasm.py: a local checkout builds
-/// both the firmware and the wasm client from one working tree. With none, both
-/// fall back to the rmk rev pinned in Cargo.toml and the script.
-function rmkRepo() {
-  const env = process.env.RMK_REPO
-  if (env) return resolve(env)
-  const sibling = resolve(dir, '../../rmk')
-  return existsSync(join(sibling, 'rynk/rynk-wasm/Cargo.toml')) ? sibling : null
-}
-
-const repo = rmkRepo()
+const repo = process.env.RMK_REPO ? resolve(process.env.RMK_REPO) : null
 if (repo) console.log(`patching rmk to ${repo}`)
 // JSON.stringify escapes the path into a TOML basic string.
 const patch = (repo ? ['rmk', 'rmk-config'] : []).flatMap(crate => [
@@ -37,7 +26,7 @@ const cargoArgs = ['build', '--release', ...patch, ...process.argv.slice(2)]
 
 await new Promise((r, f) =>
   spawn('cargo', cargoArgs, { cwd: dir, stdio: 'inherit' })
-    .on('exit', c => (c ? f(new Error(`cargo exited ${c}`)) : r()))
+    .on('exit', (code, signal) => code === 0 ? r() : f(new Error(`cargo exited ${code ?? signal}`)))
     .on('error', f))
 
 const q = spawn('qemu-system-riscv32', [
@@ -52,7 +41,7 @@ const q = spawn('qemu-system-riscv32', [
   '-kernel',
   elf,
   '-serial',
-  `tcp::${port},server,nowait`,
+  `tcp:127.0.0.1:${port},server,nowait`,
 ], { stdio: 'inherit' })
   .on('exit', c => process.exit(c ?? 0))
 

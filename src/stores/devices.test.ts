@@ -21,7 +21,8 @@ vi.mock('../rynk', () => ({
   requestHidDevice: requestHid,
   async withDeadline<T>(promise: Promise<T>) { return promise },
 }))
-vi.mock('./keyboard', () => ({
+vi.mock('./keyboard', async () => ({
+  ...await import('./keyboard/errors'),
   keyboardStore: { connection: { phase: 'connected' }, initStore, reboot, resetStore },
 }))
 
@@ -32,7 +33,7 @@ const connection: ConnectedDevice = {
 
 function row(kind: 'usb' | 'hid', id: string, serialNumber?: string, reconnectKey = id): TransportInfo {
   const handle = kind === 'usb' ? { serialNumber } as USBDevice : {} as HIDDevice
-  return { id, kind, label: 'keyboard', handle, reconnectKey: kind === 'hid' || serialNumber ? reconnectKey : undefined, connect: vi.fn().mockResolvedValue(connection) }
+  return { id, kind, label: 'keyboard', handle, reconnectKey: kind === 'usb' && serialNumber ? reconnectKey : undefined, connect: vi.fn().mockResolvedValue(connection) }
 }
 
 async function listed(rows: TransportInfo[]) {
@@ -45,15 +46,21 @@ async function listed(rows: TransportInfo[]) {
 beforeEach(() => {
   vi.resetModules()
   vi.resetAllMocks()
-  keycodeTables.mockResolvedValue({ hid: ['A'], hidValues: Uint8Array.of(4) })
+  keycodeTables.mockResolvedValue({ hid: ['A'] })
   initStore.mockResolvedValue({ isErr: () => false })
   reboot.mockImplementation(() => okAsync(undefined))
-  vi.stubGlobal('localStorage', { removeItem: vi.fn() })
+  vi.stubGlobal('localStorage', { removeItem: vi.fn(), setItem: vi.fn() })
 })
 
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it('respects an explicit opt-in to automatic connection after disconnecting', async () => {
+  const store = await listed([])
+  store.setAutoConnect(true)
+  expect(localStorage.removeItem).toHaveBeenCalledWith('rmk-stay-disconnected')
 })
 
 describe('picker startup', () => {
@@ -80,7 +87,7 @@ describe('picker startup', () => {
     }
     await catalog.load()
     expect(keycodeTables).toHaveBeenCalledOnce()
-    expect(catalog.table.byValue(4)).toBe('A')
+    expect(catalog.hid).toEqual(['A'])
   })
 
   it('lets the workspace retry after a failed preload', async () => {
@@ -98,26 +105,57 @@ describe('picker startup', () => {
 })
 
 describe('re-enumerated devices', () => {
-  it.each([
-    ['usb', 'rynk-serial'],
-    ['hid', undefined],
-  ] as const)('opens the refreshed %s handle', async (kind, serialNumber) => {
-    const old = row(kind, 'same', serialNumber)
-    const live = row(kind, 'replacement', serialNumber, 'same')
+  it('refreshes a stale native USB row without automatically opening its replacement', async () => {
+    const old: TransportInfo = { kind: 'usb', id: 'old', label: 'keyboard', connect: vi.fn().mockRejectedValue('no Rynk keyboard old') }
+    const replacement = { ...old, id: 'new', connect: vi.fn() }
+    const store = await listed([old])
+    discover.mockResolvedValueOnce([replacement])
+    await store.connect(old)
+    expect(store.devices).toEqual([replacement])
+    expect(replacement.connect).not.toHaveBeenCalled()
+    expect(initStore).not.toHaveBeenCalled()
+  })
+
+  it('opens a refreshed USB handle identified by serial number', async () => {
+    const old = row('usb', 'same', 'rynk-serial')
+    const live = row('usb', 'replacement', 'rynk-serial', 'same')
     const store = await listed([old])
     discover.mockResolvedValueOnce([live])
-
-    await store.connect(store.devices[0]!)
-
+    await store.connect(old)
     expect(old.connect).not.toHaveBeenCalled()
     expect(live.connect).toHaveBeenCalledOnce()
     expect(initStore).toHaveBeenCalledWith(connection)
   })
 
-  it('waits after Reboot for the old HID handle to be replaced', async () => {
+  it('reopens a USB receiver that stays attached while its keyboard reboots', async () => {
+    const receiver = row('usb', 'dongle')
+    const store = await listed([receiver])
+    discover.mockResolvedValue([receiver])
+    await store.connect(receiver)
+    await store.reboot()
+    await store.connect(receiver)
+    expect(receiver.connect).toHaveBeenCalledTimes(2)
+  })
+
+  it('waits for a directly attached USB keyboard to re-enumerate after reboot', async () => {
+    vi.useFakeTimers()
+    const old = row('usb', 'old', 'serial')
+    const next = row('usb', 'new', 'serial', 'old')
+    const store = await listed([old])
+    discover.mockResolvedValueOnce([old])
+    await store.connect(old)
+    await store.reboot()
+    discover.mockResolvedValueOnce([]).mockResolvedValueOnce([next])
+    const attempt = store.connect(old)
+    await vi.advanceTimersByTimeAsync(300)
+    await attempt
+    expect(next.connect).toHaveBeenCalledOnce()
+  })
+
+  it('requires selection of a new HID handle after reboot and stays on Bluetooth', async () => {
     vi.useFakeTimers()
     const old = row('hid', 'same')
-    const live = row('hid', 'replacement', undefined, 'same')
+    const live = row('hid', 'replacement')
     const store = await listed([old])
     discover.mockResolvedValueOnce([old])
     await store.connect(store.devices[0]!)
@@ -132,8 +170,12 @@ describe('re-enumerated devices', () => {
     await reconnecting
 
     expect(old.connect).toHaveBeenCalledOnce()
+    expect(live.connect).not.toHaveBeenCalled()
+    expect(store.method).toBe('ble')
+    expect(notify).toHaveBeenCalledWith('Keyboard unavailable', 'Choose the keyboard again once it is connected.')
+    discover.mockResolvedValueOnce([live])
+    await store.connect(store.devices[0]!)
     expect(live.connect).toHaveBeenCalledOnce()
-    expect(notify).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -154,17 +196,20 @@ describe('re-enumerated devices', () => {
   })
 })
 
-it('lists identical WebHID keyboards as distinct stable rows and opens the selected handle', async () => {
-  const browser = await vi.importActual<typeof import('../rynk')>('../rynk')
-  const keyboard = () => ({
+function hidKeyboard() {
+  return Object.assign(new EventTarget(), {
     vendorId: 1,
     productId: 2,
     productName: 'Same keyboard',
     collections: [{ usagePage: 0xFF14, usage: 0x61 }],
     open: vi.fn().mockResolvedValue(undefined),
   })
-  const first = Object.assign(new EventTarget(), keyboard())
-  const second = Object.assign(new EventTarget(), keyboard())
+}
+
+it('lists identical WebHID keyboards as distinct stable rows and opens the selected handle', async () => {
+  const browser = await vi.importActual<typeof import('../rynk')>('../rynk')
+  const first = hidKeyboard()
+  const second = hidKeyboard()
   const getDevices = vi.fn().mockResolvedValue([first, second])
   vi.stubGlobal('navigator', { hid: Object.assign(new EventTarget(), { getDevices }) })
   const rows = await browser.discover()
@@ -181,6 +226,18 @@ it('lists identical WebHID keyboards as distinct stable rows and opens the selec
   await store.connect(rows[1]!)
   expect(second.open).toHaveBeenCalledOnce()
   expect(first.open).not.toHaveBeenCalled()
+})
+
+it('asks for a fresh selection when a single WebHID row is replaced by the same model', async () => {
+  const browser = await vi.importActual<typeof import('../rynk')>('../rynk')
+  const other = hidKeyboard()
+  const getDevices = vi.fn().mockResolvedValueOnce([hidKeyboard()]).mockResolvedValueOnce([other])
+  vi.stubGlobal('navigator', { hid: Object.assign(new EventTarget(), { getDevices }) })
+  const store = await listed(await browser.discover())
+  discover.mockResolvedValueOnce(await browser.discover())
+  await store.connect(store.devices[0]!)
+  expect(other.open).not.toHaveBeenCalled()
+  expect(initStore).not.toHaveBeenCalled()
 })
 
 it('does not reconnect a removed keyboard to its formerly adjacent identical model', async () => {

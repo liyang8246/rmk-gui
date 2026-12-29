@@ -3,9 +3,13 @@ import type { Action, DeviceCapabilities, KeyAction, LayoutInfo, MacroOp } from 
 import type { KeyboardConfig } from '../stores/keyboard/types'
 import type { KeyboardBackup } from './backup'
 import { err, ok } from 'neverthrow'
-import { sameAction } from './action-eq'
-import { matchBackupLayout } from './backup'
+import { ALL_LAYERS, emptyFork } from '../stores/keyboard/slots'
+import { sameAction, sameTrigger } from './action-eq'
+import { matchBackupLayout, STENO_WARNING } from './backup'
 import { validateMacro } from './macro-validate'
+import { DEFAULT_PROFILE } from './morse-profiles'
+import { emptyForkSlot } from './rule-slots'
+import { wirelessKeys } from './wireless-keys'
 
 function sameMacroOp(a: MacroOp, b: MacroOp): boolean {
   if (a === b) return true
@@ -23,16 +27,18 @@ interface RestorePlan extends Omit<KeyboardConfig, 'macros'> {
   notes: string[]
 }
 
-export function prepareRestore(
+export async function prepareRestore(
   backup: KeyboardBackup,
   layout: LayoutInfo,
   caps: DeviceCapabilities,
-  current: KeyboardConfig,
+  profileIds: readonly number[],
+  readCurrent: () => KeyboardConfig | Promise<KeyboardConfig>,
   macroSize: (ops: MacroOp[]) => number,
-): Result<RestorePlan, string> {
+): Promise<Result<RestorePlan, string>> {
   const matched = matchBackupLayout(backup, layout, caps)
   if (matched.isErr()) return err(matched.error)
   const mapping = matched.value
+  const current = await readCurrent()
   const { config } = backup
   const notes = new Set<string>()
   if (mapping.remapped) notes.add('Actions will follow their physical keys and encoders across the different wiring.')
@@ -57,6 +63,8 @@ export function prepareRestore(
   const skippedMacros = new Set<number>()
   const skippedMorses = new Set<number>()
   function targetsRemovedLayer(value: Action): boolean {
+    if (value === 'TriLayerLower') return layers <= 1
+    if (value === 'TriLayerUpper') return layers <= 2
     if (typeof value !== 'object') return false
     if ('LayerOn' in value) return value.LayerOn >= layers
     if ('LayerOff' in value) return value.LayerOff >= layers
@@ -69,10 +77,42 @@ export function prepareRestore(
     return false
   }
 
+  const wireActions: MacroOp[] = []
+  let invalidKey = false
+  const sourceKeys = wirelessKeys(backup.wireless)
+  const targetKeys = wirelessKeys(caps)
   function action(value: Action): Action {
+    wireActions.push({ Tap: value })
+    if (typeof value === 'object' && 'Steno' in value) notes.add(STENO_WARNING)
+    if (typeof value === 'object' && 'User' in value) {
+      const source = sourceKeys.find(k => k.id === value.User)
+      if (!source && !targetKeys.some(k => k.id === value.User)) return value
+      if (source && backup.wireless) {
+        // Profile slots are absolute. Commands start immediately after the last slot.
+        const offset = source.id - backup.wireless.num_ble_profiles
+        const id = offset < 0 ? source.id : caps.num_ble_profiles + offset
+        if ((offset >= 0 || id < caps.num_ble_profiles) && targetKeys.some(k => k.id === id)) {
+          if (id === source.id) return value
+          notes.add('Bluetooth controls will be remapped to the keyboard’s profile count.')
+          return { User: id }
+        }
+      }
+      notes.add(`${source?.label ?? `User ${value.User}`} cannot be matched on this keyboard and will be disabled.`)
+      return 'No'
+    }
     if (targetsRemovedLayer(value)) {
       notes.add('Actions that switch to unavailable layers will be disabled.')
       return 'No'
+    }
+    if (!caps.storage_enabled && typeof value === 'object') {
+      if ('PersistentDefaultLayer' in value) {
+        notes.add('Persistent default layer keys will select the layer until the next restart.')
+        return { DefaultLayer: value.PersistentDefaultLayer }
+      }
+      if ('KeyboardControl' in value && value.KeyboardControl === 'ClearEeprom') {
+        notes.add('Clear EEPROM keys will be disabled because this keyboard has no storage.')
+        return 'No'
+      }
     }
     if (typeof value === 'object' && 'TriggerMacro' in value && (value.TriggerMacro >= macros.length || skippedMacros.has(value.TriggerMacro))) {
       notes.add(`Actions that trigger unavailable macro ${value.TriggerMacro} will be disabled.`)
@@ -85,7 +125,7 @@ export function prepareRestore(
   let free = caps.macro_space_size - sizes.reduce((sum, bytes) => sum + bytes, 0)
   const changes: { index: number, ops: MacroOp[], growth: number }[] = []
   for (const [index, saved] of macros.entries()) {
-    const invalid = validateMacro(saved)
+    const invalid = validateMacro(saved, macros, index)
     if (invalid) {
       notes.add(`Macro ${index} will be skipped. ${invalid}.`)
       skippedMacros.add(index)
@@ -107,16 +147,30 @@ export function prepareRestore(
     }
     changes.push({ index, ops, growth: macroSize(ops) - sizes[index]! })
   }
-  // Free shared macro memory before growing other slots, in the same order the writes will run.
+  // Prefer shrinking writes, but keep the live call graph acyclic after each write.
   const macroWrites: RestorePlan['macroWrites'] = []
-  for (const change of changes.sort((a, b) => a.growth - b.growth)) {
-    if (change.growth > free) {
-      notes.add(`Macro ${change.index} will be skipped because it does not fit in macro memory.`)
-      skippedMacros.add(change.index)
-      continue
-    }
+  const restored = current.macros.slice()
+  changes.sort((a, b) => a.growth - b.growth)
+  while (changes.length && changes[0]!.growth <= free) {
+    const next = changes.findIndex(({ index, ops, growth }) => growth <= free && !validateMacro(ops, restored, index))
+    if (next < 0) return err('Cannot restore these macros without a temporary loop. Clear the affected slots first.')
+    const change = changes.splice(next, 1)[0]!
     free -= change.growth
+    restored[change.index] = change.ops
     macroWrites.push(change)
+  }
+  for (const { index } of changes) {
+    notes.add(`Macro ${index} will be skipped because it does not fit in macro memory.`)
+    skippedMacros.add(index)
+  }
+
+  // A skipped callee would run an unrelated macro already on the keyboard.
+  if (skippedMacros.size) {
+    for (const [index, ops] of macros.entries()) {
+      if (skippedMacros.has(index)) continue
+      const error = validateMacro(ops, macros, index, skippedMacros)
+      if (error) return err(`Cannot restore macro ${index}. ${error}.`)
+    }
   }
 
   const fittedMorses = morses.map((morse, i) => {
@@ -132,22 +186,33 @@ export function prepareRestore(
   }
 
   function key(value: KeyAction): KeyAction {
-    if (typeof value === 'string') return value
-    if ('Single' in value) return action(value.Single) === value.Single ? value : 'No'
-    if ('Tap' in value) return action(value.Tap) === value.Tap ? value : 'No'
+    if (value === 'No' || value === 'Transparent') return value
+    if (typeof value !== 'object' || !value || Object.keys(value).length !== 1) {
+      invalidKey = true
+      return 'No'
+    }
+    if ('Single' in value || 'Tap' in value) {
+      const original = 'Single' in value ? value.Single : value.Tap
+      const fitted = action(original)
+      if (fitted === original) return value
+      if (fitted === 'No') return 'No'
+      return 'Single' in value ? { Single: fitted } : { Tap: fitted }
+    }
     if ('Morse' in value) {
+      if (!Number.isInteger(value.Morse) || value.Morse < 0) invalidKey = true
       if (!missingMorse(value.Morse)) return value
       notes.add(`Keys that use unavailable Morse slot ${value.Morse} will be disabled.`)
       return 'No'
     }
     const [tap, hold, profile] = value.TapHold
-    const useDefault = profile !== 255 && missingMorse(profile) && (profile < config.morses.length || profile < current.morses.length)
-    if (useDefault) notes.add(`Tap-hold keys using unavailable profile ${profile} will use the default timing.`)
+    if (!Number.isInteger(profile) || profile < 0 || profile > 255) invalidKey = true
+    if (profile !== DEFAULT_PROFILE && !profileIds.includes(profile))
+      notes.add(`Tap-hold profile ${profile} is compiled into firmware. Its timing may differ or fall back to the default.`)
     const fittedTap = action(tap)
     const fittedHold = action(hold)
-    if (!useDefault && fittedTap === tap && fittedHold === hold) return value
+    if (fittedTap === tap && fittedHold === hold) return value
     if (fittedTap === 'No' && fittedHold === 'No') return 'No'
-    return { TapHold: [fittedTap, fittedHold, useDefault ? 255 : profile] }
+    return { TapHold: [fittedTap, fittedHold, profile] }
   }
 
   const usedKeys = new Set(mapping.keys)
@@ -186,13 +251,42 @@ export function prepareRestore(
       }
       const actions = combo.actions.map(key)
       const output = key(combo.output)
-      if (actions.includes('No') || (output === 'No' && combo.output !== 'No')) {
-        notes.add(`Combo ${i} will be disabled because it uses an unavailable action.`)
+      if (actions.some((a, index) => typeof a === 'string' || actions.slice(0, index).some(b => sameTrigger(a, b)))
+        || output === 'Transparent' || (output === 'No' && combo.output !== 'No')) {
+        notes.add(`Combo ${i} will be disabled because it uses an unavailable action or duplicate trigger.`)
         return { actions: [], output: 'No' as const, layer: undefined }
       }
       return { ...combo, actions, output }
     })
-  const forks = slots('Fork', config.forks, current.forks, f => f.trigger !== 'No' || f.negative_output !== 'No' || f.positive_output !== 'No')
-    .map(f => ({ ...f, trigger: key(f.trigger), negative_output: key(f.negative_output), positive_output: key(f.positive_output) }))
+  const forks = slots('Fork', config.forks, current.forks, f => !emptyForkSlot(f))
+    .map((f, i) => {
+      if (emptyForkSlot(f)) return f
+      const trigger = key(f.trigger)
+      const positive = key(f.positive_output)
+      const negative = key(f.negative_output)
+      if (trigger === 'No' && f.trigger === 'No')
+        notes.add(`Fork ${i} has an unset trigger. It will be kept and may match disabled keys.`)
+      if (trigger === 'Transparent' || (trigger === 'No' && f.trigger !== 'No') || (positive === 'No' && f.positive_output !== 'No') || (negative === 'No' && f.negative_output !== 'No')) {
+        notes.add(`Fork ${i} will be disabled because its trigger or output is unavailable.`)
+        return emptyFork()
+      }
+      const mask = f.layers === ALL_LAYERS || layers >= 32 ? f.layers : (f.layers & (2 ** layers - 1)) >>> 0
+      if (mask !== f.layers) {
+        if (!mask) {
+          notes.add(`Fork ${i} will keep its current setting because all its layers are unavailable.`)
+          return current.forks[i]!
+        }
+        notes.add(`Fork ${i} will only apply on available layers.`)
+      }
+      return { ...f, layers: mask, trigger, negative_output: negative, positive_output: positive }
+    })
+  if (invalidKey) return err('The backup contains an invalid key action.')
+  try {
+    // The local WASM macro encoder uses the same Action decoder as the write endpoints.
+    macroSize(wireActions)
+  }
+  catch {
+    return err('The backup contains an action this version of RMK GUI cannot read.')
+  }
   return ok({ keymap, defaultLayer, encoders, combos, morses: fittedMorses, forks, macroWrites, behavior: config.behavior, notes: [...notes] })
 }
