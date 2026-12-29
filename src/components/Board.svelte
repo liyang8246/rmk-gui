@@ -68,8 +68,7 @@
 
   const { variant, caps, layer, selected, onselect, onpress, onassign, onencoder, pressed, marked }: Props = $props()
 
-  let width = $state(0)
-  let boardHeight = $state(0)
+  let ready = $state(false)
   let dragOver = $state<string | null>(null)
 
   // In Apple WebKit, promoting the board allocates a second large backing store on hover.
@@ -99,23 +98,27 @@
     return key.rect2 ? [{ idx, rect: key.rect2, id: `${front.id}:back` }, front] : [front]
   }))
 
-  function computeUnit(w: number, h: number): number {
-    if (!w || !h || !bounds.w || !fitHeight) return 0
-    const ceiling = pitch * Math.min(1.45, Math.max(1.24, 1.26 + (w - 1160) / 2000))
-    return Math.min(ceiling, (w * 0.88 + gap) / bounds.w, (h * 0.87 + gap) / fitHeight)
-  }
+  function observeBoard(board: HTMLDivElement) {
+    const area = board.parentElement!
+    let lastUnit = -1
 
-  const baseUnit = $derived(computeUnit(width, boardHeight))
-
-  function observeBoard(node: HTMLDivElement) {
     function measure() {
-      width = node.clientWidth
-      boardHeight = node.clientHeight
+      const w = area.clientWidth
+      const h = area.clientHeight
+      const ceiling = pitch * Math.min(1.45, Math.max(1.24, 1.26 + (w - 1160) / 2000))
+      const unit = w && h && bounds.w && fitHeight
+        ? Math.min(ceiling, (w * 0.88 + gap) / bounds.w, (h * 0.87 + gap) / fitHeight)
+        : 0
+      if (unit === lastUnit) return
+      lastUnit = unit
+      ready = unit > 0
+      // Only the shared coordinate system changes during a resize.
+      board.style.cssText = `width:${bounds.w * unit}px;height:${height * unit}px;--unit:${unit};--key-gap:${Math.min(gap, unit / 4)}`
     }
-    // Fit before first paint instead of waiting for ResizeObserver delivery.
+
     measure()
     const observer = new ResizeObserver(measure)
-    observer.observe(node)
+    observer.observe(area)
     return () => observer.disconnect()
   }
 
@@ -207,16 +210,9 @@
   {ondragover}
   {ondragleave}
   {ondrop}
-  {@attach observeBoard}
 >
-  {#if baseUnit > 0}
-    <div
-      class='relative shrink-0'
-      style:width='{bounds.w * baseUnit}px'
-      style:height='{height * baseUnit}px'
-      style:--unit={baseUnit}
-      style:--key-gap={Math.min(gap, baseUnit / 4)}
-    >
+  <div class='relative shrink-0' {@attach observeBoard}>
+    {#if ready}
       {#each faces as { idx, rect, id } (id)}
         {@const meta = metas[idx]!}
         {@const key = variant.keys[idx]!}
@@ -295,10 +291,10 @@
               hover:border-brand hover:text-brand-darker
             `,
           ]}
-          style:left='{(encoder.x - originX - 0.5) * baseUnit + 4}px'
-          style:top='{(encoder.y - originY - 0.5) * baseUnit + 4}px'
-          style:width='{baseUnit - 8}px'
-          style:height='{baseUnit - 8}px'
+          style:left='calc({encoder.x - originX - 0.5} * var(--unit) * 1px + 4px)'
+          style:top='calc({encoder.y - originY - 0.5} * var(--unit) * 1px + 4px)'
+          style:width='calc(var(--unit) * 1px - 8px)'
+          style:height='calc(var(--unit) * 1px - 8px)'
           type='button'
           disabled={!onencoder}
           aria-label={onencoder ? `Edit encoder ${encoder.id}` : `Encoder ${encoder.id}`}
@@ -307,6 +303,6 @@
           E{encoder.id}
         </button>
       {/each}
-    </div>
-  {/if}
+    {/if}
+  </div>
 </div>
