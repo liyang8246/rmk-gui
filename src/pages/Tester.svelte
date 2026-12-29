@@ -21,7 +21,6 @@
   let unlocking = $state(false)
   let matrix = $state.raw<MatrixState | null>(null)
   let busy = $state(false)
-  let hidden = $state(document.hidden)
   let restart = () => {}
   const seen = new SvelteSet<string>()
 
@@ -76,7 +75,8 @@
   }
 
   function pollWhileUnlocked() {
-    if (keyboardStore.isDemo || hidden || locked || !caps) return
+    // Keep capturing test presses when another tab has focus.
+    if (keyboardStore.isDemo || locked || !caps) return
     const read = keyboardStore.openMatrixTester()
     let request = 0
     let timer: ReturnType<typeof setTimeout>
@@ -84,7 +84,7 @@
     async function poll() {
       const current = ++request
       const result = await read()
-      if (current !== request || document.hidden) return
+      if (current !== request) return
       if (result.isErr()) {
         busy = result.error.type === 'rynk' && result.error.code === 'Busy'
         timer = setTimeout(poll, POLL_MS * 8)
@@ -116,8 +116,6 @@
     }
   }
 </script>
-
-<svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
 
 <svelte:window
   onkeydown={testKey}
