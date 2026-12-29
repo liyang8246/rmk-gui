@@ -163,9 +163,10 @@
   interface Props {
     current?: HidKeyCode | null
     onpick: (code: HidKeyCode) => void
+    dragAction?: (code: HidKeyCode) => KeyAction
   }
 
-  const { onpick, current }: Props = $props()
+  const { onpick, current, dragAction }: Props = $props()
 
   let available = $state<number>()
   let resizing = $state(false)
@@ -256,7 +257,7 @@
     const code = btn?.dataset.code as HidKeyCode | undefined
     const entry = code ? keyByCode[code] : undefined
     if (!btn || !entry) return
-    drag.start(entry.action)
+    drag.start(dragAction ? dragAction(entry.code) : entry.action)
     btn.addEventListener('dragend', () => drag.end(), { once: true })
   }
 </script>

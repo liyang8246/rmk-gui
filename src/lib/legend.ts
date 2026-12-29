@@ -98,7 +98,10 @@ function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
   }
   if ('Key' in action && 'Hid' in action.Key) return hidCap(action.Key.Hid)
   if ('LayerOn' in action) return layerLegend('MO', action.LayerOn)
-  if ('LayerOnWithModifier' in action) return layerLegend('MO', action.LayerOnWithModifier[0])
+  if ('LayerOnWithModifier' in action) {
+    const [layer, mods] = action.LayerOnWithModifier
+    return { ...layerLegend('MO', layer), tag: `+ ${chordLegend(mods)}` }
+  }
   if ('LayerOff' in action) return layerLegend('Off', action.LayerOff)
   if ('LayerToggle' in action) return layerLegend('TG', action.LayerToggle)
   if ('LayerToggleOnly' in action) return layerLegend('TO', action.LayerToggleOnly)
@@ -128,14 +131,18 @@ export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLege
   if (action === 'No') return NO_CAP
   if (action === 'Transparent') return TRNS_CAP
   if ('Single' in action) return actionLegend(action.Single, caps)
-  if ('Tap' in action) return { ...actionLegend(action.Tap, caps), tag: 'tap' }
+  if ('Tap' in action) {
+    const face = actionLegend(action.Tap, caps)
+    return { ...face, tag: face.tag ? `${face.tag} · tap` : 'tap' }
+  }
   if ('TapHold' in action) {
     const [tap, hold] = action.TapHold
     const held = actionLegend(hold, caps)
     const tapped = actionLegend(tap, caps)
     const modifier = typeof hold === 'object' && 'Modifier' in hold ? chordLegend(hold.Modifier) : ''
     const heldName = modifier || (held.side ?? '') + held.main
-    return { ...tapped, tag: `Hold ${heldName}`, tint: held.tint }
+    const holdTag = held.tag ? `Hold ${heldName} ${held.tag}` : `Hold ${heldName}`
+    return { ...tapped, tag: tapped.tag ? `${tapped.tag} · ${holdTag}` : holdTag, tint: held.tint }
   }
   if ('Morse' in action) return { main: `Morse ${action.Morse}`, tint: 'macro' }
   return action satisfies never
@@ -150,6 +157,7 @@ export function ruleLegend(action: KeyAction, caps?: DeviceCapabilities) {
 export function pickerBindingLabel(action: KeyAction, caps?: DeviceCapabilities): string {
   function name(action: Action) {
     if (typeof action === 'object' && 'User' in action) return wirelessKey(action.User, caps)?.label ?? actionName(action)
+    if (typeof action === 'object' && 'Modifier' in action) return `Mod(${modifierLabel(action.Modifier)})`
     return actionName(action)
   }
   if (typeof action === 'object') {

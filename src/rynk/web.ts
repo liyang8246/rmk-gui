@@ -143,7 +143,9 @@ export class WebUsbLink extends BufferedLink {
     const data = frame.buffer instanceof ArrayBuffer
       ? new Uint8Array(frame.buffer, frame.byteOffset, frame.byteLength)
       : frame.slice()
-    await this.device.transferOut(this.iface.epOut, data)
+    const result = await this.device.transferOut(this.iface.epOut, data)
+    if (result.status !== 'ok' || result.bytesWritten !== data.byteLength)
+      throw new Error('USB transfer failed')
   }
 
   async close(): Promise<void> {
@@ -161,6 +163,7 @@ export class WebUsbLink extends BufferedLink {
 /// a Bluetooth keyboard is editable from the browser without Web Bluetooth —
 /// which would demand its own pairing the OS has already done.
 export class WebHidLink extends BufferedLink {
+  private firstSend = true
   private readonly txReport = new Uint8Array(RYNK_HID_REPORT_SIZE)
   private listener: (event: HIDInputReportEvent) => void
   private onDisconnect = (event: HIDConnectionEvent) => {
@@ -183,6 +186,13 @@ export class WebHidLink extends BufferedLink {
   }
 
   async send(frame: Uint8Array): Promise<void> {
+    // A reload can leave the keyboard with an unfinished multi-report frame.
+    if (this.firstSend && frame[0] !== 0) {
+      const synced = new Uint8Array(frame.length + 1)
+      synced.set(frame, 1)
+      frame = synced
+    }
+    this.firstSend = false
     const report = this.txReport
     for (let offset = 0; offset < frame.length; offset += RYNK_HID_REPORT_SIZE) {
       const slice = frame.subarray(offset, offset + RYNK_HID_REPORT_SIZE)
@@ -236,10 +246,15 @@ export async function openUsb(device: USBDevice): Promise<ConnectedDevice> {
   const iface = vendorInterface(device)
   if (!iface) throw new Error('no Rynk vendor interface on this device')
   if (!device.opened) await device.open()
-  if (device.configuration === null) {
-    await device.selectConfiguration(device.configurations[0]!.configurationValue)
+  try {
+    if (device.configuration === null)
+      await device.selectConfiguration(device.configurations[0]!.configurationValue)
+    await device.claimInterface(iface.interfaceNumber)
   }
-  await device.claimInterface(iface.interfaceNumber)
+  catch (error) {
+    await boundedClose(device.close())
+    throw error
+  }
   const label = usbLabel(device)
   return { link: new WebUsbLink(device, iface, label), label }
 }

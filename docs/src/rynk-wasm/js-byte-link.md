@@ -22,8 +22,8 @@ interface JsByteLink {
 
 WASM consumes only `label`, `send` and `recv` — `rynk-wasm` binds no `close`
 and never calls one (see [Transport](./transport.md)). `close` is the app's
-own teardown hook: the page owns the link's lifetime and closes it after
-dropping the client.
+own teardown hook. Close the link to wake outstanding reads, then wait for
+pending calls to settle before freeing the client.
 
 Only the code that opens and normalizes the browser transport differs. WebUSB
 streams raw COBS-framed Rynk bytes over a bulk endpoint pair. WebHID fragments

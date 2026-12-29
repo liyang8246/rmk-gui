@@ -104,7 +104,7 @@ const LEGEND: Partial<Record<HidKeyCode, readonly [string, string?, string?]>> =
   MediaStop: ['Stop', 'media'],
   MediaFastForward: ['FFwd'],
   MediaRewind: ['Rew'],
-  MediaSelect: ['Media'],
+  MediaSelect: ['Record'],
   MediaEject: ['Eject'],
   BrightnessUp: ['Bright +'],
   BrightnessDown: ['Bright \u2212'],
@@ -234,7 +234,7 @@ export function hidName(code: HidKeyCode): string {
   if (qualifier === 'click') return `Mouse ${label.replace('Btn', 'Button').replace('Fwd', 'Forward')} click`
   if (code === 'AudioVolUp') return 'Volume Up'
   if (code === 'AudioVolDown') return 'Volume Down'
-  if (/^Kc\d$/.test(code)) return label
+  if (code === 'MediaSelect' || /^Kc\d$/.test(code)) return label
   return humanize(code)
 }
 

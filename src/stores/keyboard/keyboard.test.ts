@@ -73,6 +73,7 @@ class FakeClient {
   }
 
   keymap: KeyAction[] = ['No', 'No']
+  unlockKeys: [number, number][] = []
   locked = false
   freed = false
   /// Every client call in order — proves the store serializes the chain.
@@ -147,7 +148,7 @@ class FakeClient {
       locked: this.locked,
       unlocking: false,
       remaining_keys: 0,
-      key_positions: [],
+      key_positions: this.unlockKeys,
     })
   }
 
@@ -173,6 +174,10 @@ class FakeClient {
 
   get_sleep_state() { return this.log('get_sleep_state', false) }
   get_wpm() { return this.log('get_wpm', 0) }
+
+  get_key(layer: number, row: number, col: number) {
+    return this.log('get_key', this.keymap[(layer * this.caps.num_rows + row) * this.caps.num_cols + col]!)
+  }
 
   async set_key(layer: number, row: number, col: number, action: KeyAction) {
     this.calls.push(`set_key:${layer},${row},${col}`)
@@ -238,7 +243,7 @@ class FakeClient {
   async unlock_poll() {
     this.calls.push('unlock_poll')
     this.locked = false
-    return { locked: false, unlocking: false, remaining_keys: 0, key_positions: [] }
+    return { locked: false, unlocking: false, remaining_keys: 0, key_positions: this.unlockKeys }
   }
 
   async switch_ble_profile(slot: number) {
@@ -260,6 +265,7 @@ class FakeClient {
     this.keymap = ['No', 'No']
   }
 
+  sendRestart?: () => void
   reboot() { return this.endSession('reboot') }
   bootloader_jump() { return this.endSession('bootloader_jump') }
 
@@ -270,6 +276,7 @@ class FakeClient {
     const fail = this.failEndSession
     this.failEndSession = null
     if (fail) throw fail
+    this.sendRestart?.()
   }
 
   next_topic(): Promise<TopicEvent> {
@@ -291,7 +298,10 @@ function connect(client: FakeClient): ConnectedDevice {
     recv: async () => new Uint8Array(0),
     close: async () => { client.die() },
   }
-  connectClient.mockResolvedValue({ client: client as unknown as RynkClient, major: 1, minor: 0 })
+  connectClient.mockImplementation(async (peer) => {
+    client.sendRestart = () => queueMicrotask(() => void peer.send(Uint8Array.of(2, 1, 0)))
+    return { client: client as unknown as RynkClient, major: 1, minor: 0 }
+  })
   return { link, label: 'fake' } as unknown as ConnectedDevice
 }
 
@@ -563,7 +573,7 @@ describe('connect', () => {
     expect(keyboardStore.connection).toMatchObject({ phase: 'connected' })
     expect(keyboardStore.device?.capabilities.num_cols).toBe(2)
     expect(keyboardStore.config?.keymap).toEqual([[['No', 'No']]])
-    expect(keyboardStore.status?.matrixState).toEqual({ pressed_bitmap: [0] })
+    expect(client.matrixReads).toBe(0)
     expect(client.freed).toBe(false)
   })
 
@@ -603,7 +613,6 @@ describe('connect', () => {
     await connected(client)
     expect(keyboardStore.connection?.phase).toBe('connected')
     expect(keyboardStore.status?.lockStatus.locked).toBe(true)
-    expect(keyboardStore.status?.matrixState).toBeNull()
     expect(client.matrixReads).toBe(0)
   })
 
@@ -641,6 +650,16 @@ describe('connect', () => {
 })
 
 describe('mutations', () => {
+  it('composes quick edits to a rule while earlier writes are queued', async () => {
+    const client = await fullConnected()
+    const set = (flag: 'left_shift' | 'left_ctrl' | 'left_alt') => {
+      const fork = keyboardStore.config!.forks[0]!
+      return keyboardStore.setFork(0, { ...fork, kept_modifiers: { ...fork.kept_modifiers, [flag]: true } })
+    }
+    await Promise.all([set('left_shift'), set('left_ctrl'), set('left_alt')])
+    expect(client.forks[0]?.kept_modifiers).toMatchObject({ left_shift: true, left_ctrl: true, left_alt: true })
+  })
+
   it('preserves the previous snapshot and shares untouched rows when editing a key', async () => {
     keyboardStore.startDemo()
     const before = keyboardStore.config!
@@ -652,6 +671,32 @@ describe('mutations', () => {
     expect(after.keymap[0]![1]).toBe(before.keymap[0]![1])
     expect(after.keymap[1]).toBe(before.keymap[1])
     expect(after.combos).toBe(before.combos)
+  })
+
+  it('keeps a remotely changed hold action when editing a profile from a stale view', async () => {
+    const client = new FakeClient()
+    client.caps = BLE_CAPS
+    const tap = { Key: { Hid: 'A' } } as const
+    const hold = { Key: { Hid: 'LAlt' } } as const
+    client.keymap[0] = { TapHold: [tap, hold, 0] }
+    await connected(client)
+    client.keymap[0] = { TapHold: [tap, { Key: { Hid: 'LShift' } }, 0] }
+    const result = await keyboardStore.setKey(0, 0, 0, { TapHold: [tap, hold, 1] })
+    expect(result.isErr()).toBe(true)
+    expect(client.calls).not.toContain('set_key:0,0,0')
+    expect(keyboardStore.config?.keymap[0]![0]).toEqual(client.keymap)
+  })
+
+  it('reloads an encoder instead of overwriting the direction edited by another client', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, num_encoders: 1 }
+    client.encoders = [{ clockwise: 'No', counter_clockwise: 'No' }]
+    await connected(client)
+    client.encoders[0]!.clockwise = 'Transparent'
+    const result = await keyboardStore.setEncoder(0, 0, { clockwise: 'No', counter_clockwise: 'Transparent' })
+    expect(result.isErr()).toBe(true)
+    expect(client.calls).not.toContain('set_encoder:0')
+    expect(keyboardStore.config?.encoders[0]![0]).toEqual(client.encoders[0])
   })
 
   it('keeps the first edit when a queued second edit rolls back', async () => {
@@ -673,6 +718,17 @@ describe('mutations', () => {
     const result = await keyboardStore.setKey(0, 0, 1, 'Transparent')
     expect(result.isOk()).toBe(true)
     expect(keyboardStore.config?.keymap[0]![0]![1]).toBe('Transparent')
+  })
+
+  it('reconciles a change applied in RAM before a storage failure', async () => {
+    const client = await connected()
+    client.set_key = async () => {
+      client.keymap[0] = 'Transparent'
+      throw new Error('StorageFault')
+    }
+    const result = await keyboardStore.setKey(0, 0, 0, 'Transparent')
+    expect(result._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'StorageFault' })
+    expect(keyboardStore.config?.keymap[0]![0]).toEqual(client.keymap)
   })
 
   it('rolls back and surfaces the rynk code on rejection', async () => {
@@ -708,64 +764,46 @@ describe('mutations', () => {
   })
 })
 
-describe('lock gate', () => {
-  it('drops the cached matrix state when locking', async () => {
-    await connected()
-    expect(keyboardStore.status?.matrixState).not.toBeNull()
-    const result = await keyboardStore.lock()
-    expect(result.isOk()).toBe(true)
+describe('matrix polling', () => {
+  it('reads the matrix only on demand while unlocked', async () => {
+    const client = await connected()
+    const poll = keyboardStore.openMatrixTester()
+    await keyboardStore.lock()
     expect(keyboardStore.status?.lockStatus.locked).toBe(true)
-    expect(keyboardStore.status?.matrixState).toBeNull()
-  })
-
-  it('reads the gated matrix state back once unlocked', async () => {
-    const client = new FakeClient()
-    client.locked = true
-    await connected(client)
-    expect(keyboardStore.status?.matrixState).toBeNull()
-
+    expect((await poll('Start'))._unsafeUnwrap()).toBeNull()
     const result = await keyboardStore.unlockPoll()
     expect(result._unsafeUnwrap().locked).toBe(false)
-    expect(keyboardStore.status?.matrixState).toEqual({ pressed_bitmap: [0] })
-  })
-
-  it('skips the gated matrix poll while locked', async () => {
-    const client = new FakeClient()
-    client.locked = true
-    await connected(client)
-    const result = await keyboardStore.refreshMatrixState()
-    expect(result._unsafeUnwrap()).toBeNull()
     expect(client.matrixReads).toBe(0)
+    expect((await poll('Start'))._unsafeUnwrap()?.pressed).toEqual({ pressed_bitmap: [0] })
+    expect(client.matrixReads).toBe(1)
   })
 
-  it('caches the polled matrix state when unlocked', async () => {
-    const client = await connected()
-    const before = client.matrixReads
-    const result = await keyboardStore.refreshMatrixState()
-    expect(result._unsafeUnwrap()).toEqual({ pressed_bitmap: [0] })
-    expect(client.matrixReads).toBe(before + 1)
-  })
-})
-
-describe('matrix polling', () => {
   it('updates the live bitmap on press and release', async () => {
     const client = await connected()
     const read = vi.spyOn(client, 'get_matrix_state')
       .mockResolvedValueOnce({ pressed_bitmap: [2] })
       .mockResolvedValueOnce({ pressed_bitmap: [0] })
-
-    await keyboardStore.refreshMatrixState()
-    expect(keyboardStore.status?.matrixState?.pressed_bitmap).toEqual([2])
-    await keyboardStore.refreshMatrixState()
-    expect(keyboardStore.status?.matrixState?.pressed_bitmap).toEqual([0])
+    const poll = keyboardStore.openMatrixTester()
+    expect((await poll('Start'))._unsafeUnwrap()?.pressed.pressed_bitmap).toEqual([2])
+    expect((await poll('Sample'))._unsafeUnwrap()?.pressed.pressed_bitmap).toEqual([0])
     expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['NotReady', 'Locked'])('ends stale matrix testing after a receiver reports %s', async (code) => {
+    const client = await connected()
+    client.locked = code === 'Locked'
+    vi.spyOn(client, 'get_matrix_state').mockRejectedValueOnce(new Error(code))
+    const read = keyboardStore.openMatrixTester()
+    expect((await read('Start')).isErr()).toBe(true)
+    expect(keyboardStore.connection?.phase).toBe('error')
   })
 
   it('resumes reading snapshots after a transient rejection', async () => {
     const client = await connected()
     vi.spyOn(client, 'get_matrix_state').mockRejectedValueOnce(rejection('Rejected', 'device rejected Busy'))
-    expect((await keyboardStore.refreshMatrixState())._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
-    expect((await keyboardStore.refreshMatrixState())._unsafeUnwrap()).toEqual({ pressed_bitmap: [0] })
+    const poll = keyboardStore.openMatrixTester()
+    expect((await poll('Start'))._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
+    expect((await poll('Start'))._unsafeUnwrap()?.pressed).toEqual({ pressed_bitmap: [0] })
   })
 })
 
@@ -933,6 +971,71 @@ describe('import', () => {
     expect(client.calls).not.toContain('get_device_info')
   })
 
+  it('refreshes the default layer independently from the current layer', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, num_layers: 2 }
+    client.keymap = ['No', 'No', 'No', 'No']
+    await connected(client)
+    const stop = keyboardStore.watchDefaultLayer()
+    client.pushTopic?.({ LayerChange: 1 })
+    await vi.waitFor(() => expect(keyboardStore.status?.currentLayer).toBe(1))
+    expect(keyboardStore.config?.defaultLayer).toBe(0)
+    client.defaultLayer = 1
+    client.pushTopic?.({ LayerChange: 1 })
+    await vi.waitFor(() => expect(keyboardStore.config?.defaultLayer).toBe(1))
+    stop?.()
+    client.defaultLayer = 0
+    expect((await keyboardStore.exportConfig())._unsafeUnwrap().defaultLayer).toBe(0)
+  })
+
+  it('remaps wireless functions instead of turning Next into Clear on a smaller board', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, num_ble_profiles: 1 }
+    await connected(client)
+    const file = exportedBackup()
+    file.device.capabilities = BLE_CAPS
+    file.config.keymap[0] = [[{ Single: { User: 3 } }, { TapHold: [{ User: 2 }, { User: 4 }, 255] }]]
+    const notes = await restoreFile(file)
+    expect(keyboardStore.config?.keymap[0]).toEqual([[{ Single: { User: 1 } }, { TapHold: ['No', { User: 2 }, 255] }]])
+    expect(notes.join(' ')).toMatch(/disabled/)
+  })
+
+  it('moves a legacy dongle key and clears a fork whose trigger cannot be restored', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, num_ble_profiles: 1, dongle_profile: 1, max_forks: 1 }
+    client.forks = [emptyFork()]
+    await connected(client)
+    const { device, config } = exportedBackup()
+    const capabilities = { ...BLE_CAPS, max_morse: 0 }
+    config.keymap[0]![0]![0] = { Single: { User: 8 } }
+    config.forks[0] = { ...emptyFork(), trigger: { Single: { User: 2 } }, negative_output: { Single: { LayerOn: 0 } } }
+    const notes = await restoreFile({ device: { ...device, capabilities }, config })
+    expect(keyboardStore.config?.keymap[0]![0]![0]).toEqual({ Single: { User: 6 } })
+    expect(notes.join(' ')).toMatch(/Fork 0/)
+    expect(client.forks).toEqual([emptyFork()])
+  })
+
+  it('preserves compiled tap-hold profiles when the target has fewer Morse slots', async () => {
+    await connected()
+    const file = exportedBackup()
+    file.config.morses = [emptyMorse()]
+    file.config.keymap[0]![0]![0] = { TapHold: [{ Key: { Hid: 'A' } }, { LayerOn: 0 }, 0] }
+    const notes = await restoreFile(file)
+    expect(notes.join(' ')).toMatch(/profile 0/)
+    expect(keyboardStore.tapHoldProfileIds).toEqual([])
+    expect(keyboardStore.config?.keymap).toEqual(file.config.keymap)
+  })
+
+  it('reads back changes already applied when a later restore write fails', async () => {
+    const client = await connected()
+    const file = exportedBackup()
+    file.config.keymap[0]![0]![1] = 'Transparent'
+    vi.spyOn(client, 'write_all_combos').mockRejectedValueOnce(new Error('Busy'))
+    const result = await keyboardStore.importConfig(parseBackup(JSON.stringify(file)))
+    expect(result._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
+    expect(keyboardStore.config?.keymap).toEqual(file.config.keymap)
+  })
+
   it('pads missing layers with transparent keys and idle encoders', async () => {
     const client = new FakeClient()
     client.caps = { ...CAPS, num_layers: 2, num_encoders: 1 }
@@ -963,6 +1066,56 @@ describe('import', () => {
     expect(keyboardStore.config?.encoders[0]).toEqual([{ clockwise: { TapHold: [tap, 'No', 255] }, counter_clockwise: 'Transparent' }])
     expect(keyboardStore.config?.defaultLayer).toBe(0)
     expect(notes).toEqual(expect.arrayContaining([expect.stringMatching(/layer/i)]))
+  })
+
+  it('keeps a saved fork with no trigger and adjusts storage actions on a volatile board', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, storage_enabled: false, max_forks: 1 }
+    client.forks = [emptyFork()]
+    await connected(client)
+    const file = exportedBackup()
+    file.config.keymap[0] = [[{ Single: { PersistentDefaultLayer: 0 } }, { Single: { KeyboardControl: 'ClearEeprom' } }]]
+    file.config.forks[0]!.match_any.modifiers.left_shift = true
+    const notes = await restoreFile(file)
+    expect(notes.join(' ')).toMatch(/unset trigger/)
+    expect(client.forks).toEqual(file.config.forks)
+    expect(client.keymap).toEqual([{ Single: { DefaultLayer: 0 } }, 'No'])
+  })
+
+  it('disables a fork with a missing output but keeps an intentional No', async () => {
+    const client = await fullConnected()
+    const file = exportedBackup()
+    const trigger = { Single: { Key: { Hid: 'A' } } } as const
+    file.config.forks[0] = { ...emptyFork(), trigger, positive_output: { Single: { TriggerMacro: 3 } } }
+    const notes = await restoreFile(file)
+    expect(notes.join(' ')).toMatch(/Fork 0/)
+    expect(client.forks).toEqual([emptyFork()])
+    file.config.forks[0].positive_output = 'No'
+    await restoreFile(file)
+    expect(client.forks[0]?.trigger).toEqual(trigger)
+  })
+
+  it('rejects an unknown HID name in a combo before applying any table', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_combos: 1 }
+    client.combos = [{ actions: [], output: 'No', layer: undefined }]
+    await connected(client)
+    const file = exportedBackup()
+    client.calls.length = 0
+    await expect(restoreFile({ ...file, config: {
+      ...file.config,
+      combos: [{ actions: [{ Single: { Key: { Hid: 'LeftShfit' } } }], output: 'No' }],
+    } })).rejects.toThrow(/LeftShfit/)
+    expect(client.calls).toEqual([])
+  })
+
+  it('keeps live forks when none of the saved layers exist', async () => {
+    const client = await fullConnected()
+    const file = exportedBackup()
+    file.config.forks[0] = { ...emptyFork(), trigger: { Single: { LayerOn: 0 } }, layers: 4 }
+    const notes = await restoreFile(file)
+    expect(notes.join(' ')).toMatch(/Fork 0.*layers/)
+    expect(client.forks).toEqual([emptyFork()])
   })
 
   it('restores distinct keys to their physical positions across swapped matrix addresses', async () => {
@@ -1107,6 +1260,20 @@ describe('import', () => {
     expect(keyboardStore.config?.keymap).toEqual([[['No', 'No']]])
   })
 
+  it('disables transparent combo outputs without changing transparent keymap cells', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_combos: 1 }
+    client.combos = [{ actions: [], output: 'No', layer: undefined }]
+    await connected(client)
+    const file = exportedBackup()
+    file.config.keymap[0]![0]![0] = 'Transparent'
+    file.config.combos[0] = { actions: [{ Single: { Key: { Hid: 'X' } } }], output: 'Transparent', layer: undefined }
+    const notes = await restoreFile(file)
+    expect(notes.join(' ')).toMatch(/Combo 0/)
+    expect(client.combos[0]?.output).toBe('No')
+    expect(client.keymap[0]).toBe('Transparent')
+  })
+
   it('previews occupied slots that cannot fit and restores the keymap and compatible slots', async () => {
     const client = new FakeClient()
     const x = { Single: { Key: { Hid: 'X' } } } as const
@@ -1119,7 +1286,7 @@ describe('import', () => {
     const file = exportedBackup()
     file.config.keymap[0] = [[x, { Morse: 0 }]]
     file.config.combos = [
-      { actions: [x], output: 'Transparent', layer: 0 },
+      { actions: [x], output: { Single: { Key: { Hid: 'Y' } } }, layer: 0 },
       { actions: [x, x], output: 'No', layer: 0 },
     ]
     file.config.morses = [
@@ -1212,6 +1379,19 @@ describe('link death', () => {
     expect(keyboardStore.config).toBeNull()
     expect(keyboardStore.device).toBeNull()
     expect(client.freed).toBe(true)
+  })
+
+  it('distinguishes an idle receiver disconnect from a split frame delimiter', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, dongle_profile: 3 }
+    const device = connect(client)
+    const chunks = [Uint8Array.of(2, 1), Uint8Array.of(0), Uint8Array.of(0)]
+    device.link.recv = async () => chunks.shift()!
+    await keyboardStore.initStore(device)
+    const peer = connectClient.mock.calls[0]![0]
+    expect(await peer.recv()).toEqual(Uint8Array.of(2, 1))
+    expect(await peer.recv()).toEqual(Uint8Array.of(0))
+    expect(await peer.recv()).toEqual(new Uint8Array())
   })
 
   it('tears the session down when the topic loop sees EOF', async () => {
@@ -1347,6 +1527,23 @@ describe('session-ending commands', () => {
     })
   }
 
+  it('keeps the transport open until the queued reboot frame has been written', async () => {
+    const client = new FakeClient()
+    const device = connect(client)
+    const events: string[] = []
+    device.link.send = async () => {
+      await new Promise(resolve => setTimeout(resolve, 5))
+      events.push('sent')
+    }
+    device.link.close = async () => {
+      events.push('closed')
+      client.die()
+    }
+    await keyboardStore.initStore(device)
+    expect((await keyboardStore.reboot()).isOk()).toBe(true)
+    expect(events).toEqual(['sent', 'closed'])
+  })
+
   it('reports disconnected, not link lost, when the device drops the link first', async () => {
     const client = await connected()
     client.failEndSession = rejection('Disconnected', 'link closed')
@@ -1368,6 +1565,28 @@ describe('session-ending commands', () => {
 })
 
 describe('disconnect', () => {
+  it.each([true, false])('relocks a lockable keyboard on disconnect (initially locked %s)', async (locked) => {
+    const client = new FakeClient()
+    client.locked = locked
+    client.unlockKeys = [[0, 0]]
+    await connected(client)
+    if (locked) await keyboardStore.unlockPoll()
+    expect(client.locked).toBe(false)
+    await keyboardStore.disconnect()
+    expect(client.locked).toBe(true)
+  })
+
+  it('finishes queued writes before a deliberate disconnect', async () => {
+    const client = await connected()
+    const first = keyboardStore.setKey(0, 0, 0, 'Transparent')
+    const second = keyboardStore.setKey(0, 0, 1, 'Transparent')
+    await keyboardStore.disconnect()
+    expect((await first).isOk()).toBe(true)
+    expect((await second).isOk()).toBe(true)
+    expect(client.keymap).toEqual(['Transparent', 'Transparent'])
+    expect(client.freed).toBe(true)
+  })
+
   it('keeps the label and frees the client', async () => {
     const client = await connected()
     await keyboardStore.disconnect()
@@ -1397,6 +1616,108 @@ describe('native macros', () => {
     expect(keyboardStore.config?.macros).toEqual([[{ Char: 67 }], [{ Char: 66 }]])
     expect(client.calls.filter(c => c.startsWith('write_macro'))).toEqual(['write_macro 0', 'write_macro 0'])
   })
+  it('preserves a macro calling another slot and refuses an indirect loop', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_macros: 2 }
+    client.macros = [[{ Tap: { TriggerMacro: 1 } }], [{ Char: 65 }]]
+    client.keymap[0] = { Single: { TriggerMacro: 0 } }
+    await connected(client)
+    const file = exportedBackup()
+    expect(await restoreFile(file)).toEqual([])
+    expect(client.keymap[0]).toEqual(file.config.keymap[0]![0]![0])
+    expect((await keyboardStore.setMacro(0, [...client.macros[0]!, { Delay: 10 }])).isOk()).toBe(true)
+    expect((await keyboardStore.setMacro(1, [{ Tap: { TriggerMacro: 0 } }])).isErr()).toBe(true)
+  })
+
+  it('refuses to call a different live macro when its replacement cannot fit', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_macros: 2, macro_space_size: 4 }
+    client.macros = [[], [{ Char: 65 }]]
+    await connected(client)
+    const file = exportedBackup()
+    file.config.macros = [[{ Tap: { TriggerMacro: 1 } }], [{ Char: 66 }, { Char: 67 }]]
+    await expect(restoreFile(file)).rejects.toThrow(/macro 1 is unavailable/i)
+    expect(client.calls).not.toContain('set_behavior')
+  })
+
+  it('uses space freed by another connection before rejecting macro growth', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2, macro_space_size: 5 }
+    client.macros = [[{ Char: 65 }, { Char: 66 }], [{ Char: 67 }]]
+    await connected(client)
+    client.macros[0] = []
+    const result = await keyboardStore.setMacro(1, [{ Char: 67 }, { Char: 68 }])
+    expect(result.isOk()).toBe(true)
+    expect(keyboardStore.config?.macros).toEqual(client.macros)
+  })
+
+  it('rechecks shared space when another host fills a different macro slot', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2, macro_space_size: 5 }
+    client.macros = [[], []]
+    await connected(client)
+    client.macros[1] = [{ Char: 65 }, { Char: 66 }]
+    const result = await keyboardStore.setMacro(0, [{ Char: 67 }, { Char: 68 }])
+    expect(result.isErr()).toBe(true)
+    expect(client.calls).not.toContain('write_macro 0')
+    expect(keyboardStore.macroBytes).toBe(4)
+  })
+
+  it('refuses a macro loop through a slot edited over another connection', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2 }
+    client.macros = [[], []]
+    await connected(client)
+    client.macros[0] = [{ Tap: { TriggerMacro: 1 } }]
+    const result = await keyboardStore.setMacro(1, [{ Tap: { TriggerMacro: 0 } }])
+    expect(result.isErr()).toBe(true)
+    expect(client.calls).not.toContain('write_macro 1')
+    expect(keyboardStore.config?.macros).toEqual(client.macros)
+  })
+
+  it('requires another preview when an external edit makes a planned macro too large', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2, macro_space_size: 4 }
+    client.macros = [[], []]
+    await connected(client)
+    const file = exportedBackup()
+    file.config.macros = [[{ Char: 65 }, { Char: 66 }]]
+    const backup = parseBackup(JSON.stringify(file))
+    const notes = (await keyboardStore.previewImport(backup))._unsafeUnwrap()
+    client.macros[1] = [{ Char: 67 }]
+    expect((await keyboardStore.importConfig(backup, notes)).isErr()).toBe(true)
+    expect(client.calls).not.toContain('set_behavior')
+    const updated = (await keyboardStore.previewImport(backup))._unsafeUnwrap()
+    expect(updated.join(' ')).toMatch(/macro memory/)
+    client.macros[1] = []
+    expect((await keyboardStore.importConfig(backup, updated)).isErr()).toBe(true)
+    expect(client.calls).not.toContain('set_behavior')
+  })
+
+  it('plans a restore against edits made through another connection', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 1 }
+    client.macros = [[{ Char: 65 }]]
+    await connected(client)
+    const file = exportedBackup()
+    client.macros = [[{ Char: 66 }]]
+    await restoreFile(file)
+    expect(client.macros).toEqual(file.config.macros)
+  })
+
+  it('moves a nested call after its target to avoid a temporary loop', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_macros: 2 }
+    const text = [{ Char: 65 }, { Char: 66 }]
+    client.macros = [text, [{ Tap: { TriggerMacro: 0 } }]]
+    await connected(client)
+    const file = exportedBackup()
+    file.config.macros = [[{ Tap: { TriggerMacro: 1 } }], text]
+    await restoreFile(file)
+    expect(client.calls.filter(c => c.startsWith('write_macro'))).toEqual(['write_macro 1', 'write_macro 0'])
+    expect(client.macros).toEqual(file.config.macros)
+  })
+
   it('imports a macro that moves slots by writing the shrinking one first', async () => {
     const client = new FakeClient()
     client.caps = { ...CAPS, max_macros: 2, macro_space_size: 5 }

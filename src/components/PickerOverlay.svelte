@@ -5,6 +5,7 @@
   import { tick } from 'svelte'
   import { pickerBindingLabel } from '../lib/legend'
   import { screens } from '../lib/screens.svelte'
+  import { toast } from '../lib/toast.svelte'
   import KeycodeSelect from './KeycodeSelect.svelte'
   import MorseProfiles from './MorseProfiles.svelte'
   import Overlay from './ui/Overlay.svelte'
@@ -17,6 +18,7 @@
     binding?: KeyAction
     pickerTarget?: string
     showCurrent?: boolean
+    trigger?: boolean
     actionOnly?: boolean
     macroOnly?: boolean
     header?: Snippet
@@ -33,6 +35,7 @@
     binding,
     pickerTarget,
     showCurrent = true,
+    trigger = false,
     actionOnly,
     macroOnly,
     header,
@@ -99,10 +102,15 @@
         <KeycodeSelect
           {binding}
           target={pickerTarget}
+          {trigger}
           {actionOnly}
           {macroOnly}
           onmanageprofile={openProfiles}
           onpick={(action) => {
+            if (trigger && (action === 'No' || action === 'Transparent')) {
+              toast.warning('Choose a key action for the trigger')
+              return
+            }
             if (onpick(action) !== false) close()
           }}
         />

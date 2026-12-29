@@ -50,30 +50,16 @@ waking any pending `recv()`, which then returns the EOF empty array.
 
 ## Connect Recipe
 
-The connect flow must begin inside a user gesture (button click) because
-WebUSB and WebHID both require one for `requestDevice()`.
+To grant access to a new browser device, call `requestUsbDevice()` or
+`requestHidDevice()` from a click handler. Use `discover()` from
+`src/rynk/index.ts` to list granted devices and native transports.
 
-1. **User clicks connect button** (user gesture required for WebUSB/WebHID).
-2. **Open browser transport, create `JsByteLink`** with its `label` set.
-3. **(Optional) Probe version:** `link.probeVersion()` returns `{ major, minor }`.
-   Any pre-`connect()` probing must finish before `connect()` — only
-   `rynk-wasm` may call `recv()` afterwards.
-4. **Load version-matched wasm:** `loadCore(major)` dynamically imports
-   `./pkg/rynk_wasm.js`.
-5. **Wasm init:** `await core.default()` — runs `wasm-bindgen` init (idempotent).
-6. **Connect:** `await core.connect(link)` — handshake, returns `RynkClient`.
-   The client carries no display name; keep showing `link.label`.
-7. **Cache capabilities:** `await client.get_capabilities()` — gate UI on the
-   result.
-
-```js
-l = await openLink() // sets l.label from the chooser / device.productName
-const { major, minor } = await l.probeVersion()
-core = await loadCore(major)
-await core.default()
-client = await core.connect(l)
-const caps = await client.get_capabilities()
-```
+The application's `deviceStore.connect(info)` opens the selected transport.
+The keyboard store calls `connectClient(link)` to load the bundled WASM
+client and [check the protocol version](./rynk-wasm/js-byte-link.md#the-version-probe).
+After the handshake, it loads capabilities, configuration and status.
+A request that receives no response and makes no further writes for 15
+seconds ends the session, even if a USB receiver remains connected.
 
 ## Capability-Based UI Gating
 
@@ -138,39 +124,17 @@ whenever the UI must be consistent (e.g. after resuming from a stall).
 
 ### Disconnect
 
-Closing the `JsByteLink` EOFs the transport, which causes `next_topic()` to
-reject with `Disconnected`. The teardown sequence:
-
-- Close the link (the page's own `close()` — see above).
-- Null the client.
-- Reset UI state.
-- Re-enable the connect buttons.
-
-```js
-async function teardown() {
-  if (l) await l.close()
-  l = null; core = null; client = null; connected = false
-  // reset UI, re-enable connect buttons
-}
-```
+Detach the session from the UI before closing its link. Closing the link
+wakes the parked topic reader. Wait for the topic loop and pending client
+requests to settle before calling `client.free()`.
 
 ### Auto-reconnect
 
-Use `navigator.usb.getDevices()` and `navigator.hid.getDevices()` to find
-previously granted devices. Listen to the `connect` / `disconnect` events on
-both APIs:
-
-- **Reconnect when idle** — a `connect` event fires while not connected; try
-  the previously granted device.
-- **Disconnect on active transport removal** — a `disconnect` event fires
-  while connected; tear down the active session.
-
-```js
-navigator.usb?.addEventListener?.('connect', () => { if (!connected) autoConnect() })
-navigator.hid?.addEventListener?.('connect', () => { if (!connected) autoConnect() })
-navigator.usb?.addEventListener?.('disconnect', () => { if (connected) teardown() })
-navigator.hid?.addEventListener?.('disconnect', () => { if (connected) teardown() })
-```
+At startup, the app tries to connect when it finds exactly one device and
+auto-connect is enabled. An explicit disconnect suppresses that behavior
+until the user selects a device again. A USB receiver can stay connected
+while its keyboard restarts. The version probe retries `NotReady` for up to
+eight seconds and lets the user cancel.
 
 ## Lock Gate UI
 

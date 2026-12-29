@@ -9,6 +9,9 @@ export function lazy<T>(load: () => Promise<T>) {
       promise ??= load().then((resolved) => {
         value = resolved
         return resolved
+      }).catch((error) => {
+        promise = undefined
+        throw error
       })
       return promise
     },

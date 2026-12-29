@@ -55,6 +55,13 @@ export function sameAction(a: Action, b: Action): boolean {
   return false
 }
 
+// RMK matches tap-hold triggers by their actions, independently of the timing profile.
+export function sameTrigger(a: KeyAction, b: KeyAction): boolean {
+  if (typeof a === 'object' && 'TapHold' in a && typeof b === 'object' && 'TapHold' in b)
+    return sameAction(a.TapHold[0], b.TapHold[0]) && sameAction(a.TapHold[1], b.TapHold[1])
+  return sameKeyAction(a, b)
+}
+
 export function sameKeyAction(a: KeyAction | undefined, b: KeyAction | undefined): boolean {
   if (a === b) return true
   if (typeof a !== 'object' || typeof b !== 'object') return false

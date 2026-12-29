@@ -1,3 +1,5 @@
+import { preference, savePreference } from './preferences'
+
 export type Theme = 'light' | 'dark'
 
 export const ACCENTS = [
@@ -19,22 +21,22 @@ function visibleAccent(hex: string): boolean {
 }
 
 class ThemeState {
-  #value = $state<Theme>(localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light')
-  #accent = $state(localStorage.getItem(ACCENT_KEY) ?? ACCENTS[0].value)
+  #value = $state<Theme>(preference(THEME_KEY) === 'dark' ? 'dark' : 'light')
+  #accent = $state(preference(ACCENT_KEY) ?? ACCENTS[0].value)
 
   get value() { return this.#value }
   get accent() { return this.#accent }
 
   set(next: Theme) {
     this.#value = next
-    localStorage.setItem(THEME_KEY, next)
+    savePreference(THEME_KEY, next)
     document.documentElement.classList.toggle('dark', next === 'dark')
   }
 
   setAccent(value: string) {
     if (!visibleAccent(value)) return false
     this.#accent = value.toLowerCase()
-    localStorage.setItem(ACCENT_KEY, this.#accent)
+    savePreference(ACCENT_KEY, this.#accent)
     document.documentElement.style.setProperty('--rmk-accent', this.#accent)
     const red = Number.parseInt(value.slice(1, 3), 16)
     const blue = Number.parseInt(value.slice(5, 7), 16)

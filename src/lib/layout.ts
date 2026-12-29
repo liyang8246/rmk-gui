@@ -103,5 +103,15 @@ export function renderVariants(
   caps: DeviceCapabilities | undefined,
 ): Variant[] {
   if (!caps) return []
-  return layout && layout.variants.length > 0 ? layout.variants : [matrixVariant(caps)]
+  if (!layout?.variants.length) return [matrixVariant(caps)]
+  if (!caps.num_encoders) return layout.variants
+  return layout.variants.map((variant) => {
+    const encoders = [...variant.encoders]
+    const { x, y, w, h } = variantBounds(variant)
+    for (let id = 0; id < caps.num_encoders; id++) {
+      if (!variant.encoders.some(e => e.id === id))
+        encoders.push({ id, x: x - w / 2 + id + 0.5, y: y + h / 2 + 0.5, pivot: undefined })
+    }
+    return encoders.length === variant.encoders.length ? variant : { ...variant, encoders }
+  })
 }

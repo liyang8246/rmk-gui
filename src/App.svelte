@@ -5,19 +5,18 @@
 </script>
 
 <script lang='ts'>
-  import type { ConnectionMethod } from './pages/Connect.svelte'
   import { tick } from 'svelte'
+  import Button from './components/ui/Button.svelte'
   import { macTitlebar } from './lib/titlebar'
   import Toaster from './lib/Toaster.svelte'
   import Connect from './pages/Connect.svelte'
   import { deviceStore, keyboardStore } from './stores'
 
-  let method = $state<ConnectionMethod>('usb')
   let inactive = $state(!document.hasFocus())
   const connected = $derived(keyboardStore.connection?.phase === 'connected')
   const showWorkspace = $derived(connected || keyboardStore.isDemo)
-  // Swapping keyboards rebuilds the workspace so layer selection and undo history reset cleanly.
-  const deviceId = $derived(keyboardStore.device?.info.serial_number.trim() ?? '')
+  // Local drafts and undo history refer to the snapshot from which they were created.
+  const workspaceKey = $derived([keyboardStore.device, keyboardStore.reloadVersion])
 
   // When the old connection closes, carry the device list into the standalone view.
   function moveDeviceList() {
@@ -56,19 +55,25 @@
   {#if showWorkspace}
     {#if workspace.current}
       {@const WorkspaceView = workspace.current}
-      {#key deviceId}
-        <WorkspaceView bind:method />
+      {#key workspaceKey}
+        <WorkspaceView />
       {/key}
     {:else}
       {#await workspace.load() then WorkspaceView}
-        {#key deviceId}
-          <WorkspaceView bind:method />
+        {#key workspaceKey}
+          <WorkspaceView />
         {/key}
+      {:catch}
+        <div class='m-auto flex items-center gap-3' role='alert'>
+          Could not load the workspace.
+          <Button onclick={() => location.reload()}>Reload</Button>
+          <Button onclick={() => deviceStore.disconnect()}>{keyboardStore.isDemo ? 'Exit demo' : 'Disconnect'}</Button>
+        </div>
       {/await}
     {/if}
   {:else}
     <div class='relative flex-1'>
-      <Connect bind:method ondemo={() => void workspace.load()} />
+      <Connect ondemo={() => void workspace.load().catch(() => {})} />
     </div>
   {/if}
 

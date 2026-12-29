@@ -249,7 +249,8 @@ export async function connectClient(link: JsByteLink, options: HandshakeOptions 
   if (client) return { client, ...version }
   const core = await loading
   options.signal?.throwIfAborted()
-  return { client: await core.connect(link), ...version }
+  const connected = await withDeadline(core.connect(link), options.timeoutMs ?? PROBE_TIMEOUT_MS, 'handshake timed out')
+  return { client: connected, ...version }
 }
 
 /// The keycode tables the firmware understands, straight out of `rmk-types`.
@@ -258,14 +259,7 @@ export async function connectClient(link: JsByteLink, options: HandshakeOptions 
 /// Initialising twice is cheap — the glue returns the module it already has.
 export async function keycodeTables(wasm?: BufferSource) {
   const core = await loadCore(wasm)
-  return {
-    hid: core.all_hid_keycodes(),
-    // Parallel to `hid`: the wire byte a keyboard macro stores a key as. The
-    // enum is not contiguous, so this cannot be derived from the index.
-    hidValues: core.hid_keycode_values(),
-    consumer: core.all_consumer_keys(),
-    systemControl: core.all_system_control_keys(),
-  }
+  return { hid: core.all_hid_keycodes() }
 }
 
 export type * from './wasm/rynk_wasm.js'

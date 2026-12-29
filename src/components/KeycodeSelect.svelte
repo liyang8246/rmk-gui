@@ -4,14 +4,15 @@
   import { keyGlyph } from '../lib/icons'
   import { actionCatalog } from '../lib/keycatalog'
   import { lazy } from '../lib/lazy'
-  import { pickerIcon } from '../lib/legend'
+  import { pickerBindingLabel, pickerIcon } from '../lib/legend'
   import { basicExtras, pickerGroups, pickerLabel, pickerWidth } from '../lib/picker-groups'
   import { keyboardStore } from '../stores'
 
   // The dock and dialogs share the device's actions, but each picker filters its own choices.
   const caps = $derived(keyboardStore.device?.capabilities)
   const morseSlots = $derived(keyboardStore.config?.morses.length ?? 0)
-  const available = $derived(pickerGroups(actionCatalog(caps, catalog.hid, morseSlots)).filter(g => g.entries.length))
+  const readOnlyMacros = $derived(caps?.macros_writable ? undefined : keyboardStore.config?.macros)
+  const available = $derived(pickerGroups(actionCatalog(caps, catalog.hid, morseSlots, readOnlyMacros)).filter(g => g.entries.length))
   const extras = $derived(basicExtras(available))
 
   const advancedBuilder = lazy(() => import('./AdvancedBuilder.svelte').then(m => m.default))
@@ -77,6 +78,7 @@
   import type { ProfileView } from '../lib/screens.svelte'
   import type { HidKeyCode, KeyAction } from '../rynk'
   import { prefersReducedMotion } from 'svelte/motion'
+  import { sameTrigger } from '../lib/action-eq'
   import { revealActiveTab } from '../lib/active-tab'
   import { drag } from '../lib/drag.svelte'
   import { aimKeyNode } from '../lib/key-reflection'
@@ -91,6 +93,7 @@
 
   interface Props {
     onpick: (action: KeyAction, step?: boolean) => void
+    trigger?: boolean
     hidOnly?: boolean
     actionOnly?: boolean
     macroOnly?: boolean
@@ -100,10 +103,11 @@
     onmanageprofile?: (view: ProfileView) => void
   }
 
-  const { onpick, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target, onmanageprofile }: Props = $props()
+  const { onpick, trigger = false, hidOnly = false, actionOnly = false, macroOnly = false, panel = false, binding, target, onmanageprofile }: Props = $props()
 
   const TABS = [
     { name: 'Basic', groups: ['Basic', 'Other'] },
+    { name: 'Mapped', groups: [] },
     { name: 'Media', groups: ['Media'] },
     { name: 'Mouse', groups: ['Mouse'] },
     { name: 'System', groups: ['System'] },
@@ -134,16 +138,27 @@
       return action !== null && !(macroOnly && typeof action === 'object' && 'TriggerMacro' in action)
     }) })).filter(g => g.entries.length)
   })
+  const mapped = $derived.by<CatalogGroup[]>(() => {
+    if (!trigger || group !== 'Mapped' || query.trim()) return []
+    return (keyboardStore.config?.keymap ?? []).map((rows, layer) => {
+      const entries: CatalogEntry[] = []
+      for (const action of rows.flat()) {
+        if (typeof action === 'string' || entries.some(e => sameTrigger(action, e.action))) continue
+        entries.push({ id: `mapped-${layer}-${entries.length}`, label: pickerBindingLabel(action, caps), action })
+      }
+      return { name: `Layer ${layer}`, entries }
+    }).filter(row => row.entries.length)
+  })
   const entryById = $derived.by(() => {
     const map: Record<string, CatalogEntry> = Object.create(null)
-    for (const g of groups) {
+    for (const g of [...groups, ...mapped]) {
       for (const e of g.entries) map[e.id] = e
     }
     return map
   })
   const tabs = $derived(TABS.filter(tab => tab.groups.length
     ? groups.some(g => (tab.groups as readonly string[]).includes(g.name))
-    : !hidOnly && (tab.name === 'Modifiers' || (!actionOnly && !macroOnly))))
+    : tab.name === 'Mapped' ? trigger : !hidOnly && (tab.name === 'Modifiers' || (!actionOnly && !macroOnly))))
   const currentBinding = $derived(!panel ? binding : undefined)
   const extra = $derived(groups === available ? extras : basicExtras(groups))
   const needle = $derived(query.trim().toLowerCase().replace(/^(mo|df|pdf|tg|to|osl|loff|off)\s*(\d+)$/, '$1 $2').replace(/^off /, 'loff '))
@@ -294,9 +309,9 @@
 </script>
 
 {#snippet key(entry: CatalogEntry, highlight = '', label = pickerLabel(entry, highlight), width = pickerWidth(label))}
-  {@const isCurrent = currentBinding !== undefined && sameKeyAction(currentBinding, entry.action)}
+  {@const isCurrent = currentBinding !== undefined && (trigger ? sameTrigger(currentBinding, entry.action) : sameKeyAction(currentBinding, entry.action))}
   {@const hit = highlight ? label.toLowerCase().indexOf(highlight) : -1}
-  {@const icon = highlight ? undefined : label === 'Shift' ? 'rmk:key-shift' : pickerIcon(entry.action)}
+  {@const icon = highlight || group === 'Mapped' ? undefined : label === 'Shift' ? 'rmk:key-shift' : pickerIcon(entry.action)}
   {@const glyph = icon ? keyGlyph(icon) : undefined}
   {@const iconSize = icon === 'rmk:key-space' ? 22 : icon?.startsWith('rmk:arrow') ? 14 : 16}
   <button
@@ -412,6 +427,10 @@
     {#if catalog.hid.length === 0}
       <div class='picker-column picker-skeleton' role='status' aria-label='Loading keycodes'>
         <span class='sr-only'>Loading keycodes…</span>
+      </div>
+    {:else if group === 'Mapped' && !searching}
+      <div class='picker-column'>
+        {@render rows(mapped)}
       </div>
     {:else if building}
       {#if advancedBuilder.current}

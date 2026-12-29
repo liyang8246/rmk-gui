@@ -63,7 +63,7 @@
       return
     }
     void Promise.allSettled(animations.map(a => a.finished)).then(() => {
-      onOpenChangeComplete?.(false)
+      if (contentEl?.isConnected) onOpenChangeComplete?.(false)
     })
   }
 

@@ -28,12 +28,12 @@
 </script>
 
 <script lang='ts'>
-  import type { ConnectionMethod } from '../pages/Connect.svelte'
   import { onDestroy, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { catalog } from '../lib/catalog.svelte'
   import { restoreDialogFocus } from '../lib/dialog-focus'
   import { renderVariants } from '../lib/layout'
+  import { preference, savePreference } from '../lib/preferences'
   import { screens } from '../lib/screens.svelte'
   import { preloadToaster } from '../lib/Toaster.svelte'
   import Connect from '../pages/Connect.svelte'
@@ -44,11 +44,10 @@
   import '../assets/css/workspace.css'
   import '../lib/extra-icons'
 
-  let { method = $bindable() }: { method: ConnectionMethod } = $props()
   let layer = $state(0)
   const narrowScreen = new MediaQuery('(max-width: 639px)')
   const webkit = CSS.supports('font', '-apple-system-body')
-  let desktopCollapsed = $state(localStorage.getItem('rmk-sidebar-collapsed') === 'true')
+  let desktopCollapsed = $state(preference('rmk-sidebar-collapsed') === 'true')
   let narrowCollapsed = $state(true)
   let sidebarMoving = $state(false)
   const collapsed = $derived(narrowScreen.current ? narrowCollapsed : desktopCollapsed)
@@ -75,7 +74,7 @@
       return
     }
     desktopCollapsed = !desktopCollapsed
-    localStorage.setItem('rmk-sidebar-collapsed', String(desktopCollapsed))
+    savePreference('rmk-sidebar-collapsed', String(desktopCollapsed))
   }
 
   function trackSidebar(event: TransitionEvent) {
@@ -107,7 +106,8 @@
 
 <!-- WebKit repaints every keyboard shadow when an ancestor becomes inert. -->
 <div
-  inert={!!deviceButton && !webkit}
+  inert={keyboardStore.syncing || (!!deviceButton && !webkit)}
+  aria-busy={keyboardStore.syncing}
   aria-hidden={deviceButton && webkit ? 'true' : undefined}
   data-sidebar-moving={sidebarMoving || undefined}
   ontransitionrun={trackSidebar}
@@ -132,7 +132,7 @@
         onvariant={index => (pickedVariant = index)}
       />
     {:else if screens.current === 'tester'}
-      <Tester />
+      <Tester {variant} />
     {:else}
       {@const pageLoader = pages[screens.current]}
       {#if pageLoader.current}
@@ -141,6 +141,10 @@
       {:else}
         {#await pageLoader.load() then ActivePage}
           <ActivePage />
+        {:catch}
+          <p class='m-auto' role='alert'>Could not load this page. <button type='button' class='
+            underline
+          ' onclick={() => location.reload()}>Reload</button></p>
         {/await}
       {/if}
     {/if}
@@ -148,7 +152,7 @@
 </div>
 
 {#if deviceButton}
-  <Connect bind:method {variant} trigger={deviceButton} onback={returnToWorkspace} />
+  <Connect {variant} trigger={deviceButton} onback={returnToWorkspace} />
 {/if}
 
 {#if screens.profileTrigger}

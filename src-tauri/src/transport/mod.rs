@@ -10,23 +10,23 @@ use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request, Response};
 use tokio::sync::{mpsc, Mutex, oneshot};
 use uuid::Uuid;
 
-pub enum SessionCmd {
-    Send(Vec<u8>, oneshot::Sender<()>),
-    Close,
-}
+pub struct SessionCmd(Vec<u8>, oneshot::Sender<()>);
 
 pub struct Session {
     cmd_tx: mpsc::Sender<SessionCmd>,
     data_rx: Arc<Mutex<mpsc::Receiver<Vec<u8>>>>,
+    pump: tokio::task::JoinHandle<()>,
+}
+
+impl Session {
+    async fn close(self) {
+        // A close queued behind a stalled write can never release the device.
+        self.pump.abort();
+        let _ = self.pump.await;
+    }
 }
 
 pub type Sessions = Mutex<HashMap<String, Session>>;
-
-pub async fn insert_session(sessions: &State<'_, Sessions>, cmd_tx: mpsc::Sender<SessionCmd>, data_rx: mpsc::Receiver<Vec<u8>>) -> String {
-    let id = Uuid::new_v4().to_string();
-    sessions.lock().await.insert(id.clone(), Session { cmd_tx, data_rx: Arc::new(Mutex::new(data_rx)) });
-    id
-}
 
 pub async fn rynk_pump<R, W>(
     mut reader: R,
@@ -39,7 +39,7 @@ pub async fn rynk_pump<R, W>(
 {
     // A slow write or a full UI queue must not stall the other direction.
     let send = async {
-        while let Some(SessionCmd::Send(data, ack)) = cmd_rx.recv().await {
+        while let Some(SessionCmd(data, ack)) = cmd_rx.recv().await {
             let mut rest = data.as_slice();
             while !rest.is_empty() {
                 match writer.write(rest).await {
@@ -74,8 +74,14 @@ where
 {
     let (cmd_tx, cmd_rx) = mpsc::channel::<SessionCmd>(16);
     let (data_tx, data_rx) = mpsc::channel::<Vec<u8>>(16);
-    tokio::spawn(pump(cmd_rx, data_tx));
-    insert_session(&sessions, cmd_tx, data_rx).await
+    let id = Uuid::new_v4().to_string();
+    let session = Session {
+        cmd_tx,
+        data_rx: Arc::new(Mutex::new(data_rx)),
+        pump: tokio::spawn(pump(cmd_rx, data_tx)),
+    };
+    sessions.lock().await.insert(id.clone(), session);
+    id
 }
 
 #[tauri::command]
@@ -109,7 +115,7 @@ pub async fn rynk_send(request: Request<'_>, sessions: State<'_, Sessions>) -> R
     match cmd_tx {
         Some(tx) => {
             let (ack, rx) = oneshot::channel();
-            tx.send(SessionCmd::Send(data, ack)).await.map_err(|e| e.to_string())?;
+            tx.send(SessionCmd(data, ack)).await.map_err(|e| e.to_string())?;
             rx.await.map_err(|_| "transport closed before send completed".to_string())
         }
         None => Err("transport session is closed".into()),
@@ -164,14 +170,11 @@ pub async fn rynk_stream(
     Ok(())
 }
 
-async fn close_session(s: Session) {
-    let _ = s.cmd_tx.send(SessionCmd::Close).await;
-}
-
 #[tauri::command]
 pub async fn rynk_close(session: String, sessions: State<'_, Sessions>) -> Result<(), String> {
-    if let Some(s) = sessions.lock().await.remove(&session) {
-        close_session(s).await;
+    let removed = sessions.lock().await.remove(&session);
+    if let Some(s) = removed {
+        s.close().await;
     }
     Ok(())
 }
@@ -180,7 +183,7 @@ pub async fn rynk_close(session: String, sessions: State<'_, Sessions>) -> Resul
 pub async fn rynk_close_all(sessions: State<'_, Sessions>) -> Result<(), String> {
     let drained: Vec<Session> = sessions.lock().await.drain().map(|(_, s)| s).collect();
     for s in drained {
-        close_session(s).await;
+        s.close().await;
     }
     Ok(())
 }
@@ -192,13 +195,32 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[tokio::test]
+    async fn closing_releases_a_stalled_write() {
+        let (app, mut peer) = tokio::io::duplex(1);
+        let (read, write) = tokio::io::split(app);
+        let (tx, commands) = mpsc::channel(2);
+        let (data, rx) = mpsc::channel(1);
+        let (ack, sent) = oneshot::channel();
+        tx.send(SessionCmd(vec![1, 2, 3], ack)).await.unwrap();
+        let pump = tokio::spawn(rynk_pump(FromTokio::new(read), FromTokio::new(write), commands, data));
+        assert_eq!(peer.read_u8().await.unwrap(), 1);
+        let session = Session { cmd_tx: tx, data_rx: Arc::new(Mutex::new(rx)), pump };
+        tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            session.close().await;
+            assert!(sent.await.is_err());
+        })
+        .await
+        .expect("writer still holds the link");
+    }
+
+    #[tokio::test]
     async fn receives_while_a_partial_write_is_pending() {
         let (app, mut peer) = tokio::io::duplex(1);
         let (read, write) = tokio::io::split(app);
         let (tx, commands) = mpsc::channel(2);
         let (data, mut rx) = mpsc::channel(1);
         let (ack, mut sent) = oneshot::channel();
-        tx.send(SessionCmd::Send(vec![1, 2, 3], ack)).await.unwrap();
+        tx.send(SessionCmd(vec![1, 2, 3], ack)).await.unwrap();
         let pump = rynk_pump(FromTokio::new(read), FromTokio::new(write), commands, data);
         let check = async {
             assert_eq!(peer.read_u8().await.unwrap(), 1);
@@ -209,7 +231,7 @@ mod tests {
             peer.read_exact(&mut frame).await.unwrap();
             assert_eq!(frame, [2, 3]);
             sent.await.unwrap();
-            tx.send(SessionCmd::Close).await.unwrap();
+            drop(tx);
         };
         tokio::time::timeout(std::time::Duration::from_secs(1), async {
             tokio::join!(pump, check);
@@ -231,13 +253,13 @@ mod tests {
             // The second byte fits only after the first has left the transport.
             peer.write_all(&[3]).await.unwrap();
             let (ack, sent) = oneshot::channel();
-            tx.send(SessionCmd::Send(vec![4], ack)).await.unwrap();
+            tx.send(SessionCmd(vec![4], ack)).await.unwrap();
             sent.await.unwrap();
             assert_eq!(peer.read_u8().await.unwrap(), 4);
             for byte in [1, 2, 3] {
                 assert_eq!(rx.recv().await.unwrap(), [byte]);
             }
-            tx.send(SessionCmd::Close).await.unwrap();
+            drop(tx);
         };
         tokio::time::timeout(std::time::Duration::from_secs(1), async {
             tokio::join!(pump, check);
@@ -252,7 +274,7 @@ mod tests {
         let (tx, commands) = mpsc::channel(1);
         let (data, mut rx) = mpsc::channel(1);
         let (ack, sent) = oneshot::channel();
-        tx.send(SessionCmd::Send(vec![1], ack)).await.unwrap();
+        tx.send(SessionCmd(vec![1], ack)).await.unwrap();
         drop(tx);
         drop(peer);
         let (input, _sender) = tokio::io::duplex(1);

@@ -45,9 +45,9 @@ Make sure you have Rust, NodeJS and Python installed on your system.
    pnpm build:wasm
    ```
    `src/rynk/wasm/` is a build artifact and is not checked in, so this step is
-   required before anything else runs. It compiles `rynk-wasm` from a sibling
-   `../rmk` checkout when one exists, otherwise it fetches the rmk revision
-   pinned in the script; set `RMK_REPO` to point somewhere else.
+   required before anything else runs. It compiles `rynk-wasm` from the RMK
+   revision pinned in the script. To develop against a compatible local
+   checkout, set `RMK_REPO` to its path before building and testing.
 4. Start the development server:
    ```bash
    pnpm dev:web     # browser only
@@ -76,9 +76,9 @@ TCP port per run; a manual `pnpm qemu` defaults to 7965 and takes
 `RMK_QEMU_PORT`. Don't point both at one port — the fixture's serial port serves
 one client at a time.
 
-The fixture firmware resolves `rmk` the same way step 3 does (`RMK_REPO`, then a
-sibling `../rmk`), so the firmware and the wasm client stay on one revision.
-With neither, both fall back to the same pinned rmk revision — bump it in
+The fixture firmware and WASM client use the same pinned revision unless
+you specify `RMK_REPO`. Check local Cargo patches in `.cargo/config.toml`
+if either build uses a different revision. Update the pins in
 `qemu/Cargo.toml`, `src-tauri/Cargo.toml` and `scripts/build-rynk-wasm.py`
 together.
 
