@@ -1,6 +1,7 @@
 <script lang='ts'>
   import type { Snippet } from 'svelte'
   import { macTitlebar } from '../../lib/titlebar'
+  import '../../assets/css/secondary.css'
 
   interface Props {
     title: string

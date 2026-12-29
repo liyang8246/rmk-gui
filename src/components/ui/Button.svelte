@@ -1,6 +1,5 @@
 <script lang='ts'>
   import type { Snippet } from 'svelte'
-  import { Button as BitsButton } from 'bits-ui'
   import { aimControl } from '../../lib/key-reflection'
 
   interface Props {
@@ -25,7 +24,8 @@
   }: Props = $props()
 </script>
 
-<BitsButton.Root
+<button
+  type='button'
   class={['desktop-hover desktop-action', variant === 'brand' && `
     desktop-primary
   `, size === 'sm'
@@ -39,5 +39,5 @@
   {onclick}
 >
   {@render children()}
-</BitsButton.Root>
+</button>
 {#if title}<span id={description} hidden>{title}</span>{/if}

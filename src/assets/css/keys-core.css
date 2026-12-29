@@ -1,0 +1,184 @@
+@property --key-radius { syntax: '<length>'; inherits: false; initial-value: 10.3px; }
+@property --aim-x { syntax: '*'; inherits: false; }
+@property --aim-y { syntax: '*'; inherits: false; }
+@property --aim-rx { syntax: '*'; inherits: false; }
+@property --aim-ry { syntax: '*'; inherits: false; }
+@property --aim-angle { syntax: '*'; inherits: false; }
+@property --glint { syntax: '*'; inherits: false; }
+@property --rim-angle { syntax: '*'; inherits: false; }
+@property --shine { syntax: '*'; inherits: false; }
+@property --key-shadow { syntax: '*'; inherits: false; }
+@property --key-edge { syntax: '*'; inherits: false; }
+@property --key-top { syntax: '*'; inherits: false; }
+@property --key-side { syntax: '*'; inherits: false; }
+@property --key-end { syntax: '*'; inherits: false; }
+@property --key-ink { syntax: '*'; inherits: false; }
+@property --key-depth { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --key-light { syntax: '<number>'; inherits: false; initial-value: 0; }
+
+@utility key-surface {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+  font-kerning: normal;
+  font-synthesis: none;
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: 1.06;
+  color: #292e34;
+  vertical-align: middle;
+  cursor: pointer;
+  --key-radius: 10.3px;
+  --key-shadow: 0 0.9px 3.6px rgb(33 43 57 / 13%);
+  --key-face: linear-gradient(calc(159deg - var(--key-rotation, 0deg)), #fff 5%, #fcfdfe 50%, #f9fbfc);
+  border-radius: var(--key-radius);
+  background: var(--key-face);
+  box-shadow: inset 0 0 0 0.5px var(--key-edge, #dce4eb), var(--key-shadow);
+  &:disabled { opacity: 0.52; cursor: default; }
+}
+
+.key-surface:where(:not([data-state='rest']), :enabled:hover, :enabled:active), .key-parameter {
+  isolation: isolate;
+  --key-ink: #4f667a;
+  --key-top: #edf0f2;
+  --key-side: #cdd7df;
+  --key-end: #d8dfe5;
+  --selected-face: linear-gradient(calc(160deg - var(--key-rotation, 0deg)),
+    color-mix(in srgb, rgb(248.2932 251.3141 254.4764), var(--rmk-accent) 4.5%) 2%,
+    color-mix(in srgb, rgb(246.4176 250.5604 255), var(--rmk-accent) 9%) 61%,
+    color-mix(in srgb, rgb(246.7027 250.4595 254.4595), var(--rmk-accent) 7.5%));
+  --rim-angle: calc(153deg - var(--key-rotation, 0deg));
+  --shine: radial-gradient(ellipse 70% 23% at 35% 0%, #ffffff76, transparent),
+    radial-gradient(ellipse 20% 52% at 0% 29%, #ffffff4e, transparent),
+    radial-gradient(ellipse 47% 19% at 84% 100%, #ffffff2e, transparent);
+  box-shadow: var(--key-shadow, none);
+  background: var(--shine), linear-gradient(var(--rim-angle),
+    color-mix(in srgb, var(--key-top), var(--key-ink) var(--key-depth)) 5%,
+    color-mix(in srgb, var(--key-side), var(--key-ink) var(--key-depth)) 65%,
+    color-mix(in srgb, var(--key-end), var(--key-ink) var(--key-depth)));
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    /* Let the browser snap both sides of the rim together at fractional key positions. */
+    border: var(--key-rim, 1px) solid transparent;
+    border-radius: inherit;
+    background: var(--key-face);
+    background-clip: padding-box;
+  }
+}
+
+.key-surface:where(:hover,:active), .key-parameter {
+  --glint: calc(var(--reflection-strength, 0.8) * var(--key-light));
+  --rim-angle: var(--aim-angle, calc(153deg - var(--key-rotation, 0deg)));
+  --shine: radial-gradient(ellipse var(--aim-rx, 69%) var(--aim-ry, 23%) at var(--aim-x, 35%) var(--aim-y, 0%),
+    rgb(255 255 255 / var(--glint)), rgb(255 255 255 / calc(0.55 * var(--glint))) 39%, transparent 100%),
+    radial-gradient(ellipse calc(var(--aim-rx, 69%) * 0.66) calc(var(--aim-ry, 23%) * 0.66)
+    at calc(100% - var(--aim-x, 35%)) calc(100% - var(--aim-y, 0%)), rgb(255 255 255 / calc(0.2 * var(--glint))), transparent 100%);
+}
+
+@media (hover: hover) {
+  .key-surface[data-state='rest']:enabled:hover, .key-parameter[aria-pressed='false']:hover {
+    --key-depth: 30%;
+    --key-light: 0.78;
+    --key-rim: 1px;
+  }
+}
+
+.key-surface:is([data-state='target'],[data-state='match'],[data-drop]), .key-parameter[aria-pressed='true'] {
+  --key-face: var(--selected-face);
+  --key-ink: color-mix(in srgb, var(--rmk-accent), #1a344b 42%);
+  --key-top: color-mix(in srgb, rgb(245.6667 249.3333 253.3333), var(--rmk-accent) 40%);
+  --key-side: color-mix(in srgb, rgb(209.7143 233.8571 246.4286), var(--rmk-accent) 65%);
+  --key-end: color-mix(in srgb, rgb(235.9298 246.0877 251.4912), var(--rmk-accent) 43%);
+  --key-depth: 50%;
+  --key-light: 0.58;
+  color: var(--state-ink);
+}
+.key-surface[data-state='target'] { --key-rim: 1.5px; }
+.key-surface[data-state='match'] {
+  --key-face: color-mix(in srgb, var(--rmk-accent) 8%, white);
+  --key-top: color-mix(in srgb, var(--rmk-accent) 60%, white);
+  --key-side: var(--key-top);
+  --key-end: var(--key-top);
+  --key-depth: 0%;
+}
+.key-surface[data-drop] {
+  --key-rim: 2px;
+  background: var(--rmk-accent);
+}
+.key-surface[data-state='rest']:enabled:active, .key-parameter[aria-pressed='false']:active {
+  --key-rim: 1px;
+  --key-depth: 74%;
+  --key-light: 0.93;
+  --key-ink: var(--rmk-accent);
+}
+.key-surface:is([data-state='target'],[data-state='match']):enabled:active, .key-parameter[aria-pressed='true']:active {
+  --held-tint: color-mix(in srgb, var(--rmk-accent) 7%, transparent);
+  --key-face: linear-gradient(var(--held-tint), var(--held-tint)), var(--selected-face);
+  --key-depth: 91%;
+  --key-light: 0.77;
+}
+
+.dark :is(.key-surface, .key-parameter) {
+  --reflection-strength: 0.38;
+  --key-face: linear-gradient(calc(158deg - var(--key-rotation, 0deg)), #373d45, #30353d 62%, #323841);
+  --key-edge: #ffffff1a;
+  --key-shadow: inset 0 1px 0.5px #ffffff0f, 0 1px 1px #05090f4d, 0 2px 4px -2px #05090f70;
+  --key-top: #515b68;
+  --key-side: #3d444d;
+  --key-end: #424a55;
+  --key-ink: #91a2b5;
+  --selected-face: linear-gradient(calc(158deg - var(--key-rotation, 0deg)),
+    color-mix(in srgb, var(--rmk-accent) 46%, #3b434e),
+    color-mix(in srgb, var(--rmk-accent) 38%, #242931) 76%,
+    color-mix(in srgb, var(--rmk-accent) 38%, #2a3139));
+  color: #edf1f5;
+}
+.dark :is(.key-surface, .key-parameter):not(:hover, :active) { --shine: none; }
+.dark .key-surface[data-state='target'], .dark .key-parameter[aria-pressed='true'] {
+  --key-face: var(--selected-face);
+  --key-top: var(--state-ink);
+  --key-side: var(--accent-line);
+  --key-end: var(--accent-line);
+  --key-ink: var(--accent-line);
+  color: var(--state-ink);
+}
+.dark .key-surface[data-state='match'] {
+  --key-face: color-mix(in srgb, var(--rmk-accent) 20%, #2e343c);
+  --key-top: var(--accent-line);
+  --key-side: color-mix(in srgb, var(--accent-line) 60%, #30353d);
+  --key-end: var(--key-side);
+}
+.dark .key-surface[data-drop] {
+  --key-face: var(--selected-face);
+  background: var(--state-ink);
+}
+.dark .key-surface:enabled:active, .dark .key-parameter:enabled:active, .dark .physical-key[data-live] {
+  --key-ink: var(--accent-line);
+  --key-face: color-mix(in srgb, var(--rmk-accent) 30%, #191e26);
+  box-shadow: inset 0 1px 2px #0a0f1666, 0 1px 0 #ffffff0a;
+}
+.desktop-backplate[data-inactive] :is(.key-surface, .key-parameter) { --shine: none; }
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .key-surface, .key-parameter {
+    transition: none;
+    --rim-angle: calc(153deg - var(--key-rotation, 0deg));
+    --shine: none;
+  }
+}
+@media (forced-colors: active) {
+  :is(.key-surface,.key-parameter)::before { display: none; }
+  .key-surface, .key-parameter { outline: 1px solid ButtonText; }
+  :is(.key-surface,.key-parameter):is([aria-pressed=true],[data-state=target],[data-state=match],:active,[data-drop]) { outline: 2px solid Highlight; }
+}

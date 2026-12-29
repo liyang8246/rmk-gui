@@ -1,7 +1,8 @@
 <script lang='ts' generics='T extends string'>
-  import Icon from '@iconify/svelte'
-  import { RadioGroup } from 'bits-ui'
   import { revealActiveTab } from '../../lib/active-tab'
+  import Icon from './Icon.svelte'
+  import RadioGroup from './RadioGroup.svelte'
+  import RadioItem from './RadioItem.svelte'
 
   interface Item {
     value: T
@@ -22,8 +23,7 @@
   const capsule = $derived(variant !== 'tabs')
 </script>
 
-<!-- Function binding keeps the active segment driven by confirmed `value`. -->
-<RadioGroup.Root
+<RadioGroup
   class={[
     capsule ? 'capsule-track' : 'flex items-center gap-1',
     variant === 'compact' && 'capsule-compact',
@@ -32,11 +32,10 @@
   aria-label={label}
   orientation='horizontal'
   {disabled}
-  onmousedown={event => event.preventDefault()}
   bind:value={() => value, v => onchange(v as T)}
 >
   {#each items as item (item.value)}
-    <RadioGroup.Item class={capsule ? 'capsule-tab' : 'desktop-tab'} value={item.value}>
+    <RadioItem class={capsule ? 'capsule-tab' : 'desktop-tab'} value={item.value}>
       {#if capsule}
         {#if item.icon}<Icon icon={item.icon} width={13} height={13} />{/if}
         <span class='tab-caption' data-caption={item.label}><span>{item.label}</span></span>
@@ -45,6 +44,6 @@
           <span class='tab-caption' data-caption={item.label}><span>{item.label}</span></span>
         </span>
       {/if}
-    </RadioGroup.Item>
+    </RadioItem>
   {/each}
-</RadioGroup.Root>
+</RadioGroup>

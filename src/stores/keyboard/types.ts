@@ -12,7 +12,6 @@ import type {
   LedIndicator,
   LockStatus,
   MacroOp,
-  MatrixState,
   Morse,
   PeripheralStatus,
   ProtocolVersion,
@@ -58,8 +57,6 @@ export interface KeyboardStatus {
   currentLayer: number
   ledIndicator: LedIndicator
   lockStatus: LockStatus
-  /// null while locked — GetMatrixState is an unlock-gated command.
-  matrixState: MatrixState | null
   peripheralStatus: PeripheralStatus[]
   sleepState: boolean
   wpm: number

@@ -1,23 +1,26 @@
+<script module lang='ts'>
+  import { lazy } from './lib/lazy'
+
+  const workspace = lazy(() => import('./components/Workspace.svelte').then(m => m.default))
+</script>
+
 <script lang='ts'>
-  import type { ConnectionMethod } from './pages/Connect.svelte'
   import { tick } from 'svelte'
-  import { prefersReducedMotion } from 'svelte/motion'
-  import Workspace from './components/Workspace.svelte'
+  import Button from './components/ui/Button.svelte'
   import { macTitlebar } from './lib/titlebar'
   import Toaster from './lib/Toaster.svelte'
   import Connect from './pages/Connect.svelte'
   import { deviceStore, keyboardStore } from './stores'
 
-  let method = $state<ConnectionMethod>('usb')
   let inactive = $state(!document.hasFocus())
   const connected = $derived(keyboardStore.connection?.phase === 'connected')
-  /// Keys the workspace: swapping keyboards rebuilds it, so the selected layer
-  /// and the undo stack cannot outlive the keymap they address.
-  const deviceId = $derived(keyboardStore.device?.info.serial_number.trim() ?? '')
+  const showWorkspace = $derived(connected || keyboardStore.isDemo)
+  // Local drafts and undo history refer to the snapshot from which they were created.
+  const workspaceKey = $derived([keyboardStore.device, keyboardStore.reloadVersion])
 
   // When the old connection closes, carry the device list into the standalone view.
   function moveDeviceList() {
-    if (connected || keyboardStore.isDemo) return
+    if (showWorkspace) return
     const region = document.querySelector('.device-switcher .connect-region')
     if (!region) return
     const before = region.getBoundingClientRect()
@@ -27,7 +30,7 @@
       if (!next) return
       const nextStack = next.querySelector('.connect-stack')
       if (nextStack) nextStack.scrollTop = scrollTop
-      if (prefersReducedMotion.current) return
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
       const after = next.getBoundingClientRect()
       const dx = before.left - after.left + (before.width - after.width) / 2
       const dy = before.top - after.top
@@ -49,13 +52,28 @@
   data-macos={macTitlebar || undefined}
   data-inactive={inactive || undefined}
 >
-  {#if connected || keyboardStore.isDemo}
-    {#key deviceId}
-      <Workspace bind:method />
-    {/key}
+  {#if showWorkspace}
+    {#if workspace.current}
+      {@const WorkspaceView = workspace.current}
+      {#key workspaceKey}
+        <WorkspaceView />
+      {/key}
+    {:else}
+      {#await workspace.load() then WorkspaceView}
+        {#key workspaceKey}
+          <WorkspaceView />
+        {/key}
+      {:catch}
+        <div class='m-auto flex items-center gap-3' role='alert'>
+          Could not load the workspace.
+          <Button onclick={() => location.reload()}>Reload</Button>
+          <Button onclick={() => deviceStore.disconnect()}>{keyboardStore.isDemo ? 'Exit demo' : 'Disconnect'}</Button>
+        </div>
+      {/await}
+    {/if}
   {:else}
     <div class='relative flex-1'>
-      <Connect bind:method />
+      <Connect ondemo={() => void workspace.load().catch(() => {})} />
     </div>
   {/if}
 

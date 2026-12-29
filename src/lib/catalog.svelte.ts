@@ -1,19 +1,17 @@
 import type { HidKeyCode } from '../rynk'
-import type { HidTable } from './hid-table'
 import { keycodeTables } from '../rynk'
-import { EMPTY_HID_TABLE, hidTable } from './hid-table'
+import { STATIC_HID_CODES } from './static-hid'
 
-/// The firmware's own keycode table, fetched once from the wasm core. The
-/// picker stays empty until it lands rather than offering a guessed list.
 class CatalogState {
   hid = $state.raw<readonly HidKeyCode[]>([])
-  table = $state.raw<HidTable>(EMPTY_HID_TABLE)
+
+  loadDemo() {
+    if (!this.hid.length) this.hid = STATIC_HID_CODES
+  }
 
   async load() {
-    if (this.hid.length) return
-    const { hid, hidValues } = await keycodeTables()
-    this.hid = hid
-    this.table = hidTable(hid, hidValues)
+    if (this.hid.length && this.hid !== STATIC_HID_CODES) return
+    this.hid = (await keycodeTables()).hid
   }
 }
 

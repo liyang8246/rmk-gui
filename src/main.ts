@@ -1,9 +1,6 @@
 import { mount } from 'svelte'
 import App from './App.svelte'
-import { registerIcons } from './lib/icons'
-import './assets/css/main.css'
-
-registerIcons()
+import './assets/css/boot.css'
 
 const app = mount(App, { target: document.getElementById('app')! })
 

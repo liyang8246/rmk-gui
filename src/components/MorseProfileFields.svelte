@@ -1,7 +1,7 @@
 <script lang='ts'>
   import type { MorseMode, MorseProfile } from '../rynk'
-  import Icon from '@iconify/svelte'
   import FieldRow from './ui/FieldRow.svelte'
+  import Icon from './ui/Icon.svelte'
   import Select from './ui/Select.svelte'
 
   interface Props {
@@ -40,8 +40,14 @@
     return v === 'default' ? undefined : v === 'on'
   }
 
-  function timeout(field: typeof TIMEOUTS[number]['field'], raw: string) {
-    onchange({ [field]: raw === '' ? undefined : Math.max(0, Math.min(8191, Number(raw) || 0)) })
+  function timeout(field: typeof TIMEOUTS[number]['field'], input: HTMLInputElement) {
+    if (!input.validity.valid) {
+      input.value = String(profile[field] ?? defaults?.[field] ?? '')
+      return
+    }
+    const value = input.value === '' ? undefined : input.valueAsNumber
+    if (value === undefined) input.value = String(defaults?.[field] ?? '')
+    onchange({ [field]: value })
   }
 </script>
 
@@ -69,12 +75,12 @@
       {id}
       class='desktop-number'
       type='number'
-      min='0'
+      min={t.field === 'quick_tap_timeout_ms' ? 0 : 1}
       max='8191'
       placeholder='Default'
       aria-label={t.label}
       value={profile[t.field] ?? defaults?.[t.field] ?? ''}
-      onchange={e => timeout(t.field, e.currentTarget.value)}
+      onchange={e => timeout(t.field, e.currentTarget)}
     />
     <span class='text-xs text-muted-foreground'>ms</span>
   </FieldRow>

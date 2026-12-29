@@ -1,0 +1,58 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, 'Segoe UI', Roboto, Helvetica, Arial,
+    'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas,
+    'Liberation Mono', monospace;
+
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-popover: hsl(var(--popover));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-base-100: hsl(var(--base-100));
+  --color-base-200: hsl(var(--base-200));
+  --color-base-300: hsl(var(--base-300));
+
+  --color-brand: var(--rmk-brand);
+  --color-brand-dark: var(--rmk-brand-dark);
+  --color-brand-darker: var(--rmk-brand-darker);
+  --color-brand-fill: var(--rmk-brand-light);
+  --color-brand-fill-fg: var(--rmk-brand-darker);
+  --color-brand-tint: color-mix(in srgb, var(--accent-line) 10%, transparent);
+  --color-brand-tint-strong: color-mix(in srgb, var(--accent-line) 16%, transparent);
+  --color-ok: hsl(160 70% 34%);
+  --color-ok-bright: hsl(160 70% 42%);
+  --color-info: hsl(217 80% 52%);
+
+  --color-kc-top: hsl(var(--kc-top));
+  --color-kc-border: hsl(var(--kc-border));
+  --color-kc-fg: hsl(var(--kc-fg));
+  --color-kc-fg-soft: hsl(var(--kc-fg-soft));
+  --color-kc-mod-top: hsl(var(--kc-mod-top));
+  --color-kc-trns-top: hsl(var(--kc-trns-top));
+  --color-kc-plate: hsl(var(--kc-plate));
+  --color-kc-case: hsl(var(--kc-case));
+  --color-kc-amber-top: var(--kc-amber-top);
+  --color-kc-amber-border: var(--kc-amber-border);
+  --color-kc-amber-fg: var(--kc-amber-fg);
+  --color-kc-blue-top: var(--kc-blue-top);
+  --color-kc-blue-border: var(--kc-blue-border);
+  --color-kc-blue-fg: var(--kc-blue-fg);
+
+  --shadow-card: var(--panel-shadow);
+  --shadow-bar: var(--white-lift);
+
+  --animate-fade: fade 0.15s ease;
+
+  @keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}

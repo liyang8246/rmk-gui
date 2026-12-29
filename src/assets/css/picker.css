@@ -1,4 +1,4 @@
-@utility key-picker { display: flex; flex: 1; flex-direction: column; width: 100%; min-height: 0; min-width: 0; overflow: hidden; }
+@utility key-picker { display: flex; flex: 1; flex-direction: column; width: 100%; min-height: 0; min-width: 0; overflow: hidden; contain: style; }
 @utility desktop-docked-picker { --picker-header: var(--tools-height); }
 @utility picker-header {
   display: grid;
@@ -55,8 +55,9 @@
   scrollbar-width: thin;
   scrollbar-color: var(--field-rim) transparent;
   overscroll-behavior: contain;
+  contain: style;
 }
-@utility picker-column { width: min(100% - 42px, 842px); min-width: 0; margin-inline: auto; }
+@utility picker-column { width: min(100% - 42px, 842px); min-width: 0; margin-inline: auto; contain: style; }
 /* WebKit can clip the painted keys to the viewport and reuse the column while resizing. */
 @supports (font: -apple-system-body) {
   .key-picker { contain: layout paint style; }
@@ -65,10 +66,14 @@
     will-change: transform;
   }
 }
-@utility basic-keyboard { container-type: inline-size; padding: 8.5px 0 8px; }
+@utility basic-keyboard { container-type: inline-size; padding: 8.5px 0 8px; contain: style; }
 .basic-keyboard[data-scaling] {
   overflow: clip;
   overflow-clip-margin: 8px;
+}
+:is(.picker-groups, .preset-list, .one-shot-list) .candidate-key {
+  height: 32px;
+  --key-radius: calc(32px * 0.254);
 }
 @utility basic-layout {
   display: flex;
@@ -100,15 +105,16 @@
   margin: 10px 0 18px;
   gap: 15px 16px;
 }
-@utility picker-rows { grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 0; }
+@utility picker-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 0; }
 @utility picker-group { min-width: 0; }
 .picker-group h3, .picker-slot-groups h3, .one-shot-row > span, .modifier-toolbar > span {
   margin: 0 0 5px;
   color: var(--label-ink);
   font: 500 12px/17px var(--font-sans);
 }
-.picker-rows .picker-group { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: start; gap: 4px 8px; }
-.picker-rows .picker-group h3 { margin: 0; padding-top: 7px; }
+.picker-rows .picker-group { display: flex; align-items: flex-start; gap: 4px 8px; }
+.picker-rows .picker-group h3 { flex: 0 0 132px; margin: 0; padding-top: 7px; }
+.picker-rows .picker-key-row { flex: 1; min-width: 0; }
 @utility picker-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .picker-rows .picker-key-row { gap: 6px; }
 .candidate-key mark { background: transparent; color: var(--state-ink); font-weight: 650; }
@@ -212,7 +218,7 @@
   .picker-tabs .tab-face { padding-inline: 7px; }
 }
 @media (max-width: 950px) {
-  .picker-rows .picker-group { grid-template-columns: 100px minmax(0, 1fr); }
+  .picker-rows .picker-group h3 { flex-basis: 100px; }
   .picker-quick-columns { grid-template-columns: minmax(0, 1fr); }
   .modifier-toolbar > span { flex: 0 0 100%; }
 }
@@ -221,7 +227,9 @@
   .picker-strip { flex: 1; min-width: min(100% + 8px, 168px); max-width: calc(100% + 8px); margin-inline: -4px; }
   .picker-column { width: calc(100% - 16px); }
   .picker-search { flex-grow: 1; }
-  .picker-rows .picker-group, .layer-matrix .picker-group { grid-template-columns: minmax(0, 1fr); }
+  .picker-rows .picker-group { flex-direction: column; }
+  .picker-rows .picker-group h3 { flex-basis: auto; }
+  .layer-matrix .picker-group { grid-template-columns: minmax(0, 1fr); }
   .picker-builder-toolbar { flex-wrap: wrap; gap: 8px; }
   .tap-hold-slots { flex-basis: 100%; }
   .tap-hold-slots.encoder-slots { width: calc(100% - 24px); }
@@ -262,8 +270,8 @@
   font-size: 12px;
   & [role=radiogroup] { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
-.picker-results .picker-group { grid-template-columns: 120px minmax(0, 1fr); column-gap: 16px; }
-.picker-results .picker-group h3 { overflow-wrap: anywhere; }
+.picker-results .picker-group { column-gap: 16px; }
+.picker-results .picker-group h3 { flex-basis: 120px; overflow-wrap: anywhere; }
 .picker-search .desktop-icon { position: absolute; right: 3px; visibility: hidden; }
 .picker-search:is(:hover,:focus-within) .desktop-icon { visibility: visible; }
 @utility picker-skeleton {
@@ -275,12 +283,10 @@
 @media (prefers-reduced-motion: no-preference) {
   .picker-skeleton { animation: skeleton-pulse 1.6s ease-in-out infinite; }
 }
-@keyframes skeleton-pulse {
-  50% { opacity: 0.55; }
-}
 @media (max-width: 739px) {
   .picker-results { width: calc(100% - 16px); }
-  .picker-results .picker-group { grid-template-columns: minmax(0, 1fr); }
+  .picker-results .picker-group { flex-direction: column; }
+  .picker-results .picker-group h3 { flex-basis: auto; }
 }
 @media (max-width: 1040px) {
   .picker-header { gap: 4px 7px; }

@@ -3,10 +3,9 @@ const reducedEffects = matchMedia('(prefers-reduced-motion: reduce), (prefers-re
 
 let moveFrame: number | undefined
 
-function reflect(event: PointerEvent, paint: (node: HTMLElement, point: PointerEvent) => void) {
+function reflect(node: HTMLElement, event: PointerEvent, paint: (node: HTMLElement, point: PointerEvent) => void) {
   if (event.pointerType === 'touch' || reducedEffects.matches || !document.hasFocus()) return
 
-  const node = event.currentTarget as HTMLElement
   if (moveFrame !== undefined) cancelAnimationFrame(moveFrame)
 
   // Keep the latest position per frame, but never delay entry or press feedback.
@@ -23,7 +22,7 @@ function reflect(event: PointerEvent, paint: (node: HTMLElement, point: PointerE
 }
 
 export function aimControl(event: PointerEvent) {
-  reflect(event, paintControl)
+  reflect(event.currentTarget as HTMLElement, event, paintControl)
 }
 
 function paintControl(element: HTMLElement, event: PointerEvent) {
@@ -33,7 +32,11 @@ function paintControl(element: HTMLElement, event: PointerEvent) {
 }
 
 export function aimKey(event: PointerEvent) {
-  reflect(event, paintKey)
+  reflect(event.currentTarget as HTMLElement, event, paintKey)
+}
+
+export function aimKeyNode(key: HTMLElement, event: PointerEvent) {
+  reflect(key, event, paintKey)
 }
 
 function paintKey(key: HTMLElement, event: PointerEvent) {

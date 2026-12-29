@@ -37,6 +37,13 @@ describe('renderVariants', () => {
     expect(only?.encoders.map(e => [e.id, e.x, e.y])).toEqual([[0, 0.5, 2.5], [1, 1.5, 2.5]])
   })
 
+  it('exposes unplaced encoders below a mapped layout without changing its backup', () => {
+    const decoded = variant([key(1, 2)])
+    const [view] = renderVariants({ default_variant: 0, variants: [decoded] }, { ...CAPS, num_encoders: 1 })
+    expect(view?.encoders[0]).toMatchObject({ id: 0, x: 1, y: 3 })
+    expect(decoded.encoders).toEqual([])
+  })
+
   it('hands back the decoded variants untouched', () => {
     const decoded = variant([key(0.5, 0.5)])
     const layout = { default_variant: 0, variants: [decoded] }

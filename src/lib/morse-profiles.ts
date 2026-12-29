@@ -3,10 +3,10 @@ import type { KeyboardConfig, KeyboardDevice } from '../stores'
 
 export const DEFAULT_PROFILE = 0xFF
 
-function profileStorageKey(device: KeyboardDevice): string | undefined {
+function profileStorageKey(device: KeyboardDevice, imported: boolean): string | undefined {
   const { vendor_id, product_id, serial_number, rmk_version } = device.info
   if (!serial_number.trim()) return
-  return `rmk-tap-hold-profiles:${JSON.stringify([
+  return `rmk-tap-hold-profiles:${imported ? 'imported:' : ''}${JSON.stringify([
     vendor_id,
     product_id,
     serial_number,
@@ -18,8 +18,8 @@ function profileStorageKey(device: KeyboardDevice): string | undefined {
   ])}`
 }
 
-export function loadTapHoldProfileIds(device: KeyboardDevice): number[] {
-  const key = profileStorageKey(device)
+export function loadTapHoldProfileIds(device: KeyboardDevice, imported = false): number[] {
+  const key = profileStorageKey(device, imported)
   if (!key || typeof window === 'undefined') return []
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]')
@@ -31,8 +31,8 @@ export function loadTapHoldProfileIds(device: KeyboardDevice): number[] {
   }
 }
 
-export function saveTapHoldProfileIds(device: KeyboardDevice, ids: number[]): void {
-  const key = profileStorageKey(device)
+export function saveTapHoldProfileIds(device: KeyboardDevice, ids: number[], imported = false): void {
+  const key = profileStorageKey(device, imported)
   if (!key || typeof window === 'undefined') return
   try {
     window.localStorage.setItem(key, JSON.stringify(ids))

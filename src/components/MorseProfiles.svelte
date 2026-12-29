@@ -1,20 +1,20 @@
 <script lang='ts'>
   import type { MorseProfile } from '../rynk'
-  import { RadioGroup } from 'bits-ui'
   import { capLegend } from '../lib/legend'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import MorseProfileFields from './MorseProfileFields.svelte'
+  import RadioGroup from './ui/RadioGroup.svelte'
+  import RadioItem from './ui/RadioItem.svelte'
 
   const behavior = $derived(keyboardStore.config?.behavior)
   const morses = $derived(keyboardStore.config?.morses ?? [])
-  const profileIds = $derived(keyboardStore.tapHoldProfileIds)
   const slot = $derived(screens.profileView.startsWith('morse:') ? Number(screens.profileView.slice(6)) : null)
   const id = $derived(screens.profileView.startsWith('profile:') ? Number(screens.profileView.slice(8)) : null)
-  const compiled = $derived(id !== null && profileIds.includes(id))
-  const view = $derived(compiled || slot !== null ? screens.profileView : 'default')
+  const unverified = $derived(id !== null && !keyboardStore.tapHoldProfileIds.includes(id))
+  const profileIds = $derived(unverified ? [...keyboardStore.tapHoldProfileIds, id] : keyboardStore.tapHoldProfileIds)
   const entries = $derived(morses.map((morse, index) => ({ morse, index }))
     .filter(entry => entry.morse.actions.length > 0 || entry.index === slot))
   const selected = $derived(slot === null ? undefined : morses[slot])
@@ -22,7 +22,7 @@
 
   const references = $derived.by(() => {
     if (slot !== null) return []
-    const target = compiled ? id : DEFAULT_PROFILE
+    const target = id ?? DEFAULT_PROFILE
     const users: string[] = []
     for (const [layer, rows] of (keyboardStore.config?.keymap ?? []).entries()) {
       for (const row of rows) {
@@ -54,34 +54,35 @@
 
 {#if profile}
   <div class='profile-layout'>
-    <RadioGroup.Root
+    <RadioGroup
       class='profile-list'
-      onmousedown={event => event.preventDefault()}
       orientation='vertical'
       aria-label='Morse profiles'
-      bind:value={() => view, value => (screens.profileView = value as typeof view)}
+      bind:value={() => screens.profileView, value => (screens.profileView = value as typeof screens.profileView)}
     >
-      <RadioGroup.Item class='desktop-tab' value='default'><span class='
+      <RadioItem class='desktop-tab' value='default'><span class='
         desktop-hover tab-face
-      '>Default</span></RadioGroup.Item>
+      '>Default</span></RadioItem>
       {#each entries as entry (entry.index)}
-        <RadioGroup.Item class='desktop-tab profile-child' value={`morse:${entry.index}`}>
+        <RadioItem class='desktop-tab profile-child' value={`morse:${entry.index}`}>
           <span class='desktop-hover tab-face'>Morse {entry.index}</span>
-        </RadioGroup.Item>
+        </RadioItem>
       {/each}
       {#if profileIds.length > 0}
         <div class='profile-divider' role='separator'></div>
         {#each profileIds as profileId (profileId)}
-          <RadioGroup.Item class='desktop-tab' value={`profile:${profileId}`}>
+          <RadioItem class='desktop-tab' value={`profile:${profileId}`}>
             <span class='desktop-hover tab-face'>Profile {profileId}</span>
-          </RadioGroup.Item>
+          </RadioItem>
         {/each}
       {/if}
-    </RadioGroup.Root>
+    </RadioGroup>
     <div class='profile-fields'>
-      {#if compiled}
+      {#if id !== null}
         <h3 class='mb-2 text-[13px] font-medium'>Profile {id}</h3>
-        <p class='text-xs text-muted-foreground'>This profile is read-only.</p>
+        <p class='text-xs text-muted-foreground'>
+          {unverified ? 'Unverified profile. The keyboard may use default timing.' : 'This profile is read-only.'}
+        </p>
       {:else}
         <h3 class='mb-2 text-[13px] font-medium'>{selected ? `Morse ${slot}` : 'Default'}</h3>
         <MorseProfileFields {profile} defaults={selected ? behavior?.morse_default_profile : undefined} onchange={updateProfile} />

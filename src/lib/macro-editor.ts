@@ -1,41 +1,14 @@
 import type { Action, MacroOp } from '../rynk'
 
-export type StepKind = 'tap' | 'press' | 'release' | 'text' | 'delay' | 'pause'
+export type StepKind = Exclude<MacroStep['kind'], 'control'>
 export type MacroStep
   = | { kind: 'tap' | 'press' | 'release', action: Action }
     | { kind: 'text', value: string }
+    | { kind: 'control', code: number }
     | { kind: 'delay', ms: number }
     | { kind: 'pause' }
 
-export const MAX_DELAY_MS = 65535
-export const MACRO_TEXT_HINT = 'Use English letters, numbers or basic punctuation.'
-
-/// The rules one macro answers to; whether the macros fit is the keyboard's memory to judge.
-export function validateMacro(ops: readonly MacroOp[]): string | null {
-  if (!Array.isArray(ops)) return 'Invalid macro operation'
-  let paused = false
-  for (const op of ops) {
-    if (op === 'PauseForRelease') {
-      if (paused) return 'A macro can wait for release only once'
-      paused = true
-    }
-    else if (typeof op !== 'object' || op === null) {
-      return 'Invalid macro operation'
-    }
-    else if ('Char' in op) {
-      if (!Number.isInteger(op.Char) || op.Char < 0 || op.Char > 127) return MACRO_TEXT_HINT
-    }
-    else if ('Delay' in op) {
-      if (!Number.isInteger(op.Delay) || op.Delay < 0 || op.Delay > MAX_DELAY_MS) return 'Delay must be between 0 and 65535 ms'
-    }
-    else {
-      const action = 'Tap' in op ? op.Tap : 'Press' in op ? op.Press : 'Release' in op ? op.Release : null
-      if (action === null) return 'Invalid macro operation'
-      if (typeof action === 'object' && 'TriggerMacro' in action) return 'A macro cannot trigger another macro'
-    }
-  }
-  return null
-}
+export { MACRO_TEXT_HINT, MAX_DELAY_MS, validateMacro } from './macro-validate'
 
 export function toSteps(ops: readonly MacroOp[]): MacroStep[] {
   const steps: MacroStep[] = []
@@ -44,6 +17,10 @@ export function toSteps(ops: readonly MacroOp[]): MacroStep[] {
       steps.push({ kind: 'pause' })
     }
     else if ('Char' in op) {
+      if (op.Char < 32 || op.Char === 127) {
+        steps.push({ kind: 'control', code: op.Char })
+        continue
+      }
       const last = steps[steps.length - 1]
       const char = String.fromCharCode(op.Char)
       if (last?.kind === 'text') last.value += char
@@ -72,6 +49,7 @@ export function fromSteps(steps: readonly MacroStep[]): MacroOp[] {
       case 'press': return [{ Press: step.action }]
       case 'release': return [{ Release: step.action }]
       case 'text': return [...step.value].map(c => ({ Char: c.codePointAt(0)! }))
+      case 'control': return [{ Char: step.code }]
       case 'delay': return [{ Delay: step.ms }]
       case 'pause': return ['PauseForRelease']
       default: throw new Error('Invalid macro step')

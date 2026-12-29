@@ -132,7 +132,6 @@ const labels: Record<string, string> = {
   MediaStopEject: 'Stop / Eject',
   MediaRandomPlay: 'Shuffle',
   MediaRepeat: 'Repeat',
-  MediaSelect: 'Media select',
   BrightnessDown: 'Bright −',
   BrightnessUp: 'Bright +',
   MouseLeft: 'Move ←',
@@ -201,7 +200,7 @@ function compactLabel(entry: CatalogEntry) {
 
 export function pickerLabel(entry: CatalogEntry, query = '') {
   const compact = compactLabel(entry)
-  if (!query) return compact
+  if (!query || entry.id === 'MediaSelect') return compact
   return [entry.title, compact, entry.label, entry.id]
     .find(text => text && text.length <= 32 && text.toLowerCase().includes(query)) ?? compact
 }

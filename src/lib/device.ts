@@ -1,11 +1,9 @@
 import type { BatteryStatus, ConnectionType } from '../rynk'
 import type { KeyboardDevice, KeyboardStatus } from '../stores/keyboard/types'
-import { match, P } from 'ts-pattern'
 import { activeConnection } from '../rynk/core'
 import { renderVariants } from './layout'
 
 export interface BatteryCell {
-  /// `L`/`R` on a split, empty on a single board — the design's compact label.
   label: string
   /// null when the device reports no level, which is not the same as 0%.
   level: number | null
@@ -13,18 +11,15 @@ export interface BatteryCell {
 }
 
 function cell(label: string, battery: BatteryStatus): BatteryCell {
-  return match(battery)
-    .with('Unavailable', () => ({ label, level: null, charging: false }))
-    .with({ Available: P.select() }, b => ({
-      label,
-      level: b.level ?? null,
-      charging: b.charge_state === 'Charging',
-    }))
-    .exhaustive()
+  if (battery === 'Unavailable') return { label, level: null, charging: false }
+  const b = battery.Available
+  return {
+    label,
+    level: b.level ?? null,
+    charging: b.charge_state === 'Charging',
+  }
 }
 
-/// One reading per physical half. A split's peripherals report separately, so
-/// the central becomes `L` and the peripherals follow it.
 export function batteryCells(status: KeyboardStatus | null): BatteryCell[] {
   if (!status) return []
   const peripherals = status.peripheralStatus
@@ -33,8 +28,8 @@ export function batteryCells(status: KeyboardStatus | null): BatteryCell[] {
     return only.level === null ? [] : [only]
   }
   return [
-    cell('L', status.batteryStatus),
-    ...peripherals.map((p, i) => cell(peripherals.length > 1 ? `P${i}` : 'R', p.battery)),
+    cell('Central', status.batteryStatus),
+    ...peripherals.map((p, i) => cell(peripherals.length > 1 ? `Peripheral ${i + 1}` : 'Peripheral', p.connected ? p.battery : 'Unavailable')),
   ].filter(c => c.level !== null)
 }
 

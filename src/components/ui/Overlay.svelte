@@ -1,10 +1,11 @@
 <script lang='ts'>
   import type { Snippet } from 'svelte'
-  import Icon from '@iconify/svelte'
-  import { Dialog } from 'bits-ui'
   import { tick } from 'svelte'
   import { restoreDialogFocus } from '../../lib/dialog-focus'
+  import Dialog from './Dialog.svelte'
+  import Icon from './Icon.svelte'
   import IconBtn from './IconBtn.svelte'
+  import '../../assets/css/secondary.css'
 
   interface Props {
     title: string
@@ -21,6 +22,9 @@
   }
 
   const { title, subtitle, current, tools, onback, onremove, slim = false, class: klass, origin, onclose, children }: Props = $props()
+  const uid = $props.id()
+  const titleId = `${uid}-title`
+  const descId = `${uid}-desc`
   const animated = $derived(!slim || !!origin)
   let open = $state(true)
   let trigger: HTMLElement | null = null
@@ -102,59 +106,55 @@
   }
 </script>
 
-<Dialog.Root bind:open onOpenChangeComplete={(value) => { if (!value) onclose() }}>
-  <Dialog.Portal>
-    <Dialog.Overlay class='dialog-shade' data-anchored={animated || undefined} inert={!open} />
-    <div class={slim ? 'dialog-frame' : 'contents'}>
-      <Dialog.Content
-        class={['desktop-dialog', slim ? 'compact-dialog' : 'picker-dialog', klass]}
-        data-anchored={animated || undefined}
-        preventScroll={!animated}
-        inert={!open}
-        onOpenAutoFocus={focusCategory}
-        onCloseAutoFocus={restoreFocus}
-        onEscapeKeydown={onback
-          ? (event) => {
-            event.preventDefault()
-            onback()
-          }
-          : undefined}
-        {@attach position}
-      >
-        <div class='dialog-header'>
-          {#if onback}
-            <IconBtn icon='rmk:arrow-left' title='Back' onclick={onback} />
-          {/if}
-          <Dialog.Title class='dialog-title'>
-            {#if !slim && !onback}<Icon icon='rmk:keyboard' width={18} />{/if}
-            {title}
-          </Dialog.Title>
-          {#if subtitle}
-            <Dialog.Description class='dialog-subtitle'>
-              <span>{subtitle}</span>
-              {#if current}<span>·</span><span>{current}</span>{/if}
-            </Dialog.Description>
-          {/if}
-          <div class='dialog-tools'>
-            {@render tools?.()}
-            {#if onremove}
-              <button type='button' class='desktop-hover desktop-action' onclick={() => {
-                onremove?.()
-                close()
-              }}>
-                <Icon icon='lucide:minus' width={13} />Remove trigger
-              </button>
-            {/if}
-            <IconBtn icon='rmk:x' title='Close' onclick={close} />
-          </div>
-        </div>
-        <div class='dialog-content'>
-          {@render children(close)}
-        </div>
-      </Dialog.Content>
+<Dialog
+  bind:open
+  frameClass={slim ? 'dialog-frame' : 'contents'}
+  contentClass={['desktop-dialog', slim ? 'compact-dialog' : 'picker-dialog', klass]}
+  anchored={animated}
+  {titleId}
+  descriptionId={subtitle ? descId : undefined}
+  onOpenChangeComplete={(value) => { if (!value) onclose() }}
+  onOpenAutoFocus={focusCategory}
+  onCloseAutoFocus={restoreFocus}
+  onEscapeKeydown={onback
+    ? (event) => {
+      event.preventDefault()
+      onback()
+    }
+    : undefined}
+  attachContent={position}
+>
+  <div class='dialog-header'>
+    {#if onback}
+      <IconBtn icon='rmk:arrow-left' title='Back' onclick={onback} />
+    {/if}
+    <h2 id={titleId} class='dialog-title'>
+      {#if !slim && !onback}<Icon icon='rmk:keyboard' width={18} />{/if}
+      {title}
+    </h2>
+    {#if subtitle}
+      <p id={descId} class='dialog-subtitle'>
+        <span>{subtitle}</span>
+        {#if current}<span>·</span><span>{current}</span>{/if}
+      </p>
+    {/if}
+    <div class='dialog-tools'>
+      {@render tools?.()}
+      {#if onremove}
+        <button type='button' class='desktop-hover desktop-action' onclick={() => {
+          onremove?.()
+          close()
+        }}>
+          <Icon icon='lucide:minus' width={13} />Remove trigger
+        </button>
+      {/if}
+      <IconBtn icon='rmk:x' title='Close' onclick={close} />
     </div>
-  </Dialog.Portal>
-</Dialog.Root>
+  </div>
+  <div class='dialog-content'>
+    {@render children(close)}
+  </div>
+</Dialog>
 
 <style>
   :global([data-picker-origin] > button) {

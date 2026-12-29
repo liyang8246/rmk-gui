@@ -1,14 +1,16 @@
 <script lang='ts'>
   import type { KeyboardBackup } from '../lib/backup'
-  import Icon from '@iconify/svelte'
+  import { invoke, isTauri } from '@tauri-apps/api/core'
+  import { onMount } from 'svelte'
   import BehaviorTimingField from '../components/BehaviorTimingField.svelte'
   import LayoutProjection from '../components/LayoutProjection.svelte'
   import Button from '../components/ui/Button.svelte'
   import ConfirmOverlay from '../components/ui/ConfirmOverlay.svelte'
   import FieldRow from '../components/ui/FieldRow.svelte'
+  import Icon from '../components/ui/Icon.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import ScreenScroll from '../components/ui/ScreenScroll.svelte'
-  import { parseBackup } from '../lib/backup'
+  import { parseBackup, STENO_WARNING } from '../lib/backup'
   import { activeOutput, batteryCells, firmwareVersion, formFactor, outputLabel } from '../lib/device'
   import { renderVariants } from '../lib/layout'
   import { toast } from '../lib/toast.svelte'
@@ -35,42 +37,68 @@
   const activeProfile = $derived(selectedSlot === undefined ? undefined : profiles[selectedSlot])
   const locked = $derived(status?.lockStatus.locked ?? true)
 
-  const bluetoothSession = $derived(deviceStore.connectedKind === 'hid' || deviceStore.connectedKind === 'ble')
+  const activeLinks = $derived(profiles.filter(profile => profile.state === 'Connected').length)
 
   type ProfileChange = { kind: 'pairing' | 'switch' | 'clear', slot: number }
   const progress = { pairing: 'Starting pairing…', switch: 'Switching…', clear: 'Clearing…' }
   let confirming = $state<{ kind: 'reset' } | ProfileChange | null>(null)
   let pending = $state<(ProfileChange & { queued: boolean }) | null>(null)
   let fileInput: HTMLInputElement | undefined
+  let stenoConfirmed = $state(false)
   let pendingBackup = $state.raw<{ fileName: string, backup: KeyboardBackup, notes: string[] } | null>(null)
 
-  function exportConfig() {
-    const currentDevice = keyboardStore.device
-    const config = keyboardStore.config
-    if (!currentDevice || !config) return
-    const payload = {
-      device: { info: currentDevice.info, capabilities: currentDevice.capabilities, layout: currentDevice.layout },
-      config,
+  onMount(() => {
+    if (!caps?.num_split_peripherals || keyboardStore.isDemo) return
+    let timer: ReturnType<typeof setTimeout>
+    let stopped = false
+    async function refresh() {
+      if (!document.hidden) await keyboardStore.refreshPeripherals()
+      if (!stopped) timer = setTimeout(refresh, 10_000)
     }
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
-    )
+    void refresh()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  })
+
+  async function exportConfig() {
+    const currentDevice = keyboardStore.device
+    if (!currentDevice) return
+    const snapshot = await keyboardStore.exportConfig()
+    if (snapshot.isErr()) {
+      toast.error('Export failed', describeKeyboardError(snapshot.error))
+      return
+    }
+    const { info, capabilities, layout } = currentDevice
+    const contents = JSON.stringify({ device: { info, capabilities, layout }, config: snapshot.value }, null, 2)
+    if (isTauri()) {
+      try {
+        const name = await invoke<string>('save_backup', { contents })
+        toast.success(`Saved ${name} in Downloads`)
+      }
+      catch (error) {
+        toast.error('Export failed', String(error))
+      }
+      return
+    }
     const a = document.createElement('a')
-    a.href = url
-    a.download = `${currentDevice.info.product_name.trim() || 'keyboard'}.json`
+    a.href = URL.createObjectURL(new Blob([contents], { type: 'application/json' }))
+    a.download = `${info.product_name.trim() || 'keyboard'}.json`
     a.click()
-    URL.revokeObjectURL(url)
-    toast.success(`Exported ${a.download}`)
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    toast.info(`Downloading ${a.download}`)
   }
 
   async function readBackup(file: File) {
     try {
       const backup = parseBackup(await file.text())
-      const preview = keyboardStore.previewImport(backup)
+      const preview = await keyboardStore.previewImport(backup)
       if (preview.isErr()) {
         toast.error('Cannot restore backup', preview.error)
         return
       }
+      stenoConfirmed = false
       pendingBackup = { fileName: file.name, backup, notes: preview.value }
     }
     catch (e) {
@@ -79,13 +107,13 @@
   }
 
   function applyImport() {
-    const backup = pendingBackup?.backup
+    if (!pendingBackup) return
+    const { backup, notes: confirmedNotes } = pendingBackup
     pendingBackup = null
-    if (!backup) return
     toast.info('Restoring backup…')
-    void keyboardStore.importConfig(backup).match(
+    void keyboardStore.importConfig(backup, confirmedNotes).match(
       notes => notes.length ? toast.info('Backup restored with adjustments', notes.join(' ')) : toast.success('Backup restored'),
-      e => toast.error('Restore failed', describeKeyboardError(e)),
+      e => toast.error('Restore failed', e.type === 'invalid' ? e.cause : `${describeKeyboardError(e)} Some changes may have been applied.`),
     )
   }
 
@@ -100,7 +128,12 @@
   function reboot() {
     void deviceStore.reboot().match(
       () => toast.info('Rebooting…'),
-      e => toast.error(describeKeyboardError(e)),
+      (error) => {
+        if (error.type === 'transport')
+          toast.info('Connection ended during restart', 'Reconnect when the keyboard is ready.')
+        else
+          toast.error(describeKeyboardError(error))
+      },
     )
   }
 
@@ -172,7 +205,7 @@
       <h2>Battery</h2>
       {#each cells as cell, i (cell.label || i)}
         <div class='battery-row'>
-          <span>{cell.label === 'L' ? 'Left' : cell.label === 'R' ? 'Right' : cell.label || 'Keyboard'}</span>
+          <span>{cell.label || 'Keyboard'}</span>
           <div class='h-1.5 overflow-hidden rounded-full bg-muted'>
             <div
               class={['h-full rounded-full', (cell.level ?? 0) > 20
@@ -222,7 +255,7 @@
               class='desktop-hover device-profile-trigger'
               disabled={!!pending}
               onclick={() => {
-                if (bluetoothSession && caps?.max_connections === 1 && !profile.bonded) confirming = { kind: 'switch', slot }
+                if (caps && activeLinks >= caps.max_connections && profile.state !== 'Connected') confirming = { kind: 'switch', slot }
                 else void changeProfile('switch', slot)
               }}
             >
@@ -292,7 +325,11 @@
       <FieldRow label='Restart keyboard'><Button onclick={reboot}>Restart</Button></FieldRow>
       {#if caps?.storage_enabled}
         <FieldRow label='Reset stored settings'>
-          <Button onclick={() => (confirming = { kind: 'reset' })}>Reset</Button>
+          <Button
+            disabled={locked}
+            title={locked ? status?.lockStatus.key_positions.length ? 'Unlock the keyboard first' : 'This keyboard cannot be unlocked' : undefined}
+            onclick={() => (confirming = { kind: 'reset' })}
+          >Reset</Button>
         </FieldRow>
       {/if}
     {/if}
@@ -304,6 +341,7 @@
     destructive
     title='Restore backup?'
     confirmLabel='Restore backup'
+    disabled={pendingBackup.notes.includes(STENO_WARNING) && !stenoConfirmed}
     onconfirm={applyImport}
     onclose={() => (pendingBackup = null)}
   >
@@ -315,6 +353,12 @@
           <li>{note}</li>
         {/each}
       </ul>
+    {/if}
+    {#if pendingBackup.notes.includes(STENO_WARNING)}
+      <label class='mt-2 flex items-center gap-2'>
+        <input type='checkbox' bind:checked={stenoConfirmed} />
+        This keyboard supports Steno
+      </label>
     {/if}
   </ConfirmOverlay>
 {:else if confirming?.kind === 'reset'}
@@ -361,16 +405,14 @@
   {@const { slot } = confirming}
   {@const dongle = slot === caps?.dongle_profile}
   <ConfirmOverlay
-    title={dongle ? 'Switch to an unpaired dongle?' : 'Switch to an unpaired profile?'}
+    title={dongle ? 'Switch to the dongle?' : `Switch to Profile ${slot}?`}
     confirmLabel='Switch profile'
     onconfirm={() => changeProfile('switch', slot)}
     onclose={() => (confirming = null)}
   >
-    This closes the current Bluetooth connection.
-    {#if dongle}
-      Put your RMK dongle into pairing mode, or connect the keyboard over USB.
-    {:else}
-      To continue, pair the new profile in your system settings or connect the keyboard over USB.
+    The keyboard will disconnect a Bluetooth link to make room. You may need to reconnect.
+    {#if !profiles[slot]?.bonded}
+      {dongle ? 'Put your RMK dongle into pairing mode.' : 'Pair the new profile in your system settings.'}
     {/if}
   </ConfirmOverlay>
 {/if}

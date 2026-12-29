@@ -1,6 +1,6 @@
 <script lang='ts'>
-  import Icon from '@iconify/svelte'
   import { aimKey } from '../../lib/key-reflection'
+  import Icon from './Icon.svelte'
 
   interface Props {
     /// Legend drawn on the chip; pass '—' for a key not yet picked.

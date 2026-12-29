@@ -2,8 +2,8 @@
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
   import type { ProfileView } from '../lib/screens.svelte'
   import type { Action, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
-  import { asAction } from '../lib/keycatalog'
-  import { actionName, NO_MODIFIERS } from '../lib/keycode'
+  import { asAction, TAP_HOLD_MODIFIERS } from '../lib/keycatalog'
+  import { actionName, modifierLabel, NO_MODIFIERS, sameKeyAction } from '../lib/keycode'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { basicExtras, pickerLabel, pickerWidth, slotKeys } from '../lib/picker-groups'
   import { screens } from '../lib/screens.svelte'
@@ -44,11 +44,13 @@
   let pair = $derived({ target, binding, tap: tapHold?.[0], hold: tapHold?.[1], profile: tapHold?.[2] ?? DEFAULT_PROFILE })
   const { tap, hold, profile } = $derived(pair)
   const selected = $derived(slot === 'tap' ? tap : hold)
-  const current = $derived(!showCurrent || selected === undefined ? undefined : JSON.stringify(selected === 'No' ? 'No' : { Single: selected }))
+  const current = $derived<KeyAction | undefined>(!showCurrent || selected === undefined ? undefined : (selected === 'No' ? 'No' : { Single: selected }))
   const profiles = $derived.by(() => {
-    const ids = [...keyboardStore.tapHoldProfileIds]
-    if (profile !== DEFAULT_PROFILE && !ids.includes(profile)) ids.push(profile)
-    return ids.map(id => ({ value: String(id), label: `Profile ${id}` }))
+    const ids = keyboardStore.tapHoldProfileIds
+    const items = ids.map(id => ({ value: String(id), label: `Profile ${id}` }))
+    if (profile !== DEFAULT_PROFILE && !ids.includes(profile))
+      items.push({ value: String(profile), label: `Profile ${profile} (unverified)` })
+    return items
   })
 
   function chooseProfile(next: string) {
@@ -70,11 +72,21 @@
       : asAction(e.action) !== null),
   })).filter(group => group.entries.length > 0))
   const shown = $derived.by(() => {
-    if (query) return validGroups
+    if (query) {
+      if (kind !== 'tap-hold') return validGroups
+      const entries = TAP_HOLD_MODIFIERS.filter(e => e.title?.toLowerCase().includes(query) || e.id.toLowerCase().includes(query))
+      return entries.length ? [{ name: 'Modifier actions', entries }, ...validGroups] : validGroups
+    }
     if (kind === 'modifiers') {
       return [...basicExtras(validGroups), ...validGroups.filter(g => g.name !== 'Basic' && g.name !== 'Other')]
     }
-    return slotKeys(validGroups, slot === 'hold')
+    const rows = slotKeys(validGroups, slot === 'hold')
+    const modifiers = rows.find(row => row.name === 'Modifiers')
+    if (modifiers) {
+      rows.push({ name: 'HID modifier keys', entries: modifiers.entries })
+      modifiers.entries = TAP_HOLD_MODIFIERS
+    }
+    return rows
   })
 
   function lines(row: CatalogGroup) {
@@ -87,11 +99,16 @@
 
   function slotName(action: Action) {
     if (typeof action === 'object' && 'LayerOn' in action) return `Layer ${action.LayerOn}`
+    if (typeof action === 'object' && 'Modifier' in action) return `Mod(${modifierLabel(action.Modifier)})`
     return actionName(action)
   }
 
+  function modifiedKey(code: HidKeyCode): KeyAction {
+    return { Single: { KeyWithModifier: [code, { ...mods }] } }
+  }
+
   function pickHid(code: HidKeyCode) {
-    if (armed) onpick({ Single: { KeyWithModifier: [code, { ...mods }] } })
+    if (armed) onpick(modifiedKey(code))
   }
 
   function pick(entry: CatalogEntry) {
@@ -120,7 +137,7 @@
         highlight={query}
         current={kind === 'modifiers'
           ? currentHid !== undefined && entry.hid === currentHid
-          : current !== undefined && current === JSON.stringify(entry.action)}
+          : current !== undefined && sameKeyAction(current, entry.action)}
         height={kind === 'tap-hold' ? 28 : 32}
         width={modifier ? 59 : pickerWidth(label)}
         action={entry.action}
@@ -140,7 +157,7 @@
         <LayerPicker entries={row.entries} {current} momentary onpick={pick} />
       {:else if !query && (row.name === 'Layer' || row.name === 'Other layer actions')}
         <LayerPicker entries={row.entries} {current} onpick={pick} />
-      {:else if !query && row.name === 'Modifiers'}
+      {:else if !query && (row.name === 'Modifiers' || row.name === 'HID modifier keys')}
         {#each ['Left', 'Right'] as side (side)}
           <div class='modifier-row'>
             <span class='modifier-side'>{side}</span>
@@ -193,7 +210,7 @@
 
   {#if kind === 'modifiers' && armed && !query}
     <h3 class='modifier-caption'>Key</h3>
-    <KeyboardBasic onpick={pickHid} current={currentHid} />
+    <KeyboardBasic onpick={pickHid} current={currentHid} dragAction={modifiedKey} />
   {/if}
   {#if kind === 'tap-hold' && !query}
     {#if slot === 'hold'}

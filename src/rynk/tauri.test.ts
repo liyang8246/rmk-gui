@@ -76,3 +76,16 @@ it('delivers queued bytes before disconnect to readers waiting together', async 
   channel.onmessage([])
   await expect(packets).resolves.toEqual([new Uint8Array([2, 11, 0]), new Uint8Array([2, 12, 0]), new Uint8Array()])
 })
+
+it('sends raw binary frames and accepts binary ArrayBuffer channel payloads', async () => {
+  const link = new TauriByteLink('bin', 'keyboard')
+  const frame = new Uint8Array([2, 1, 0])
+  await link.send(frame)
+  expect(invoke).toHaveBeenCalledWith('rynk_send', frame, { headers: { 'x-rynk-session': 'bin' } })
+
+  const pending = link.recv()
+  await Promise.resolve()
+  const buf = new Uint8Array([4, 9, 0]).buffer
+  ;(windows[0]!.channel as unknown as { onmessage: (d: ArrayBuffer) => void }).onmessage(buf)
+  await expect(pending).resolves.toEqual(new Uint8Array([4, 9, 0]))
+})

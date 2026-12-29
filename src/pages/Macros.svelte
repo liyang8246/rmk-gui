@@ -1,12 +1,13 @@
 <script lang='ts'>
   import type { MacroStep, StepKind } from '../lib/macro-editor'
   import type { KeyAction } from '../rynk'
-  import Icon from '@iconify/svelte'
   import { tick } from 'svelte'
   import { flip } from 'svelte/animate'
   import { prefersReducedMotion } from 'svelte/motion'
   import PickerOverlay from '../components/PickerOverlay.svelte'
+  import Button from '../components/ui/Button.svelte'
   import EmptyCard from '../components/ui/EmptyCard.svelte'
+  import Icon from '../components/ui/Icon.svelte'
   import IconBtn from '../components/ui/IconBtn.svelte'
   import KeyChip from '../components/ui/KeyChip.svelte'
   import NewRule from '../components/ui/NewRule.svelte'
@@ -29,8 +30,9 @@
     { kind: 'pause', label: 'Wait for release' },
   ] as const satisfies readonly { kind: StepKind, label: string }[]
 
-  let picking = $state<{ slot: number, at: number } | null>(null)
+  let picking = $state<{ slot: number, at: number, append?: 'tap' | 'press' | 'release' } | null>(null)
   let draft = $state<number | null>(null)
+  const textDrafts = $state<Record<number, { value: string, saving: boolean } | undefined>>({})
   let dragging = $state<{ slot: number, from: number } | null>(null)
   let dropAt = $state<number | null>(null)
 
@@ -42,6 +44,7 @@
   const rules = $derived(ruleSlots(slots, draft, steps => !steps.length))
   const used = $derived(demo ? rules.used : keyboardStore.macroBytes)
   const locked = $derived(!caps?.macros_writable)
+  const full = $derived(!demo && used >= space)
 
   function update(slot: number, steps: MacroStep[]) {
     return keyboardStore.setMacro(slot, fromSteps(steps)).orTee(e => toast.error(describeKeyboardError(e)))
@@ -50,23 +53,47 @@
   function remove(slot: number) {
     const steps = slots[slot]
     if (draft === slot) draft = null
+    delete textDrafts[slot]
     if (!steps || steps.length === 0) return
     void update(slot, []).andTee(() => toast.success(`Deleted macro ${slot}`))
   }
 
   function addStep(slot: number, kind: StepKind) {
-    const step: MacroStep = kind === 'text'
-      ? { kind, value: 'text' }
-      : kind === 'delay'
-      ? { kind, ms: 100 }
-      : kind === 'pause'
-      ? { kind }
-      : { kind, action: { Key: { Hid: 'A' } } }
-    update(slot, [...(slots[slot] ?? []), step])
+    if (kind === 'text') {
+      textDrafts[slot] = { value: '', saving: false }
+      return
+    }
+    const steps = slots[slot] ?? []
+    if (kind === 'tap' || kind === 'press' || kind === 'release') {
+      picking = { slot, at: steps.length, append: kind }
+      return
+    }
+    update(slot, [...steps, kind === 'delay' ? { kind, ms: 100 } : { kind }])
+  }
+
+  async function appendText(slot: number) {
+    const pending = textDrafts[slot]
+    if (!pending?.value || pending.saving) return
+    pending.saving = true
+    const steps = slots[slot] ?? []
+    const result = await update(slot, [...steps, { kind: 'text', value: pending.value }])
+    pending.saving = false
+    if (result.isOk() && textDrafts[slot] === pending) delete textDrafts[slot]
   }
 
   function replaceStep(slot: number, at: number, step: MacroStep) {
     return update(slot, (slots[slot] ?? []).map((s, i) => (i === at ? step : s)))
+  }
+
+  function changeDelay(slot: number, at: number, input: HTMLInputElement, saved: number) {
+    const ms = input.valueAsNumber
+    if (!input.validity.valid || Number.isNaN(ms)) {
+      input.value = String(saved)
+      return
+    }
+    void replaceStep(slot, at, { kind: 'delay', ms }).orTee(() => {
+      input.value = String(saved)
+    })
   }
 
   function changeText(slot: number, at: number, input: HTMLInputElement) {
@@ -136,6 +163,10 @@
     const target = picking
     const action = asAction(pick)
     if (!target || action === null || (typeof action === 'object' && 'TriggerMacro' in action)) return
+    if (target.append) {
+      update(target.slot, [...(slots[target.slot] ?? []), { kind: target.append, action }])
+      return
+    }
     const step = slots[target.slot]?.[target.at]
     if (step && 'action' in step) replaceStep(target.slot, target.at, { ...step, action })
   }
@@ -145,11 +176,14 @@
 <ScreenScroll title='Macros' count={space ? `${used} / ${space} ${demo ? 'slots' : 'bytes'}` : undefined}>
   {#snippet actions()}
     {#if space > 0}
+      {#if caps?.ble_enabled && !locked && (full || rules.firstFree < 0)}
+        <IconBtn icon='rmk:refresh-cw' title='Refresh macros' onclick={() => void keyboardStore.refreshMacros().mapErr(e => toast.error(describeKeyboardError(e)))} />
+      {/if}
       <NewRule
         label='New macro'
         firstFree={rules.firstFree}
-        disabled={locked}
-        title={locked ? 'Macros are read-only on this keyboard' : undefined}
+        disabled={locked || full}
+        title={locked ? 'Macros are read-only on this keyboard' : full ? 'Macro memory is full' : undefined}
         bind:draft
       />
     {/if}
@@ -165,6 +199,7 @@
     <div class='rule-list'>
       {#each rules.visible as entry (entry.slot)}
         {@const steps = entry.item}
+        {@const textDraft = textDrafts[entry.slot]}
         {@const keys = stepKeys(steps)}
         <SlotCard
           label='Macro {entry.slot}'
@@ -234,7 +269,7 @@
                   </button>
                   <span class='w-4.5 text-right text-xs text-muted-foreground'>{i + 1}</span>
                   <span class='macro-step-kind'>
-                    {STEP_KINDS.find(k => k.kind === step.kind)?.label}
+                    {step.kind === 'control' ? 'Character' : STEP_KINDS.find(k => k.kind === step.kind)?.label}
                   </span>
 
                   {#if step.kind === 'text'}
@@ -250,6 +285,8 @@
                       />
                       <span id='macro-error-{entry.slot}-{i}' role='alert'>Not saved. {MACRO_TEXT_HINT}</span>
                     </div>
+                  {:else if step.kind === 'control'}
+                    <span>{step.code === 10 ? 'Enter' : step.code === 9 ? 'Tab' : `ASCII ${step.code}`}</span>
                   {:else if step.kind === 'delay'}
                     <input class='desktop-number'
                            type='number'
@@ -258,7 +295,7 @@
                            aria-label='Delay for step {i + 1}'
                            disabled={locked}
                            value={step.ms}
-                           onchange={e => replaceStep(entry.slot, i, { kind: 'delay', ms: e.currentTarget.valueAsNumber || 0 })}
+                           onchange={e => changeDelay(entry.slot, i, e.currentTarget, step.ms)}
                     />
                     <span class='text-xs text-muted-foreground'>ms</span>
                   {:else if step.kind !== 'pause'}
@@ -289,7 +326,25 @@
           {/if}
 
           <div class='rule-add'>
-            {#if !locked && (demo || used < space)}
+            {#if textDraft}
+              <div class='macro-text-field'>
+                <input
+                  class='macro-text'
+                  aria-label='New text for Macro {entry.slot}'
+                  pattern='[\x00-\x7f]*'
+                  {@attach node => node.focus()}
+                  bind:value={textDraft.value}
+                  disabled={textDraft.saving}
+                  onkeydown={(e) => {
+                    if (e.key === 'Escape') delete textDrafts[entry.slot]
+                    if (e.key === 'Enter' && !e.isComposing) void appendText(entry.slot)
+                  }}
+                />
+                <span role='alert'>Not saved. {MACRO_TEXT_HINT}</span>
+              </div>
+              <Button disabled={!textDraft.value || textDraft.saving} onclick={() => appendText(entry.slot)}>Add text</Button>
+              <IconBtn icon='rmk:x' title='Cancel text step' disabled={textDraft.saving} onclick={() => (textDrafts[entry.slot] = undefined)} />
+            {:else if !locked && !full}
               <Select
                 label='Add step to Macro {entry.slot}'
                 placeholder='Add step'
@@ -316,7 +371,7 @@
     {caps}
     target={picking}
     macroOnly
-    title='Change step key'
+    title={picking.append ? 'Choose step key' : 'Change step key'}
     binding={step && 'action' in step ? { Single: step.action } : undefined}
     onpick={pickKey}
     subtitle='Macro {picking.slot} · Step {picking.at + 1}'

@@ -1,10 +1,10 @@
 <script lang='ts'>
   import type { KeyAction } from '../rynk'
-  import Icon from '@iconify/svelte'
   import { keyActionText } from '../lib/keycode'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
   import PickerOverlay from './PickerOverlay.svelte'
+  import Icon from './ui/Icon.svelte'
 
   interface Props {
     encoder: number
@@ -23,14 +23,9 @@
   function assign(picked: KeyAction): false {
     const current = action
     if (!current) return false
-    const filled = direction
-    void keyboardStore
-      .setEncoder(encoder, layer, { ...current, [filled]: picked })
-      .match(
-        // Flip to the other direction so CW then CCW is two picks, not four clicks.
-        () => { if (filled === 'clockwise') direction = 'counter_clockwise' },
-        e => toast.error(describeKeyboardError(e)),
-      )
+    const result = keyboardStore.setEncoder(encoder, layer, { ...current, [direction]: picked })
+    if (direction === 'clockwise') direction = 'counter_clockwise'
+    void result.orTee(e => toast.error(describeKeyboardError(e)))
     return false
   }
 

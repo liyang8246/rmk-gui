@@ -1,5 +1,4 @@
 import type { Action, HidKeyCode, KeyAction, KeyCode, ModifierCombination } from '../rynk'
-import { match, P } from 'ts-pattern'
 
 /// How a keycode reads on a keycap and in the picker: a short label, plus an
 /// optional qualifier that separates codes sharing one label. Both keyboard-page
@@ -105,7 +104,7 @@ const LEGEND: Partial<Record<HidKeyCode, readonly [string, string?, string?]>> =
   MediaStop: ['Stop', 'media'],
   MediaFastForward: ['FFwd'],
   MediaRewind: ['Rew'],
-  MediaSelect: ['Media'],
+  MediaSelect: ['Record'],
   MediaEject: ['Eject'],
   BrightnessUp: ['Bright +'],
   BrightnessDown: ['Bright \u2212'],
@@ -161,14 +160,28 @@ export interface HidLegend {
   long?: string
 }
 
+const hidLegendCache = new Map<HidKeyCode, HidLegend>()
+
 export function hidLegend(code: HidKeyCode): HidLegend {
+  const cached = hidLegendCache.get(code)
+  if (cached) return cached
   const known = LEGEND[code]
-  if (known) return { label: known[0], qualifier: known[1], long: known[2] }
-  const intl = INTERNATIONAL.exec(code)
-  if (intl) return { label: `Intl ${intl[1]}`, qualifier: 'intl' }
-  const lang = LANGUAGE.exec(code)
-  if (lang) return { label: `Lang ${lang[1]}`, qualifier: 'intl' }
-  return { label: code }
+  let res: HidLegend
+  if (known) {
+    res = { label: known[0], qualifier: known[1], long: known[2] }
+  }
+  else {
+    const intl = INTERNATIONAL.exec(code)
+    if (intl) {
+      res = { label: `Intl ${intl[1]}`, qualifier: 'intl' }
+    }
+    else {
+      const lang = LANGUAGE.exec(code)
+      res = lang ? { label: `Lang ${lang[1]}`, qualifier: 'intl' } : { label: code }
+    }
+  }
+  hidLegendCache.set(code, res)
+  return res
 }
 
 /// Firmware action names are one CamelCase token — `CapsWordToggle` — which a
@@ -197,16 +210,7 @@ export const MOD_FLAGS = [
   ['right_gui', 'RG', 'Right GUI'],
 ] as const satisfies readonly (readonly [keyof ModifierCombination, string, string])[]
 
-export const NO_MODIFIERS: ModifierCombination = {
-  left_ctrl: false,
-  left_shift: false,
-  left_alt: false,
-  left_gui: false,
-  right_ctrl: false,
-  right_shift: false,
-  right_alt: false,
-  right_gui: false,
-}
+export { NO_MODIFIERS, sameAction, sameKeyAction } from './action-eq'
 
 export function modifierLabel(mods: ModifierCombination): string {
   const on = MOD_FLAGS.filter(([flag]) => mods[flag]).map(([, name]) => name)
@@ -230,7 +234,7 @@ export function hidName(code: HidKeyCode): string {
   if (qualifier === 'click') return `Mouse ${label.replace('Btn', 'Button').replace('Fwd', 'Forward')} click`
   if (code === 'AudioVolUp') return 'Volume Up'
   if (code === 'AudioVolDown') return 'Volume Down'
-  if (/^Kc\d$/.test(code)) return label
+  if (code === 'MediaSelect' || /^Kc\d$/.test(code)) return label
   return humanize(code)
 }
 
@@ -240,31 +244,29 @@ export function keyCodeLabel(code: KeyCode): string {
 }
 
 export function actionLabel(action: Action): string {
-  if (typeof action === 'object' && 'Key' in action) return keyCodeLabel(action.Key)
-
-  return match(action)
-    .with('No', () => '✕')
-    .with({ Modifier: P.select() }, modifierLabel)
-    .with({ KeyWithModifier: P.select() }, ([code, mods]) => `${modifierLabel(mods)}+${hidText(code)}`)
-    .with({ LayerOn: P.select() }, l => `MO ${l}`)
-    .with({ LayerOnWithModifier: P.select() }, ([l, mods]) => `MO ${l}+${modifierLabel(mods)}`)
-    .with({ LayerOff: P.select() }, l => `LOFF ${l}`)
-    .with({ LayerToggle: P.select() }, l => `TG ${l}`)
-    .with({ DefaultLayer: P.select() }, l => `DF ${l}`)
-    .with({ LayerToggleOnly: P.select() }, l => `TO ${l}`)
-    .with('TriLayerLower', () => 'TriLower')
-    .with('TriLayerUpper', () => 'TriUpper')
-    .with({ TriggerMacro: P.select() }, m => `Macro ${m}`)
-    .with({ OneShotLayer: P.select() }, l => `OSL ${l}`)
-    .with({ OneShotModifier: P.select() }, m => `OSM ${modifierLabel(m)}`)
-    .with({ OneShotKey: P.select() }, k => `OSK ${hidText(k)}`)
-    .with({ Light: P.select() }, l => l)
-    .with({ KeyboardControl: P.select() }, k => k)
-    .with({ Special: P.select() }, s => s)
-    .with({ User: P.select() }, u => `User ${u}`)
-    .with({ PersistentDefaultLayer: P.select() }, l => `PDF ${l}`)
-    .with({ Steno: P.select() }, s => `Steno ${s}`)
-    .exhaustive()
+  if (action === 'No') return '✕'
+  if (action === 'TriLayerLower') return 'TriLower'
+  if (action === 'TriLayerUpper') return 'TriUpper'
+  if ('Key' in action) return keyCodeLabel(action.Key)
+  if ('Modifier' in action) return modifierLabel(action.Modifier)
+  if ('KeyWithModifier' in action) return `${modifierLabel(action.KeyWithModifier[1])}+${hidText(action.KeyWithModifier[0])}`
+  if ('LayerOn' in action) return `MO ${action.LayerOn}`
+  if ('LayerOnWithModifier' in action) return `MO ${action.LayerOnWithModifier[0]}+${modifierLabel(action.LayerOnWithModifier[1])}`
+  if ('LayerOff' in action) return `LOFF ${action.LayerOff}`
+  if ('LayerToggle' in action) return `TG ${action.LayerToggle}`
+  if ('DefaultLayer' in action) return `DF ${action.DefaultLayer}`
+  if ('LayerToggleOnly' in action) return `TO ${action.LayerToggleOnly}`
+  if ('TriggerMacro' in action) return `Macro ${action.TriggerMacro}`
+  if ('OneShotLayer' in action) return `OSL ${action.OneShotLayer}`
+  if ('OneShotModifier' in action) return `OSM ${modifierLabel(action.OneShotModifier)}`
+  if ('OneShotKey' in action) return `OSK ${hidText(action.OneShotKey)}`
+  if ('Light' in action) return action.Light
+  if ('KeyboardControl' in action) return action.KeyboardControl
+  if ('Special' in action) return action.Special
+  if ('User' in action) return `User ${action.User}`
+  if ('PersistentDefaultLayer' in action) return `PDF ${action.PersistentDefaultLayer}`
+  if ('Steno' in action) return `Steno ${action.Steno}`
+  return action satisfies never
 }
 
 export interface KeyLabel {
@@ -274,15 +276,13 @@ export interface KeyLabel {
 }
 
 export function keyActionLabel(action: KeyAction): KeyLabel {
-  if (typeof action === 'object' && 'Single' in action) return { main: actionLabel(action.Single) }
-
   if (action === 'No') return { main: '✕' }
   if (action === 'Transparent') return { main: '▽' }
-  return match(action)
-    .with({ Tap: P.select() }, a => ({ main: actionLabel(a), sub: 'tap' }))
-    .with({ TapHold: P.select() }, ([tap, hold]) => ({ main: actionLabel(tap), sub: actionLabel(hold) }))
-    .with({ Morse: P.select() }, m => ({ main: `Morse ${m}`, sub: 'morse' }))
-    .exhaustive()
+  if ('Single' in action) return { main: actionLabel(action.Single) }
+  if ('Tap' in action) return { main: actionLabel(action.Tap), sub: 'tap' }
+  if ('TapHold' in action) return { main: actionLabel(action.TapHold[0]), sub: actionLabel(action.TapHold[1]) }
+  if ('Morse' in action) return { main: `Morse ${action.Morse}`, sub: 'morse' }
+  return action satisfies never
 }
 
 function modifierNames(mods: ModifierCombination) {

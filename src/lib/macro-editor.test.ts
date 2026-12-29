@@ -8,6 +8,11 @@ describe('native macro editor', () => {
     expect(fromSteps(toSteps(ops))).toEqual(ops)
     expect(validateMacro(ops)).toBeNull()
   })
+  it('keeps Enter separate from the editable text on either side', () => {
+    const steps = toSteps([{ Char: 65 }, { Char: 10 }, { Char: 66 }])
+    steps[0] = { kind: 'text', value: 'X' }
+    expect(fromSteps(steps)).toEqual([{ Char: 88 }, { Char: 10 }, { Char: 66 }])
+  })
   it('rejects invalid content', () => {
     expect(validateMacro(fromSteps([{ kind: 'text', value: '你好' }]))).not.toBeNull()
     expect(validateMacro(['PauseForRelease', 'PauseForRelease'])).not.toBeNull()

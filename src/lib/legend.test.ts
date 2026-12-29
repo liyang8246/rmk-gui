@@ -1,4 +1,4 @@
-import type { DeviceCapabilities, KeyAction } from '../rynk'
+import type { Action, DeviceCapabilities, KeyAction } from '../rynk'
 import { describe, expect, it } from 'vitest'
 import { NO_MODIFIERS } from './keycode'
 import { capLegend, pickerBindingLabel, pickerIcon, ruleLegend } from './legend'
@@ -52,6 +52,15 @@ describe('capLegend', () => {
       expect(pickerBindingLabel(action)).toBe(`${side === 'L' ? 'Left' : 'Right'} ${code.slice(1)} · Hold K`)
     },
   )
+
+  it('preserves layer modifiers and both sides of a modified tap-hold', () => {
+    const mods = { ...NO_MODIFIERS, left_shift: true, left_gui: true }
+    const layer: Action = { LayerOnWithModifier: [1, mods] }
+    const chord: Action = { KeyWithModifier: ['A', mods] }
+    expect(capLegend({ Single: layer }).tag).toBe('+ LSG')
+    expect(capLegend({ Tap: chord }).tag).toContain('LSG')
+    expect(capLegend({ TapHold: [chord, layer, 255] }).tag).toContain('LSG · Hold MO 1 + LSG')
+  })
 
   it('keeps the modifier count when both hands overflow the legend', () => {
     const all = {
