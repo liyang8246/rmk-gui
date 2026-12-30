@@ -203,9 +203,8 @@ it('loads native macro slots and respects read-only firmware', async () => {
 
 it('polls the matrix state on demand', async () => {
   const read = keyboardStore.openMatrixTester()
-  const result = await read('Start')
-  expect(result._unsafeUnwrap()?.pressed.pressed_bitmap.every(b => b === 0)).toBe(true)
-  await read('Stop')
+  const result = await read()
+  expect(result._unsafeUnwrap()?.pressed_bitmap.every(b => b === 0)).toBe(true)
 })
 
 it('keeps the lock gate open on the insecure fixture', async () => {

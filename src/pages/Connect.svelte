@@ -36,11 +36,11 @@
   interface Props {
     trigger?: HTMLButtonElement
     onback?: () => void
-    ondemo?: () => void
+    preload?: () => void
     variant?: Variant
   }
 
-  const { trigger, onback, ondemo, variant }: Props = $props()
+  const { trigger, onback, preload, variant }: Props = $props()
   const switchTitleId = $props.id()
   let open = $state(true)
 
@@ -79,14 +79,9 @@
   const busy = $derived(keyboardStore.connection?.phase === 'connecting' || deviceStore.connecting !== null)
 
   function startDemo() {
-    ondemo?.()
+    preload?.()
     screens.go('keymap')
     keyboardStore.startDemo()
-  }
-
-  function selectMethod(next: ConnectionMethod) {
-    deviceStore.method = next
-    void deviceStore.scan()
   }
 
   function anchor(panel: HTMLElement) {
@@ -114,7 +109,7 @@
       items={METHODS}
       value={method}
       disabled={busy}
-      onchange={selectMethod}
+      onchange={next => deviceStore.selectMethod(next)}
     />
     <button
       type='button'
@@ -238,7 +233,7 @@
     {/if}
   </div>
 
-  <div class='connect-actions'>
+  <div class='connect-actions' role='presentation' onfocusin={preload} onpointerenter={preload}>
     {#if trigger}
       <Button disabled={busy} onclick={() => deviceStore.disconnect()}>
         {keyboardStore.isDemo ? 'Exit demo' : 'Disconnect'}
@@ -267,8 +262,7 @@
     overlayClass='dialog-shade switch-shade'
     contentClass='desktop-dialog device-switcher'
     titleId={switchTitleId}
-    onOpenChangeComplete={(value) => { if (!value) onback?.() }}
-    onCloseAutoFocus={event => event.preventDefault()}
+    onclose={onback}
     attachContent={anchor}
   >
     <div class='dialog-header'>
@@ -284,22 +278,18 @@
 {/snippet}
 
 {#if trigger}
-  {#if switcher.current}
-    {@render switcherDialog(switcher.current)}
-  {:else}
-    {#await switcher.load() then parts}
-      {@render switcherDialog(parts)}
-    {:catch}
-      <div class='
-        absolute inset-0 z-50 flex items-center justify-center gap-3
-        desktop-backplate
-      ' role='alert'>
-        Could not load the keyboard list.
-        <Button onclick={onback}>Back to workspace</Button>
-        <Button onclick={() => location.reload()}>Reload</Button>
-      </div>
-    {/await}
-  {/if}
+  {#await switcher() then parts}
+    {@render switcherDialog(parts)}
+  {:catch}
+    <div class='
+      absolute inset-0 z-50 flex items-center justify-center gap-3
+      desktop-backplate
+    ' role='alert'>
+      Could not load the keyboard list.
+      <Button onclick={onback}>Back to workspace</Button>
+      <Button onclick={() => location.reload()}>Reload</Button>
+    </div>
+  {/await}
 {:else}
   <div class='connect-shell desktop-shell' data-tauri-drag-region={macTitlebar}>
     <section class='connect-page desktop-pane' data-tauri-drag-region={macTitlebar}>

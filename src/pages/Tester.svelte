@@ -20,15 +20,14 @@
 
   let unlocking = $state(false)
   let matrix = $state.raw<MatrixState | null>(null)
-  let captureHint = $state<'snapshot' | 'busy' | null>(null)
+  let busy = $state(false)
   let restart = () => {}
-  /// Cells seen pressed since the page opened, so a flaky switch leaves a trace.
   const seen = new SvelteSet<string>()
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const status = $derived(keyboardStore.status)
   const locked = $derived(!keyboardStore.isDemo && (status?.lockStatus.locked ?? true))
-  /// Permanently locked firmware has no challenge to hold, so no way in.
+  // A permanently locked device has no challenge.
   const lockable = $derived((status?.lockStatus.key_positions.length ?? 0) > 0)
   const { variant }: { variant?: Variant } = $props()
   const visible = $derived(new Set(variant?.keys.map(k => `${k.row},${k.col}`)))
@@ -47,6 +46,7 @@
     if (locked || event.isComposing || event.defaultPrevented || workspaceBlocked()) return
     if (event.code === 'Tab') {
       // The first Tab lands on the test surface. A second Tab reaches the controls.
+      if (event.repeat && event.target === testTitle) return event.preventDefault()
       if (!keyboardNavigation && !event.shiftKey) {
         event.preventDefault()
         testTitle.focus()
@@ -75,52 +75,44 @@
   }
 
   function pollWhileUnlocked() {
+    // Keep capturing test presses when another tab has focus.
     if (keyboardStore.isDemo || locked || !caps) return
-    const { num_rows: rows, num_cols: cols } = caps
     const read = keyboardStore.openMatrixTester()
-    let lastTested: MatrixState | null = null
     let request = 0
     let timer: ReturnType<typeof setTimeout>
 
-    async function poll(mode: 'Start' | 'Sample') {
+    async function poll() {
       const current = ++request
-      const result = await read(mode)
+      const result = await read()
       if (current !== request) return
       if (result.isErr()) {
-        const error = result.error
-        if (error.type === 'rynk' && error.code === 'Busy') captureHint = 'busy'
-        timer = setTimeout(() => void poll('Start'), POLL_MS * 8)
+        busy = result.error.type === 'rynk' && result.error.code === 'Busy'
+        timer = setTimeout(poll, POLL_MS * 8)
         return
       }
-
-      const state = result.value
-      if (!state) return
-      const changed = !sameMatrix(matrix, state.pressed)
-      if (changed) matrix = state.pressed
-      captureHint = state.tested ? null : 'snapshot'
-      // Firmware can report a brief tap without changing the live bitmap.
-      if (mode === 'Start' || (state.tested ? !sameMatrix(lastTested, state.tested) : changed)) {
-        const tested = state.tested ? pressedCells(state.tested, rows, cols) : pressed
-        for (const cell of tested) {
+      if (!result.value) return
+      busy = false
+      if (!sameMatrix(matrix, result.value)) {
+        matrix = result.value
+        for (const cell of pressed) {
           if (visible.has(cell)) seen.add(cell)
         }
-        lastTested = state.tested
       }
-      timer = setTimeout(() => void poll('Sample'), POLL_MS)
+      timer = setTimeout(poll, POLL_MS)
     }
 
     restart = () => {
       clearTimeout(timer)
-      void poll('Start')
+      matrix = null
+      void poll()
     }
-    void poll('Start')
+    void poll()
     return () => {
       request++
       clearTimeout(timer)
       restart = () => {}
       matrix = null
-      captureHint = null
-      void read('Stop')
+      busy = false
     }
   }
 </script>
@@ -186,9 +178,9 @@
       <span class='inline-flex items-center gap-1.5'><i class='
         size-[5px] rounded-full bg-brand
       '></i>Tested</span>
-      {#if captureHint}
+      {#if matrix || busy}
         <span class='text-muted-foreground' role='status'>
-          {captureHint === 'busy' ? 'Key test busy on another connection' : 'Hold each key to mark'}
+          {busy ? 'Key test busy on another connection' : 'Hold each key to mark'}
         </span>
       {/if}
       {#if !keyboardStore.isDemo}
@@ -213,12 +205,7 @@
 </div>
 
 {#if unlocking}
-  {#if unlockDialog.current}
-    {@const UnlockDialog = unlockDialog.current}
+  {#await unlockDialog() then UnlockDialog}
     <UnlockDialog onclose={() => (unlocking = false)} />
-  {:else}
-    {#await unlockDialog.load() then UnlockDialog}
-      <UnlockDialog onclose={() => (unlocking = false)} />
-    {/await}
-  {/if}
+  {/await}
 {/if}

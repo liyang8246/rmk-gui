@@ -14,7 +14,7 @@ const { discover, requestHid, keycodeTables, resetStore, initStore, reboot, noti
 }))
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false }))
-vi.mock('../lib/toast.svelte', () => ({ toast: { error: notify } }))
+vi.mock('../lib/toast.svelte', () => ({ toast: { error: notify, warning: notify } }))
 vi.mock('../rynk', () => ({
   discover,
   keycodeTables,
@@ -63,7 +63,42 @@ it('respects an explicit opt-in to automatic connection after disconnecting', as
   expect(localStorage.removeItem).toHaveBeenCalledWith('rmk-stay-disconnected')
 })
 
+it.each([false, true])('keeps the session while macro text is pending (saving %s)', async (saving) => {
+  const replacement = row('usb', 'other')
+  const store = await listed([replacement])
+  const { screens } = await import('../lib/screens.svelte')
+  screens.macroText[1] = { value: 'pending', saving }
+  await store.connect(replacement)
+  await store.pick('hid')
+  await store.disconnect()
+  expect(replacement.connect).not.toHaveBeenCalled()
+  expect(requestHid).not.toHaveBeenCalled()
+  expect(resetStore).not.toHaveBeenCalled()
+  expect(notify).toHaveBeenCalledWith(expect.stringMatching(saving ? /finish saving/i : /cancel.*text step/i))
+  expect(screens.canLeaveKeyboard('after-writes')).toBe(saving)
+})
+
 describe('picker startup', () => {
+  it('respects a Bluetooth selection made during USB discovery', async () => {
+    const { deviceStore } = await import('./devices.svelte')
+    const { keyboardStore } = await import('./keyboard')
+    const previous = keyboardStore.connection
+    const usb = row('usb', 'only')
+    discover.mockResolvedValue([usb])
+    try {
+      Object.assign(keyboardStore, { connection: null })
+      const startup = deviceStore.boot()
+      deviceStore.selectMethod('ble')
+      await startup
+      expect(discover).toHaveBeenCalledOnce()
+      expect(deviceStore.method).toBe('ble')
+      expect(usb.connect).not.toHaveBeenCalled()
+    }
+    finally {
+      Object.assign(keyboardStore, { connection: previous })
+    }
+  })
+
   it('loads keycodes while opening a selected device and reuses them in the workspace', async () => {
     let finish!: (device: ConnectedDevice) => void
     const opening = new Promise<ConnectedDevice>((resolve) => {

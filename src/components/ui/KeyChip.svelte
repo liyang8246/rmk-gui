@@ -3,9 +3,7 @@
   import Icon from './Icon.svelte'
 
   interface Props {
-    /// Legend drawn on the chip; pass '—' for a key not yet picked.
     label: string
-    /// Brand outline for the chip holding the item's result (its output).
     emphasis?: boolean
     title?: string
     description?: string
@@ -16,7 +14,6 @@
     disabled?: boolean
     readonly?: boolean
     onclick?: () => void
-    /// When set, a small × appears on hover to remove the chip in place.
     onremove?: () => void
     removeTitle?: string
   }

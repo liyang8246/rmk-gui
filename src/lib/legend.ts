@@ -3,20 +3,17 @@ import type { KeyIcon } from './icons'
 import { actionLabel, actionName, hidLabel, hidLegend, humanize, keyActionText, MOD_FLAGS, modifierLabel } from './keycode'
 import { wirelessKey } from './wireless-keys'
 
-/// Which of the design's keycap tints a binding wears. `base` is a plain key.
 export type Tint = 'base' | 'mod' | 'layer' | 'macro' | 'wireless' | 'trns'
 
 export interface CapLegend {
   main: string
   side?: 'L' | 'R'
-  /// Second, smaller line: the hold target, the layer, or the modifier set.
   tag?: string
   tint: Tint
   icon?: KeyIcon
 }
 
-/// The codes the design tints blue — they change how the board talks to a host,
-/// so they read as transport keys rather than as keys that type something.
+// Transport keys have their own keycap tint.
 const TRANSPORT_KEY = /^System(?:Power|Sleep|Wake)$/
 const TRANSPORT_CONTROL = /^(?:Bootloader|Reboot|Output)/
 
@@ -73,12 +70,6 @@ function chordLegend(mods: ModifierCombination): string {
   }).filter(Boolean).join(' ')
 }
 
-/// Only the families that carry a second line or a tint are named here; anything
-/// else — including a variant the firmware gains later — falls through to
-/// `actionLabel` as a plain, single-line cap, which is the right default.
-///
-/// `caps` only names `User` keys: what each id does depends on the device's
-/// `num_ble_profiles`, so without it they stay bare ids rather than guess.
 const CONTROL_MAIN: Record<string, string> = {
   ComboToggle: 'Combo',
   CapsWordToggle: 'Caps Word',

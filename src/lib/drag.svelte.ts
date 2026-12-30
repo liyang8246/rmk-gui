@@ -1,8 +1,6 @@
 import type { KeyAction } from '../rynk'
 
-/// The palette and the board are siblings, so the chip being dragged is held
-/// here rather than threaded through the editor. `dataTransfer` cannot carry a
-/// live object, and reading it during `dragover` is blocked anyway.
+// The dragover event cannot read the live action from DataTransfer.
 class DragState {
   action = $state.raw<KeyAction | null>(null)
 

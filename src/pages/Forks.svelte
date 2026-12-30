@@ -14,7 +14,7 @@
   import ToggleChip from '../components/ui/ToggleChip.svelte'
   import { MOD_FLAGS } from '../lib/keycode'
   import { ruleLegend } from '../lib/legend'
-  import { RuleDraft } from '../lib/rule-draft.svelte'
+  import { getDrafts } from '../lib/rule-draft.svelte'
   import { emptyForkSlot, ruleSlots } from '../lib/rule-slots'
   import { toast } from '../lib/toast.svelte'
   import { keyboardStore } from '../stores'
@@ -23,16 +23,9 @@
   type Field = 'trigger' | 'positive_output' | 'negative_output'
 
   let picking = $state<{ slot: number, field: Field } | null>(null)
-  const draft = new RuleDraft<Fork>({ ...emptyFork(), negative_output: 'Transparent' }, (slot, value) => keyboardStore.setFork(slot, value))
+  const draft = getDrafts().fork
   let layerMenuOpen = $state(false)
   let layerTriggerEl: HTMLButtonElement | undefined
-
-  function attachLayerTrigger(node: HTMLButtonElement) {
-    layerTriggerEl = node
-    return () => {
-      if (layerTriggerEl === node) layerTriggerEl = undefined
-    }
-  }
 
   let conditions = $state.raw<{ slot: number, origin: HTMLElement, suppress: boolean, keep: boolean } | null>(null)
 
@@ -272,7 +265,7 @@
           data-state={layerMenuOpen ? 'open' : 'closed'}
           data-filtered={fork.layers !== ALL_LAYERS || undefined}
           onclick={() => (layerMenuOpen = !layerMenuOpen)}
-          {@attach attachLayerTrigger}
+          {@attach (node) => { layerTriggerEl = node }}
         >
           <Icon icon='lucide:layers' width={15} />
         </button>

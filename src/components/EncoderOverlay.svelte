@@ -17,15 +17,26 @@
   type Direction = 'clockwise' | 'counter_clockwise'
 
   let direction = $state<Direction>('clockwise')
+  let selection = 0
 
   const action = $derived(keyboardStore.config?.encoders[encoder]?.[layer])
+
+  function select(next: Direction) {
+    direction = next
+    selection++
+  }
 
   function assign(picked: KeyAction): false {
     const current = action
     if (!current) return false
     const result = keyboardStore.setEncoder(encoder, layer, { ...current, [direction]: picked })
-    if (direction === 'clockwise') direction = 'counter_clockwise'
-    void result.orTee(e => toast.error(describeKeyboardError(e)))
+    const original = direction
+    const edit = selection
+    direction = 'counter_clockwise'
+    void result.orTee((error) => {
+      if (selection === edit) select(original)
+      toast.error(describeKeyboardError(error))
+    })
     return false
   }
 
@@ -54,7 +65,7 @@
           type='button'
           aria-pressed={on}
           data-active={on || undefined}
-          onclick={() => (direction = dir.value)}
+          onclick={() => select(dir.value)}
         >
           <Icon icon={dir.icon} width={15} height={15} />
           {dir.label}

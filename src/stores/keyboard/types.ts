@@ -18,8 +18,6 @@ import type {
 } from '../../rynk'
 import type { KeyboardError } from './errors'
 
-/// Keys of BehaviorConfig holding a plain number — the only ones a slider
-/// can drive. Excludes structured fields like `morse_default_profile`.
 export type NumericBehaviorField = {
   [K in keyof BehaviorConfig]: BehaviorConfig[K] extends number ? K : never
 }[keyof BehaviorConfig]
@@ -29,7 +27,6 @@ export type ConnectionPhase = 'connecting' | 'waiting' | 'connected' | 'demo' | 
 export interface ConnectionState {
   phase: ConnectionPhase
   label: string
-  /// Set only on `error`; why the session ended.
   cause?: KeyboardError
 }
 

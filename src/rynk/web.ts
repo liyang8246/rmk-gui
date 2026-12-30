@@ -1,27 +1,18 @@
 import type { ConnectedDevice } from './index'
 
-/// The firmware's `RynkHidReport`, and the vendor-defined usage it sits on.
-/// USB bulk and HID carry the same Rynk byte stream; only the framing differs.
-/// 0xFF14 is Rynk's own page — rmk-rs/rmk#1022 moved it off 0xFF60, which
-/// Via/Vial keyboards use, so their boards no longer match the picker filter.
+// Rynk uses a dedicated usage page to avoid matching Via and Vial keyboards.
 const RYNK_HID_REPORT_SIZE = 32
 const RYNK_HID_USAGE_PAGE = 0xFF14
 const RYNK_HID_USAGE = 0x61
-/// The firmware's collection is the only one on the report; report id 0.
 const RYNK_HID_REPORT_ID = 0
 
-/// The RMK vendor bulk interface — the class triple the firmware advertises
-/// (`RYNK_USB_INTERFACE_*` in rmk-types), matched instead of any VID/PID.
+// Match the vendor class triple from rmk-types across all product IDs.
 const RYNK_USB_CLASS = 0xFF
 const RYNK_USB_SUBCLASS = 0x52
 const RYNK_USB_PROTOCOL = 0x52
-/// Covers a whole Rynk frame per transfer, and is a multiple of both Full- and
-/// High-Speed bulk packet sizes — a partial-packet read length would error the
-/// moment the device sends a full packet.
+// Read a multiple of both full-speed and high-speed USB packet sizes.
 const USB_READ_SIZE = 4096
 
-/// Buffers device→host bytes and hands them to `recv` a chunk at a time, which
-/// is the shape `connectClient` expects. Shared by both web transports.
 abstract class BufferedLink {
   private readonly rx: Uint8Array[] = []
   protected closed = false
@@ -60,10 +51,6 @@ abstract class BufferedLink {
   }
 }
 
-/// Best-effort teardown that never wedges the caller: a close can queue
-/// behind a transfer the device never accepted, and teardown is what the
-/// connect screen waits on. The session is already over when this runs — the
-/// OS handle gets a moment, then we move on.
 async function boundedClose(work: Promise<unknown>): Promise<void> {
   await Promise.race([
     work.catch(() => {}),
@@ -77,9 +64,6 @@ interface VendorInterface {
   epOut: number
 }
 
-/// The Rynk vendor interface on a device, or null when it carries none —
-/// readable from cached descriptors without opening the device, so this both
-/// filters `getDevices()` and locates the endpoints to claim.
 function vendorInterface(device: USBDevice): VendorInterface | null {
   for (const configuration of device.configurations) {
     for (const iface of configuration.interfaces) {
@@ -107,10 +91,7 @@ function vendorInterface(device: USBDevice): VendorInterface | null {
 }
 
 export class WebUsbLink extends BufferedLink {
-  /// The pump starts here, before the caller's first send: bulk has no DTR, so
-  /// the firmware never learns the previous session's host vanished and may be
-  /// parked on a topic write no one read — only a pending IN transfer drains
-  /// it. The version probe skips those stale frames.
+  // Drain stale USB topic frames before probing so firmware can finish its previous write.
   constructor(
     private device: USBDevice,
     private iface: VendorInterface,
@@ -159,9 +140,6 @@ export class WebUsbLink extends BufferedLink {
   }
 }
 
-/// WebHID reaches the vendor report on a keyboard the OS has already bonded, so
-/// a Bluetooth keyboard is editable from the browser without Web Bluetooth —
-/// which would demand its own pairing the OS has already done.
 export class WebHidLink extends BufferedLink {
   private firstSend = true
   private readonly txReport = new Uint8Array(RYNK_HID_REPORT_SIZE)
@@ -210,9 +188,6 @@ export class WebHidLink extends BufferedLink {
   }
 }
 
-/// Descriptor product string, or the numeric ids when it carried none. The
-/// name comes with the grant — no handshake needed, so even a keyboard that
-/// never connects has one.
 function deviceLabel(
   prefix: string,
   d: { productName?: string | null, vendorId: number, productId: number },
@@ -259,7 +234,7 @@ export async function openUsb(device: USBDevice): Promise<ConnectedDevice> {
   return { link: new WebUsbLink(device, iface, label), label }
 }
 
-/// Must run inside a click: the browser's own device picker needs the gesture.
+// Browser device requests require an active user gesture.
 export async function requestUsbDevice(): Promise<USBDevice> {
   return navigator.usb.requestDevice({
     filters: [{
@@ -270,9 +245,6 @@ export async function requestUsbDevice(): Promise<USBDevice> {
   })
 }
 
-/// Keyboards the user has already granted this origin. Like the WebHID list
-/// these need no gesture, so a granted keyboard shows up in the app's own list
-/// and can be reconnected on launch.
 export async function grantedUsbDevices(): Promise<USBDevice[]> {
   if (!canUseWebUsb()) return []
   const devices = await navigator.usb.getDevices().catch(() => [])
@@ -285,7 +257,7 @@ export async function openHid(device: HIDDevice): Promise<ConnectedDevice> {
   return { link: new WebHidLink(device, label), label }
 }
 
-/// Must run inside a click: the browser's own device picker needs the gesture.
+// Browser device requests require an active user gesture.
 export async function requestHidDevice(): Promise<HIDDevice> {
   const devices = await navigator.hid.requestDevice({
     filters: [{ usagePage: RYNK_HID_USAGE_PAGE, usage: RYNK_HID_USAGE }],
@@ -295,8 +267,6 @@ export async function requestHidDevice(): Promise<HIDDevice> {
   return device
 }
 
-/// Keyboards the user has already granted this origin. Unlike `requestDevice`
-/// these need no gesture, so the app can offer them as a list or reconnect.
 export async function grantedHidDevices(): Promise<HIDDevice[]> {
   if (!canUseWebHid()) return []
   const devices = await navigator.hid.getDevices().catch(() => [])

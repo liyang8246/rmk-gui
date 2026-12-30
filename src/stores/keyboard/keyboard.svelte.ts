@@ -10,7 +10,6 @@ import type {
   KeyAction,
   LockStatus,
   MacroOp,
-  MatrixState,
   Morse,
   RynkClient,
   StorageResetMode,
@@ -25,11 +24,6 @@ import { connectClient } from '../../rynk'
 import { transportError, withDeadline } from '../../rynk/deadline'
 import { createDemoKeyboard } from './demo'
 import { describeKeyboardError, explainKeyboardError, toKeyboardError } from './errors'
-
-type MatrixTestMode = 'Start' | 'Sample' | 'Stop'
-interface MatrixCapture {
-  matrix_test?: (mode: MatrixTestMode) => Promise<{ pressed: MatrixState, tested: MatrixState }>
-}
 
 const session = {
   client: null as RynkClient | null,
@@ -46,10 +40,11 @@ function notConnected<T>(): ResultAsync<T, KeyboardError> {
 }
 
 interface Mutation {
-  matches?: (c: RynkClient, before: KeyboardConfig) => Promise<boolean>
+  matches?: (c: RynkClient, before: KeyboardConfig) => Promise<boolean | { cause: string | null, fresh: KeyboardConfig }>
   update: (current: KeyboardConfig) => Partial<KeyboardConfig>
   call: (c: RynkClient) => Promise<void>
   paged?: boolean
+  defer?: boolean
   bindings?: KeyAction[]
 }
 
@@ -57,6 +52,8 @@ interface Mutation {
 function sameRecord(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a))
+    return Array.isArray(b) && a.length === b.length && a.every((item, i) => sameRecord(item, b[i]))
   const left = a as Record<string, unknown>
   const right = b as Record<string, unknown>
   return Object.keys({ ...left, ...right }).every(key => sameRecord(left[key], right[key]))
@@ -138,7 +135,6 @@ async function fetchEncoders(client: RynkClient, caps: DeviceCapabilities): Prom
   return encoders
 }
 
-/// Bytes of the keyboard's macro memory `macros` take; the slots share `macro_space_size`.
 function macroBytes(macros: readonly MacroOp[][]): number {
   const client = session.client
   return client ? macros.reduce((sum, ops) => sum + client.macro_size(ops), 0) : 0
@@ -197,16 +193,14 @@ async function fetchStatus(client: RynkClient, caps: DeviceCapabilities): Promis
   }
 }
 
-function invalid(cause: string): ResultAsync<void, KeyboardError> {
-  return errAsync<void, KeyboardError>({ type: 'invalid', cause })
-}
-
 class KeyboardStoreClass {
   #connection = $state.raw<ConnectionState | null>(null)
   #handshake?: AbortController
   #finalWrite?: (sent: Promise<void>) => void
   #onLayerChange?: () => void
   #revision = 0
+  #writes = $state(0)
+  #writeFailed = false
   #reloadVersion = $state(0)
   #syncing = $state(false)
   #device = $state.raw<KeyboardDevice | null>(null)
@@ -216,6 +210,7 @@ class KeyboardStoreClass {
   #status = $state<KeyboardStatus | null>(null)
 
   get reloadVersion() { return this.#reloadVersion }
+  get writing() { return this.#writes > 0 }
   get syncing() { return this.#syncing }
   get connection() { return this.#connection }
   get isDemo() { return this.#connection?.phase === 'demo' }
@@ -223,15 +218,15 @@ class KeyboardStoreClass {
   get config() { return this.#config }
   get tapHoldProfileIds(): readonly number[] { return this.#tapHoldProfileIds }
   get status() { return this.#status }
-  /// Bytes the macros take of the keyboard's `macro_space_size`.
   get macroBytes() { return this.#config ? macroBytes(this.#config.macros) : 0 }
 
   private enqueue<T>(
     fn: (client: RynkClient) => Promise<Result<T, KeyboardError>>,
-    allowNotReady = false,
+    mode: 'read' | 'write' | 'profile' = 'read',
   ): ResultAsync<T, KeyboardError> {
     const client = session.client
     if (!client) return notConnected<T>()
+    if (mode === 'write') this.#writes++
     let relocked = false
     const result = session.chain.then(async (): Promise<Result<T, KeyboardError>> => {
       if (session.client !== client || session.endingClient) return notConnected<T>()
@@ -248,13 +243,17 @@ class KeyboardStoreClass {
         if (session.client === client) clearTimeout(session.timer)
       }
     })
-    session.chain = result.then(() => {})
+    session.chain = result.then((reply) => {
+      if (mode !== 'write') return
+      this.#writes--
+      if (reply.isErr()) this.#writeFailed = true
+    })
     return new ResultAsync(result.then(async (r) => {
       if (session.client !== client || r.isOk()) return r
       const error = r.error
       if (error.type === 'transport') await this.handleDeath(client, error)
       // A receiver may stay enumerated after its keyboard loses the session.
-      if (relocked || (error.type === 'rynk' && error.code === 'NotReady' && !allowNotReady))
+      if (relocked || (error.type === 'rynk' && error.code === 'NotReady' && mode !== 'profile'))
         await this.handleDeath(client, toKeyboardError(transportError('keyboard session ended')))
       return r
     }))
@@ -420,6 +419,11 @@ class KeyboardStoreClass {
     )
     const newConfig = await fetchConfig(client, capabilities, [behavior, defaultLayer])
     const newStatus = await fetchStatus(client, capabilities)
+    // The firmware can retain the last client's unlocked state across handle changes.
+    if (!newStatus.lockStatus.locked && newStatus.lockStatus.key_positions.length) {
+      await client.lock()
+      newStatus.lockStatus = await client.get_lock_status()
+    }
 
     if (session.client !== client) return
     const newDevice: KeyboardDevice = {
@@ -450,12 +454,24 @@ class KeyboardStoreClass {
     this.rememberTapHoldProfiles()
   }
 
-  /// Hard reset: drops the session and leaves no connection state behind.
   async resetStore(): Promise<void> {
     await this.teardown(null)
   }
 
-  /// User-initiated close; keeps the label visible so the UI can offer a reconnect.
+  async closeWindow(commit: () => void) {
+    this.#writeFailed = false
+    commit()
+    this.#syncing = true
+    await session.chain
+    if (this.#writeFailed) {
+      this.#syncing = false
+      return false
+    }
+    await this.disconnect()
+    return true
+  }
+
+  // Keep the device label for reconnect.
   async disconnect(): Promise<void> {
     await this.teardown(
       this.#connection ? { phase: 'disconnected', label: this.#connection.label } : null,
@@ -474,8 +490,9 @@ class KeyboardStoreClass {
         this.#importedProfiles = referencedProfileIds(config).filter(id => !this.#tapHoldProfileIds.includes(id))
         saveTapHoldProfileIds(this.#device, this.#importedProfiles, true)
       }
-      else { this.rememberTapHoldProfiles()
-}
+      else {
+        this.rememberTapHoldProfiles()
+      }
     }
     catch (cause) {
       void this.handleDeath(client, toKeyboardError(cause))
@@ -483,25 +500,42 @@ class KeyboardStoreClass {
     }
   }
 
+  private rejectWrite(cause: string): ResultAsync<void, KeyboardError> {
+    this.#writeFailed = true
+    return errAsync({ type: 'invalid', cause })
+  }
+
   private runMutation(m: Mutation): ResultAsync<void, KeyboardError> {
     const snapshot = this.#config
     if (!snapshot) return notConnected()
-    if (this.#syncing) return invalid('Wait for the keyboard settings to finish syncing.')
+    if (this.#syncing) return this.rejectWrite('Wait for the keyboard settings to finish syncing.')
     // Present queued edits immediately so the next change builds on them.
-    this.#config = { ...snapshot, ...m.update(snapshot) }
+    if (!m.defer) this.#config = { ...snapshot, ...m.update(snapshot) }
     if (this.isDemo) {
       if (m.bindings) this.rememberTapHoldProfiles(m.bindings)
       return okAsync(undefined)
     }
     const revision = this.#revision
     return this.enqueue<void>(async (client) => {
-      if (revision !== this.#revision) return invalid('A previous edit failed. Please retry your changes.')
+      if (revision !== this.#revision) return this.rejectWrite('A previous edit failed. Please retry your changes.')
       let error: KeyboardError | void
+      let fresh: KeyboardConfig | undefined
       try {
-        if (this.#device?.capabilities.ble_enabled && m.matches && !await m.matches(client, snapshot))
-          error = { type: 'invalid', cause: 'This setting changed on the keyboard. Check the refreshed value and try again.' }
-        else
+        const match = this.#device?.capabilities.ble_enabled && m.matches ? await m.matches(client, snapshot) : true
+        const checked = typeof match === 'object' ? match : undefined
+        fresh = checked?.fresh
+        // No later edit can depend on an update that has not been shown yet.
+        if (m.defer && checked?.cause) return this.rejectWrite(checked.cause)
+        if (!match || checked?.cause) {
+          error = { type: 'invalid', cause: checked?.cause ?? 'This setting changed on the keyboard. Check the refreshed value and try again.' }
+        }
+        else {
+          if (m.defer) {
+            if (!this.#config || session.client !== client) return notConnected()
+            this.#config = { ...this.#config, ...m.update(this.#config) }
+          }
           error = await m.call(client)
+        }
       }
       catch (cause) {
         error = toKeyboardError(cause)
@@ -512,15 +546,15 @@ class KeyboardStoreClass {
       }
       if (session.client === client) {
         this.#revision++
-        this.#config = snapshot
-        if (error.type === 'invalid' || (error.type === 'rynk' && error.code === 'StorageFault') || m.paged) {
+        this.#config = fresh ?? snapshot
+        if ((!fresh && error.type === 'invalid') || (error.type === 'rynk' && error.code === 'StorageFault') || m.paged) {
           this.#syncing = true
           await this.reload(client).catch(() => {})
           if (session.client === client) this.#syncing = false
         }
       }
       return err(error)
-    })
+    }, 'write')
   }
 
   setKey(
@@ -529,12 +563,12 @@ class KeyboardStoreClass {
     col: number,
     action: KeyAction,
   ): ResultAsync<void, KeyboardError> {
-    if (!this.#config) return invalid('not connected')
+    if (!this.#config) return this.rejectWrite('not connected')
     const layerArr = this.#config.keymap[layer]
-    if (!layerArr) return invalid(`layer ${layer} out of range`)
+    if (!layerArr) return this.rejectWrite(`layer ${layer} out of range`)
     const rowArr = layerArr[row]
-    if (!rowArr) return invalid(`row ${row} out of range`)
-    if (col < 0 || col >= rowArr.length) return invalid(`col ${col} out of range`)
+    if (!rowArr) return this.rejectWrite(`row ${row} out of range`)
+    if (col < 0 || col >= rowArr.length) return this.rejectWrite(`col ${col} out of range`)
 
     return this.runMutation({
       matches: async (c, before) => sameRecord(await c.get_key(layer, row, col), before.keymap[layer]![row]![col]),
@@ -548,19 +582,17 @@ class KeyboardStoreClass {
     })
   }
 
-  /// Replace the whole keymap in one paged write instead of layers×rows×cols
-  /// round trips. Shape must match the device geometry exactly.
   setKeymap(keymap: KeyAction[][][]): ResultAsync<void, KeyboardError> {
     const caps = this.#device?.capabilities
-    if (!this.#config || !caps) return invalid('not connected')
+    if (!this.#config || !caps) return this.rejectWrite('not connected')
     if (keymap.length !== caps.num_layers)
-      return invalid(`keymap: ${keymap.length} layers, expected ${caps.num_layers}`)
+      return this.rejectWrite(`keymap: ${keymap.length} layers, expected ${caps.num_layers}`)
     for (const [l, rows] of keymap.entries()) {
       if (rows.length !== caps.num_rows)
-        return invalid(`keymap layer ${l}: ${rows.length} rows, expected ${caps.num_rows}`)
+        return this.rejectWrite(`keymap layer ${l}: ${rows.length} rows, expected ${caps.num_rows}`)
       for (const [r, row] of rows.entries()) {
         if (row.length !== caps.num_cols)
-          return invalid(`keymap layer ${l} row ${r}: ${row.length} cols, expected ${caps.num_cols}`)
+          return this.rejectWrite(`keymap layer ${l} row ${r}: ${row.length} cols, expected ${caps.num_cols}`)
       }
     }
     // Layer-major, row-major — the order read_all_keymap returns.
@@ -575,9 +607,9 @@ class KeyboardStoreClass {
   }
 
   setCombo(index: number, combo: Combo): ResultAsync<void, KeyboardError> {
-    if (!this.#config) return invalid('not connected')
-    if (index < 0 || index >= this.#config.combos.length) return invalid(`combo ${index} out of range`)
-    if (combo.output === 'Transparent') return invalid('A combo cannot fall through to another layer')
+    if (!this.#config) return this.rejectWrite('not connected')
+    if (index < 0 || index >= this.#config.combos.length) return this.rejectWrite(`combo ${index} out of range`)
+    if (combo.output === 'Transparent') return this.rejectWrite('A combo cannot fall through to another layer')
 
     return this.runMutation({
       matches: async (c, before) => sameRecord(await c.get_combo(index), before.combos[index]),
@@ -588,8 +620,8 @@ class KeyboardStoreClass {
   }
 
   setMorse(index: number, morse: Morse): ResultAsync<void, KeyboardError> {
-    if (!this.#config) return invalid('not connected')
-    if (index < 0 || index >= this.#config.morses.length) return invalid(`morse ${index} out of range`)
+    if (!this.#config) return this.rejectWrite('not connected')
+    if (index < 0 || index >= this.#config.morses.length) return this.rejectWrite(`morse ${index} out of range`)
 
     return this.runMutation({
       matches: async (c, before) => sameRecord(await c.get_morse(index), before.morses[index]),
@@ -599,8 +631,8 @@ class KeyboardStoreClass {
   }
 
   setFork(index: number, fork: Fork): ResultAsync<void, KeyboardError> {
-    if (!this.#config) return invalid('not connected')
-    if (index < 0 || index >= this.#config.forks.length) return invalid(`fork ${index} out of range`)
+    if (!this.#config) return this.rejectWrite('not connected')
+    if (index < 0 || index >= this.#config.forks.length) return this.rejectWrite(`fork ${index} out of range`)
 
     return this.runMutation({
       matches: async (c, before) => sameRecord(await c.get_fork(index), before.forks[index]),
@@ -611,10 +643,10 @@ class KeyboardStoreClass {
   }
 
   setEncoder(encoder: number, layer: number, action: EncoderAction): ResultAsync<void, KeyboardError> {
-    if (!this.#config) return invalid('not connected')
+    if (!this.#config) return this.rejectWrite('not connected')
     const layers = this.#config.encoders[encoder]
-    if (!layers) return invalid(`encoder ${encoder} out of range`)
-    if (layer < 0 || layer >= layers.length) return invalid(`layer ${layer} out of range`)
+    if (!layers) return this.rejectWrite(`encoder ${encoder} out of range`)
+    if (layer < 0 || layer >= layers.length) return this.rejectWrite(`layer ${layer} out of range`)
 
     return this.runMutation({
       matches: async (c, before) => sameRecord(await c.get_encoder(encoder, layer), before.encoders[encoder]![layer]),
@@ -653,8 +685,8 @@ class KeyboardStoreClass {
 
   setDefaultLayer(layer: number): ResultAsync<void, KeyboardError> {
     const caps = this.#device?.capabilities
-    if (!this.#config || !caps) return invalid('not connected')
-    if (layer < 0 || layer >= caps.num_layers) return invalid(`layer ${layer} out of range`)
+    if (!this.#config || !caps) return this.rejectWrite('not connected')
+    if (layer < 0 || layer >= caps.num_layers) return this.rejectWrite(`layer ${layer} out of range`)
 
     return this.runMutation({
       update: () => ({ defaultLayer: layer }),
@@ -674,31 +706,40 @@ class KeyboardStoreClass {
 
   setMacro(index: number, ops: MacroOp[]): ResultAsync<void, KeyboardError> {
     const caps = this.#device?.capabilities
-    if (!this.#config || !caps) return invalid('not connected')
-    if (!caps.macros_writable) return invalid('Macros are read-only on this keyboard')
-    if (!Number.isInteger(index) || index < 0 || index >= caps.max_macros) return invalid('Macro index out of range')
+    if (!this.#config || !caps) return this.rejectWrite('not connected')
+    if (!caps.macros_writable) return this.rejectWrite('Macros are read-only on this keyboard')
+    if (!Number.isInteger(index) || index < 0 || index >= caps.max_macros) return this.rejectWrite('Macro index out of range')
     const before = this.#config.macros
-    const validate = (macros: MacroOp[][]) => validateMacro(ops, macros, index)
-      ?? (macroBytes(replaceAt(macros, index, ops)) > caps.macro_space_size ? MACRO_MEMORY_FULL : null)
-    const save = () => this.runMutation({
-      // Slots share storage and can invoke one another. Check the whole table before writing.
-      matches: async (c, snapshot) => sameRecord(await readSlots(c, caps.max_macros, i => c.read_macro(i)), snapshot.macros),
+    const validate = (macros: MacroOp[][]) => {
+      const changed = new Set(macros.flatMap((slot, i) => sameRecord(slot, before[i]) ? [] : [i]))
+      if (changed.has(index)) return 'Macro changed. Review the refreshed slot and try again.'
+      return validateMacro(ops, macros, index, changed)
+        ?? (macroBytes(replaceAt(macros, index, ops)) > caps.macro_space_size ? MACRO_MEMORY_FULL : null)
+    }
+    const error = validate(before)
+    if (error && (!caps.ble_enabled || error !== MACRO_MEMORY_FULL)) return this.rejectWrite(error)
+    return this.runMutation({
+      defer: !!error,
+      matches: async (c, snapshot) => {
+        const live = await readSlots(c, before.length, i => c.read_macro(i))
+        if (error && this.#config?.macros !== before)
+          return { cause: 'Macros changed. Review the current slots and try again.', fresh: snapshot }
+        if (!error && sameRecord(live, snapshot.macros)) return true
+        const cause = validate(live)
+        if (session.client === c && this.#config) {
+          // Keep optimistic edits queued while the other slots were being read.
+          const merged = this.#config.macros.map((slot, i) => slot === snapshot.macros[i] ? live[i]! : slot)
+          this.#config = { ...this.#config, macros: merged }
+        }
+        return { cause, fresh: { ...snapshot, macros: live } }
+      },
       update: ({ macros }) => ({ macros: replaceAt(macros, index, ops) }),
       call: c => c.write_macro(index, ops),
-    })
-    const error = validate(before)
-    if (!error) return save()
-    if (!caps.ble_enabled || error !== MACRO_MEMORY_FULL) return invalid(error)
-    return this.refreshMacros().andThen(() => {
-      const live = this.#config?.macros
-      if (!live || !sameRecord(before[index], live[index])) return invalid('Macro changed. Review the refreshed slot and try again.')
-      const reason = validate(live)
-      return reason ? invalid(reason) : save()
     })
   }
 
   setBehavior(behavior: BehaviorConfig): ResultAsync<void, KeyboardError> {
-    if (!this.#config) return invalid('not connected')
+    if (!this.#config) return this.rejectWrite('not connected')
 
     return this.runMutation({
       matches: async (c, before) => sameRecord(await c.get_behavior(), before.behavior),
@@ -716,8 +757,6 @@ class KeyboardStoreClass {
     })
   }
 
-  /// One step of the unlock ceremony: the user holds `lockStatus.key_positions`
-  /// while the host polls. Call until `locked` clears or `unlocking` lapses.
   unlockPoll(): ResultAsync<LockStatus, KeyboardError> {
     return this.runCommand(async (c) => {
       const status = await c.unlock_poll()
@@ -727,25 +766,9 @@ class KeyboardStoreClass {
   }
 
   openMatrixTester() {
-    const client: (RynkClient & MatrixCapture) | null = session.client
-    let capture = client?.matrix_test?.bind(client)
-    return (mode: MatrixTestMode): ResultAsync<{ pressed: MatrixState, tested: MatrixState | null } | null, KeyboardError> =>
-      this.runCommand(async (c) => {
-        if (c !== client || this.#status?.lockStatus.locked !== false) return null
-        if (capture) {
-          try {
-            return await capture(mode)
-          }
-          catch (cause) {
-            const error = toKeyboardError(cause)
-            if (mode !== 'Start' || error.type !== 'rynk' || !['UnknownCmd', 'Unimplemented'].includes(error.code))
-              throw cause
-            capture = undefined
-          }
-        }
-        if (mode === 'Stop') return null
-        return { pressed: await c.get_matrix_state(), tested: null }
-      })
+    const client = session.client
+    return () => this.runCommand(async c =>
+      c === client && this.#status?.lockStatus.locked === false ? c.get_matrix_state() : null)
   }
 
   previewImport(backup: KeyboardBackup): ResultAsync<string[], string> {
@@ -797,7 +820,7 @@ class KeyboardStoreClass {
       finally {
         if (session.client === c) this.#syncing = false
       }
-    })
+    }, mode === 'apply' ? 'write' : 'read')
   }
 
   exportConfig(): ResultAsync<KeyboardConfig, KeyboardError> {
@@ -833,14 +856,14 @@ class KeyboardStoreClass {
   ): ResultAsync<void, KeyboardError> {
     const caps = this.#device?.capabilities
     if (!caps) return notConnected<void>()
-    if (!caps.ble_enabled) return invalid('device has no BLE')
+    if (!caps.ble_enabled) return this.rejectWrite('device has no BLE')
     if (!Number.isInteger(slot) || slot < 0 || (slot >= caps.num_ble_profiles && slot !== caps.dongle_profile))
-      return invalid(`ble profile ${slot} out of range`)
+      return this.rejectWrite(`ble profile ${slot} out of range`)
     // Profile commands acknowledge queueing. ConnectionChange supplies the resulting state.
     return this.enqueue<void>(async (c) => {
       await call(c, slot)
       return ok(undefined)
-    }, true)
+    }, 'profile')
   }
 
   reboot(): ResultAsync<void, KeyboardError> {
@@ -851,7 +874,7 @@ class KeyboardStoreClass {
     return this.endSession(c => c.bootloader_jump())
   }
 
-  /// A full wipe reboots the keyboard after erasing storage.
+  // A full wipe can reboot the keyboard before it replies.
   storageReset(mode: StorageResetMode): ResultAsync<void, KeyboardError> {
     if (!this.#device) return notConnected<void>()
     if (mode === 'Full') return this.endSession(c => c.storage_reset(mode), true)
@@ -861,7 +884,7 @@ class KeyboardStoreClass {
     })
   }
 
-  /// Restarting commands can drop the link before their reply arrives.
+  // A reboot can drop the transport before a reply arrives.
   private endSession(call: (c: RynkClient) => Promise<void>, expectsReply = false): ResultAsync<void, KeyboardError> {
     const owner = session.client
     const label = this.#connection?.label ?? ''

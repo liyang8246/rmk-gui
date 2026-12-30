@@ -1,6 +1,7 @@
 import type { KeyAction } from '../rynk'
 
 export interface KeyEdit {
+  variant: number
   layer: number
   row: number
   col: number
@@ -8,17 +9,11 @@ export interface KeyEdit {
   after: KeyAction
 }
 
-/// Deep enough to cover a remapping session, shallow enough that the snapshots
-/// never grow into something worth persisting.
 const DEPTH = 60
 
-/// Edits are written straight to the keyboard, so undo is not a rollback of a
-/// draft — it is another write, of the value the key held before. This records
-/// what to write; the caller performs it.
-///
-/// Instantiated per editor, so swapping keyboards cannot leave behind positions
-/// that address a different keymap.
+// Pending writes outlive page navigation, but never the device snapshot.
 export class History {
+  writes = $state(0)
   readonly #edits: KeyEdit[] = []
   #cursor = $state(0)
 

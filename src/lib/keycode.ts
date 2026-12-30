@@ -1,21 +1,7 @@
 import type { Action, HidKeyCode, KeyAction, KeyCode, ModifierCombination } from '../rynk'
 
-/// How a keycode reads on a keycap and in the picker: a short label, plus an
-/// optional qualifier that separates codes sharing one label. Both keyboard-page
-/// `KbMute` and consumer-page `AudioMute` say "Mute", and only the qualifier
-/// tells them apart. Anything absent falls back to the name rynk generated.
+// Qualifiers distinguish different codes with the same keycap label.
 const LEGEND: Partial<Record<HidKeyCode, readonly [string, string?, string?]>> = {
-  // Digits and punctuation print as themselves.
-  Kc1: ['1'],
-  Kc2: ['2'],
-  Kc3: ['3'],
-  Kc4: ['4'],
-  Kc5: ['5'],
-  Kc6: ['6'],
-  Kc7: ['7'],
-  Kc8: ['8'],
-  Kc9: ['9'],
-  Kc0: ['0'],
   Minus: ['-'],
   Equal: ['='],
   LeftBracket: ['['],
@@ -52,16 +38,6 @@ const LEGEND: Partial<Record<HidKeyCode, readonly [string, string?, string?]>> =
   Exsel: ['ExSel'],
   Separator: ['Sep'],
 
-  // Modifiers keep one label; the side is the qualifier, as on a real keycap.
-  LCtrl: ['Ctrl', 'left'],
-  RCtrl: ['Ctrl', 'right'],
-  LShift: ['Shift', 'left'],
-  RShift: ['Shift', 'right'],
-  LAlt: ['Alt', 'left'],
-  RAlt: ['Alt', 'right'],
-  LGui: ['Gui', 'left'],
-  RGui: ['Gui', 'right'],
-
   // Keypad. The glyph is the same as the main block's, so every one of these
   // needs the qualifier to be legible.
   NumLock: ['Num Lk'],
@@ -74,16 +50,6 @@ const LEGEND: Partial<Record<HidKeyCode, readonly [string, string?, string?]>> =
   KpEqualAs400: ['=', 'num'],
   KpDot: ['.', 'num'],
   KpComma: [',', 'num'],
-  Kp1: ['1', 'num'],
-  Kp2: ['2', 'num'],
-  Kp3: ['3', 'num'],
-  Kp4: ['4', 'num'],
-  Kp5: ['5', 'num'],
-  Kp6: ['6', 'num'],
-  Kp7: ['7', 'num'],
-  Kp8: ['8', 'num'],
-  Kp9: ['9', 'num'],
-  Kp0: ['0', 'num'],
 
   // Keyboard-page audio and power, distinct from the consumer-page keys below.
   KbMute: ['Mute', 'kbd'],
@@ -149,14 +115,9 @@ const LEGEND: Partial<Record<HidKeyCode, readonly [string, string?, string?]>> =
   MouseAccel2: ['Acc 2'],
 }
 
-const INTERNATIONAL = /^International(\d)$/
-const LANGUAGE = /^Language(\d)$/
-
 export interface HidLegend {
   label: string
-  /// Set only where the label alone would be ambiguous.
   qualifier?: string
-  /// The unabbreviated name, for keys drawn wide enough to hold it.
   long?: string
 }
 
@@ -167,32 +128,18 @@ export function hidLegend(code: HidKeyCode): HidLegend {
   if (cached) return cached
   const known = LEGEND[code]
   let res: HidLegend
-  if (known) {
-    res = { label: known[0], qualifier: known[1], long: known[2] }
-  }
-  else {
-    const intl = INTERNATIONAL.exec(code)
-    if (intl) {
-      res = { label: `Intl ${intl[1]}`, qualifier: 'intl' }
-    }
-    else {
-      const lang = LANGUAGE.exec(code)
-      res = lang ? { label: `Lang ${lang[1]}`, qualifier: 'intl' } : { label: code }
-    }
-  }
+  if (known) res = { label: known[0], qualifier: known[1], long: known[2] }
+  else if (/^K[cp]\d$/.test(code)) res = { label: code[2]!, qualifier: code[1] === 'p' ? 'num' : undefined }
+  else if (/^[LR](?:Ctrl|Shift|Alt|Gui)$/.test(code)) res = { label: code.slice(1), qualifier: code[0] === 'L' ? 'left' : 'right' }
+  else if (/^International\d$/.test(code)) res = { label: `Intl ${code.slice(-1)}`, qualifier: 'intl' }
+  else if (/^Language\d$/.test(code)) res = { label: `Lang ${code.slice(-1)}`, qualifier: 'intl' }
+  else res = { label: code }
   hidLegendCache.set(code, res)
   return res
 }
 
-/// Firmware action names are one CamelCase token — `CapsWordToggle` — which a
-/// fixed-width chip can only clip, because there is nowhere to break it. Spacing
-/// the words gives the renderer somewhere to wrap.
-const KEEP_JOINED: Record<string, string> = {
-  CapsWordToggle: 'CapsWord Toggle',
-}
-
 export function humanize(name: string): string {
-  return KEEP_JOINED[name] ?? name.replace(/([a-z\d])([A-Z])/g, '$1 $2')
+  return name === 'CapsWordToggle' ? 'CapsWord Toggle' : name.replace(/([a-z\d])([A-Z])/g, '$1 $2')
 }
 
 export function hidLabel(code: HidKeyCode): string {
@@ -200,15 +147,15 @@ export function hidLabel(code: HidKeyCode): string {
 }
 
 export const MOD_FLAGS = [
-  ['left_ctrl', 'LC', 'Left Ctrl'],
-  ['left_shift', 'LS', 'Left Shift'],
-  ['left_alt', 'LA', 'Left Alt'],
-  ['left_gui', 'LG', 'Left GUI'],
-  ['right_ctrl', 'RC', 'Right Ctrl'],
-  ['right_shift', 'RS', 'Right Shift'],
-  ['right_alt', 'RA', 'Right Alt'],
-  ['right_gui', 'RG', 'Right GUI'],
-] as const satisfies readonly (readonly [keyof ModifierCombination, string, string])[]
+  ['left_ctrl', 'LC', 'Left Ctrl', 'LCtrl'],
+  ['left_shift', 'LS', 'Left Shift', 'LShift'],
+  ['left_alt', 'LA', 'Left Alt', 'LAlt'],
+  ['left_gui', 'LG', 'Left GUI', 'LGui'],
+  ['right_ctrl', 'RC', 'Right Ctrl', 'RCtrl'],
+  ['right_shift', 'RS', 'Right Shift', 'RShift'],
+  ['right_alt', 'RA', 'Right Alt', 'RAlt'],
+  ['right_gui', 'RG', 'Right GUI', 'RGui'],
+] as const satisfies readonly (readonly [keyof ModifierCombination, string, string, HidKeyCode])[]
 
 export { NO_MODIFIERS, sameAction, sameKeyAction } from './action-eq'
 
@@ -271,7 +218,6 @@ export function actionLabel(action: Action): string {
 
 export interface KeyLabel {
   main: string
-  /// Second line on the cap: the hold action, or what makes this not a plain key.
   sub?: string
 }
 
@@ -303,7 +249,6 @@ export function actionName(action: Action): string {
   return actionLabel(action)
 }
 
-/// Flat text for lists, pickers and the accessible name of a keycap.
 export function keyActionText(action: KeyAction): string {
   if (action === 'No') return 'No action'
   if (action === 'Transparent') return 'Transparent'

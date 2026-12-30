@@ -17,12 +17,7 @@
 @property --key-light { syntax: '<number>'; inherits: false; initial-value: 0; }
 
 @utility key-surface {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
+  @apply relative inline-flex flex-none items-center justify-center p-0;
   border: none;
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
@@ -33,8 +28,7 @@
   letter-spacing: normal;
   line-height: 1.06;
   color: #292e34;
-  vertical-align: middle;
-  cursor: pointer;
+  @apply align-middle cursor-pointer;
   --key-radius: 10.3px;
   --key-shadow: 0 0.9px 3.6px rgb(33 43 57 / 13%);
   --key-face: linear-gradient(calc(159deg - var(--key-rotation, 0deg)), #fff 5%, #fcfdfe 50%, #f9fbfc);
@@ -66,8 +60,7 @@
 
   &::before {
     content: '';
-    position: absolute;
-    inset: 0;
+    @apply absolute inset-0;
     z-index: -1;
     pointer-events: none;
     /* Let the browser snap both sides of the rim together at fractional key positions. */

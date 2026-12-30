@@ -73,11 +73,7 @@ export function describeKeyboardError(e: KeyboardError): string {
   }
 }
 
-/// The shapes an occupied or unreachable device fails an open with: WebUSB
-/// throws NetworkError/InvalidStateError, WebHID NotAllowedError, and the
-/// native USB and BLE stacks report busy/denied in prose — macOS says
-/// "exclusive access" (kIOReturnExclusiveAccess) when another app holds the
-/// vendor interface claim.
+// macOS reports a claimed USB interface as exclusive access.
 const OPEN_FAILED_NAMES: readonly string[] = ['NetworkError', 'InvalidStateError', 'NotAllowedError']
 const OPEN_FAILED_RE = /\bbusy\b|in use|access denied|permission|exclusive access/i
 

@@ -23,6 +23,13 @@ describe('rule slots', () => {
     expect(rules.visible.map(({ slot, fresh }) => [slot, fresh])).toEqual([[0, true], [1, false]])
   })
 
+  it('reserves an empty macro with pending text without counting it as saved', () => {
+    const rules = ruleSlots([[], [], [1]], null, steps => !steps.length, slot => slot === 0)
+    expect(rules.visible.map(entry => entry.slot)).toEqual([0, 2])
+    expect(rules.firstFree).toBe(1)
+    expect(rules.used).toBe(1)
+  })
+
   it('keeps a fork configured before choosing its trigger', () => {
     const fork = emptyFork()
     fork.match_any.modifiers.left_shift = true

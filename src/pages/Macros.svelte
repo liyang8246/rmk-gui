@@ -18,6 +18,7 @@
   import { ruleLegend } from '../lib/legend'
   import { fromSteps, MACRO_TEXT_HINT, MAX_DELAY_MS, moveStep, stepKeys, toSteps } from '../lib/macro-editor'
   import { ruleSlots } from '../lib/rule-slots'
+  import { screens } from '../lib/screens.svelte'
   import { toast } from '../lib/toast.svelte'
   import { describeKeyboardError, keyboardStore } from '../stores'
 
@@ -31,8 +32,7 @@
   ] as const satisfies readonly { kind: StepKind, label: string }[]
 
   let picking = $state<{ slot: number, at: number, append?: 'tap' | 'press' | 'release' } | null>(null)
-  let draft = $state<number | null>(null)
-  const textDrafts = $state<Record<number, { value: string, saving: boolean } | undefined>>({})
+  const textDrafts = $derived(screens.macroText)
   let dragging = $state<{ slot: number, from: number } | null>(null)
   let dropAt = $state<number | null>(null)
 
@@ -41,7 +41,7 @@
   const demo = $derived(keyboardStore.isDemo)
   const space = $derived(demo ? macros.length : caps?.max_macros ? caps.macro_space_size : 0)
   const slots = $derived(macros.map(toSteps))
-  const rules = $derived(ruleSlots(slots, draft, steps => !steps.length))
+  const rules = $derived(ruleSlots(slots, screens.macroSlot, steps => !steps.length, slot => !!textDrafts[slot]))
   const used = $derived(demo ? rules.used : keyboardStore.macroBytes)
   const locked = $derived(!caps?.macros_writable)
   const full = $derived(!demo && used >= space)
@@ -52,7 +52,7 @@
 
   function remove(slot: number) {
     const steps = slots[slot]
-    if (draft === slot) draft = null
+    if (screens.macroSlot === slot) screens.macroSlot = null
     delete textDrafts[slot]
     if (!steps || steps.length === 0) return
     void update(slot, []).andTee(() => toast.success(`Deleted macro ${slot}`))
@@ -184,7 +184,7 @@
         firstFree={rules.firstFree}
         disabled={locked || full}
         title={locked ? 'Macros are read-only on this keyboard' : full ? 'Macro memory is full' : undefined}
-        bind:draft
+        bind:draft={screens.macroSlot}
       />
     {/if}
   {/snippet}

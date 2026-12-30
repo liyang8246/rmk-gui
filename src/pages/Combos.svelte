@@ -1,5 +1,5 @@
 <script lang='ts'>
-  import type { Combo, KeyAction } from '../rynk'
+  import type { KeyAction } from '../rynk'
   import BehaviorTimingField from '../components/BehaviorTimingField.svelte'
   import PickerOverlay from '../components/PickerOverlay.svelte'
   import Button from '../components/ui/Button.svelte'
@@ -13,18 +13,16 @@
   import Select from '../components/ui/Select.svelte'
   import { sameTrigger } from '../lib/action-eq'
   import { ruleLegend } from '../lib/legend'
-  import { RuleDraft } from '../lib/rule-draft.svelte'
+  import { getDrafts } from '../lib/rule-draft.svelte'
   import { emptyComboSlot, ruleSlots } from '../lib/rule-slots'
   import { toast } from '../lib/toast.svelte'
   import { keyboardStore } from '../stores'
 
-  const EMPTY: Combo = { actions: [], output: 'No', layer: undefined }
   const TABS = [
     { value: 'combos', label: 'Combos' },
     { value: 'timing', label: 'Timing' },
   ] as const
 
-  /// Which chip the picker overlay is currently filling.
   type Target
     = | { slot: number, kind: 'output' }
       | { slot: number, kind: 'trigger', at: number }
@@ -32,7 +30,7 @@
 
   let tab = $state<'combos' | 'timing'>('combos')
   let picking = $state<Target | null>(null)
-  const draft = new RuleDraft<Combo>(EMPTY, (slot, value) => keyboardStore.setCombo(slot, value))
+  const draft = getDrafts().combo
 
   const caps = $derived(keyboardStore.device?.capabilities)
   const behavior = $derived(keyboardStore.config?.behavior)
@@ -197,7 +195,7 @@
             <IconBtn icon='rmk:circle-plus' title='Add a trigger key' size={30} onclick={() => (picking = { slot, kind: 'add' })} />
           {/if}
         </div>
-        <IconBtn icon='rmk:trash-2' size={30} title={draft.slot === slot ? 'Discard draft' : `Delete combo ${slot}`} onclick={() => draft.remove(slot, EMPTY, `Deleted combo ${slot}`)} />
+        <IconBtn icon='rmk:trash-2' size={30} title={draft.slot === slot ? 'Discard draft' : `Delete combo ${slot}`} onclick={() => draft.remove(slot, draft.initial, `Deleted combo ${slot}`)} />
       </div>
     {/each}
   {/if}

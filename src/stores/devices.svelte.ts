@@ -2,19 +2,15 @@ import type { ConnectedDevice, TransportInfo } from '../rynk'
 import type { KeyboardError } from './keyboard'
 import { isTauri } from '@tauri-apps/api/core'
 import { preference, savePreference } from '../lib/preferences'
+import { screens } from '../lib/screens.svelte'
 import { toast } from '../lib/toast.svelte'
 import { canUseWebHid, canUseWebUsb, closeAllSessions, discover, requestHidDevice, requestUsbDevice, withDeadline } from '../rynk'
 import { explainKeyboardError, keyboardStore, toKeyboardError } from './keyboard'
 
-/// Set by an explicit disconnect: a reload must land on the connect screen,
-/// not silently re-adopt the keyboard the user just left. Any deliberate
-/// connect clears it.
+// Remember explicit disconnects across reloads until the user picks a keyboard.
 const STAY_DISCONNECTED_KEY = 'rmk-stay-disconnected'
 const AUTO_CONNECT_KEY = 'rmk-auto-connect'
 
-/// Opening can park forever, not just fail — a wedged device, a BLE link that
-/// never completes. Generous enough for a slow radio, but bounded, so the
-/// store always gets its `connecting` state back.
 const OPEN_TIMEOUT_MS = 15_000
 const REENUMERATION_TIMEOUT_MS = 15_000
 const REENUMERATION_POLL_MS = 300
@@ -39,20 +35,23 @@ function methodFor(kind: TransportInfo['kind']) {
 }
 
 class DeviceStoreClass {
-  method = $state<'usb' | 'ble'>('usb')
+  #method = $state<'usb' | 'ble'>()
   #devices = $state.raw<TransportInfo[]>([])
   #scanning = $state(false)
   bleUnavailable = $state(false)
-  /// Transport id being connected, so only that row shows a spinner.
   #connecting = $state<string | null>(null)
-  /// Rows whose last connect attempt failed: falling back to 'ready' would be
-  /// a lie about a keyboard that just proved otherwise. A new attempt on the
-  /// same row clears its mark.
   #failed = $state<string[]>([])
   #connectedId = $state<string | null>(null)
   #rebootedDevice: TransportInfo | undefined
   #booted = false
   #autoConnect = $state(true)
+
+  get method() { return this.#method ?? 'usb' }
+
+  selectMethod(next: 'usb' | 'ble') {
+    this.#method = next
+    if (!this.#scanning) void this.scan()
+  }
 
   get devices() { return this.#devices }
   get visibleDevices() { return this.#devices.filter(device => methodFor(device.kind) === this.method) }
@@ -67,8 +66,7 @@ class DeviceStoreClass {
   get scanning() { return this.#scanning }
   get connecting() { return this.#connecting }
 
-  /// Only meaningful while the session is live: the keyboard store owns the
-  /// connection, and it can drop the link without telling us which id died.
+  // The keyboard can drop the link without notifying the device list.
   get connectedId() {
     return keyboardStore.connection?.phase === 'connected' ? this.#connectedId : null
   }
@@ -94,8 +92,6 @@ class DeviceStoreClass {
     }
   }
 
-  /// Startup: drop sessions a reloaded frontend left holding the port, list what
-  /// is attached, and connect when there is exactly one candidate.
   async boot(): Promise<void> {
     if (this.#booted) return
     this.#booted = true
@@ -104,7 +100,7 @@ class DeviceStoreClass {
     // Native only: a reloaded frontend leaves the Rust side holding the port.
     if (isTauri()) await closeAllSessions().catch(() => {})
     await this.scan()
-    if (!this.#autoConnect || preference(STAY_DISCONNECTED_KEY) !== null) return
+    if (this.#method || !this.#autoConnect || preference(STAY_DISCONNECTED_KEY) !== null) return
     const only = this.#devices.length === 1 ? this.#devices[0] : undefined
     if (only && !keyboardStore.connection) await this.connect(only)
   }
@@ -144,9 +140,9 @@ class DeviceStoreClass {
   }
 
   async connect(info: TransportInfo): Promise<void> {
-    if (this.#connecting) return
+    if (this.#connecting || !screens.canLeaveKeyboard()) return
     savePreference(STAY_DISCONNECTED_KEY, null)
-    this.method = methodFor(info.kind)
+    this.#method = methodFor(info.kind)
     this.#connecting = info.id
     try {
       if (info.handle) {
@@ -163,8 +159,6 @@ class DeviceStoreClass {
     }
   }
 
-  /// Opens a listed device into the keyboard store. Assumes the caller owns
-  /// `#connecting` and has already dropped any previous session.
   private async open(info: TransportInfo): Promise<void> {
     this.#failed = this.#failed.filter(id => id !== info.id)
     try {
@@ -199,12 +193,9 @@ class DeviceStoreClass {
     return this.#failed.includes(id)
   }
 
-  /// Browser path: the picker the browser opens *is* the device list, and it
-  /// needs the click that called this to still be the active user gesture.
-  /// `hid` reaches a Bluetooth keyboard the OS already bonded; Web Bluetooth
-  /// would demand a second pairing and cannot see an established one.
+  // Request the browser picker before the click loses user activation.
   async pick(kind: 'usb' | 'hid'): Promise<void> {
-    if (this.#connecting) return
+    if (this.#connecting || !screens.canLeaveKeyboard()) return
     this.#connecting = `web-${kind}`
     try {
       // The picker only grants access; the grant then joins the same list every
@@ -239,6 +230,7 @@ class DeviceStoreClass {
   }
 
   async disconnect(): Promise<void> {
+    if (!screens.canLeaveKeyboard()) return
     if (!keyboardStore.isDemo) savePreference(STAY_DISCONNECTED_KEY, '1')
     this.#connectedId = null
     this.#rebootedDevice = undefined

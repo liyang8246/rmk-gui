@@ -21,7 +21,6 @@
 @source '../../components/ui/FieldRow.svelte';
 @source '../../components/ui/NewRule.svelte';
 @source '../../components/ui/KeyChip.svelte';
-@source '../../components/ui/Card.svelte';
 @source '../../components/ui/EmptyCard.svelte';
 @source '../../components/ui/ToggleChip.svelte';
 @source inline('profile-dialog');

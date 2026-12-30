@@ -31,6 +31,10 @@ rynk-usb = { git = "https://github.com/rmk-rs/rmk.git", rev = "91ff3cc75294289bc
 rynk-ble = { git = "https://github.com/rmk-rs/rmk.git", rev = "91ff3cc75294289bcb89a16a27f2885fe0419211" }
 uuid = { version = "1.24.0", features = [ "v4" ] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSWindow"] }
+
 [lints.clippy]
 all = "warn"
 

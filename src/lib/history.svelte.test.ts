@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { History } from './history.svelte'
 
 function edit(col: number): KeyEdit {
-  return { row: 0, col, layer: 0, before: 'No', after: 'Transparent' }
+  return { row: 0, col, variant: 0, layer: 0, before: 'No', after: 'Transparent' }
 }
 
 it('keeps the latest sixty edits in order across undo and redo', () => {

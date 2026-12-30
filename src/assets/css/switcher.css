@@ -1,7 +1,5 @@
 @utility select-control {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
+  @apply inline-flex items-center justify-between;
   flex: 0 1 auto;
   gap: 7px;
   min-width: min(82px, 100%);
@@ -12,8 +10,7 @@
   & svg { flex: none; color: var(--label-ink); }
 }
 .select-control {
-  height: 30px;
-  border-radius: 8px;
+  @apply h-[30px] rounded-[8px];
   border: none;
   background: var(--field-face);
   box-shadow: var(--field-shadow);
@@ -36,8 +33,7 @@
 @utility theme-swatch { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px #17243721; }
 .dark .theme-swatch { box-shadow: 0 0 0 0.75px #edf1f55e; }
 @utility select-menu {
-  z-index: 110;
-  overflow-y: auto;
+  @apply z-110 overflow-y-auto;
   max-height: var(--bits-select-content-available-height);
   min-width: max(var(--bits-select-anchor-width), 138px);
   border-radius: 13px;
@@ -47,14 +43,10 @@
   backdrop-filter: blur(20px);
 }
 @utility menu-option {
-  display: flex;
-  min-height: 29px;
-  align-items: center;
-  gap: 7px;
+  @apply flex min-h-[29px] items-center gap-[7px];
   padding: 3px 8px;
   font: 400 13px/18.2px var(--font-sans);
-  cursor: pointer;
-  border-radius: 8px;
+  @apply cursor-pointer rounded-[8px];
   outline: none;
   &[data-highlighted] { background: var(--accent-wash); color: var(--state-ink); }
   &:focus-visible { outline: 1.5px solid var(--accent-line); outline-offset: -1px; }
@@ -69,17 +61,11 @@
 .menu-option[data-manage]::after { content: ''; position: absolute; inset: -4px 4px auto; border-top: 1px solid var(--panel-edge); }
 
 @utility dialog-shade {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
+  @apply fixed inset-0 z-90;
   background: #1c2c3c0d;
 }
 @utility desktop-dialog {
-  position: fixed;
-  z-index: 91;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  @apply fixed z-91 flex flex-col overflow-hidden;
   background: var(--surface);
   color: var(--control-ink);
   font: 400 13px/1.4 var(--font-sans);
@@ -129,18 +115,11 @@
 }
 
 @utility page-title {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  min-height: 30px;
-  margin-bottom: 21px;
+  @apply flex flex-wrap justify-between items-center min-h-[30px] mb-[21px];
   gap: 8px 12px;
 }
 .page-title h1 {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
+  @apply flex items-baseline gap-[12px];
   font: 600 20px/26px var(--font-sans);
   letter-spacing: -0.012em;
   color: #1f2933;
@@ -148,12 +127,9 @@
 .dark .page-title h1 { color: var(--text-ink); }
 @utility page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 @utility tester-page {
-  display: flex;
-  flex-direction: column;
-  margin-inline: auto;
+  @apply flex flex-col mx-auto;
   width: min(1056px, 100% - 48px);
-  flex: 1;
-  min-height: 0;
+  @apply flex-1 min-h-0;
   padding-block: 37px 34px;
   font-feature-settings: normal;
   font: 400 13px/19px var(--font-sans);
@@ -165,9 +141,7 @@
   @media (max-width: 639px) { width: calc(100% - 18px); padding-block: 14px; }
 }
 .tester-page .desktop-action:not(.desktop-icon,.desktop-primary) {
-  height: 30px;
-  padding-inline: 10px;
-  border-radius: 8px;
+  @apply h-[30px] px-[10px] rounded-[8px];
   background: var(--action-face);
   color: var(--control-ink);
   font: 400 12px/16px var(--font-sans);
@@ -175,9 +149,7 @@
 }
 .tester-page .board-space { margin-bottom: 5px; }
 @utility test-footer {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  @apply flex items-center flex-wrap;
   gap: 6px 17px;
   min-height: 36px;
   border-top: 1px solid var(--panel-edge);
@@ -191,8 +163,7 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  flex: 1;
-  gap: 8px;
+  @apply flex-1 gap-[8px];
   & h2 { margin-block: 2px; font: 600 16px/22px var(--font-sans); }
   & p { margin: 0 0 5px; font-size: 12.5px; color: var(--label-ink); }
 }

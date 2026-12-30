@@ -14,10 +14,7 @@
 }
 
 @utility desktop-content {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
+  @apply flex flex-col min-w-0 min-h-0;
   &.desktop-pane { margin: var(--frame-inset) var(--frame-inset) var(--frame-inset) var(--frame-gap); }
 }
 
@@ -53,10 +50,7 @@
 @utility desktop-sidebar {
   --hover-face: linear-gradient(105deg, white 4%, rgb(255 255 255 / 96%) 39%, rgb(249 251 253 / 78%) 72%, rgb(237 241 245 / 44%));
   --hover-edge: inset 0 0 0 0.5px rgb(48 63 76 / 5.5%);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
+  @apply flex flex-col min-h-0 min-w-0;
   margin: var(--frame-inset) 0 var(--frame-inset) var(--frame-inset);
   padding: 0 var(--rail-inset);
   contain: style;
@@ -65,8 +59,7 @@
 @utility desktop-sidebar-tools {
   display: flex;
   flex: 0 0 48px;
-  align-items: center;
-  padding-left: 3.5px;
+  @apply items-center pl-[3.5px];
   @media (max-height: 710px) { flex-basis: 42px; }
 }
 
@@ -85,9 +78,7 @@
 }
 
 @utility desktop-navigation {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
+  @apply flex-1 overflow-y-auto overflow-x-hidden;
   margin-inline: calc(-1 * var(--rail-inset));
   padding: 6px var(--rail-inset) 10px;
 }
@@ -95,9 +86,7 @@
 @utility desktop-sidebar-footer { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; }
 
 .desktop-nav-group + .desktop-nav-group {
-  position: relative;
-  margin-top: 12px;
-  padding-top: 15px;
+  @apply relative mt-[12px] pt-[15px];
 }
 
 .desktop-nav-group + .desktop-nav-group::before, .desktop-device-row::after {
@@ -109,11 +98,7 @@
 }
 
 @utility desktop-nav-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
+  @apply flex items-center gap-[10px] w-full min-w-0;
   height: var(--row-height);
   padding: 0 10px;
   border-radius: 999px;
@@ -122,8 +107,7 @@
   font-size: 13px;
   line-height: 18px;
   letter-spacing: -0.004em;
-  text-align: left;
-  cursor: pointer;
+  @apply text-left cursor-pointer;
 }
 
 .desktop-nav-row[data-page=keymap] svg g { stroke-width: 1.24; }
@@ -145,8 +129,7 @@
 .desktop-nav-row:disabled > svg { color: #81909d; }
 
 @utility desktop-device-row {
-  height: 34px;
-  margin-top: 18px;
+  @apply h-[34px] mt-[18px];
 }
 .desktop-nav-row.desktop-device-row {
   color: #2a3540;
@@ -180,23 +163,13 @@
 }
 
 @utility desktop-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  height: 30px;
-  border-radius: 999px;
+  @apply inline-flex items-center justify-center flex-none h-[30px] rounded-[999px];
   color: #505966;
   font: 450 12.5px/17px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  white-space: nowrap;
-  cursor: pointer;
+  @apply whitespace-nowrap cursor-pointer;
 }
 @utility tab-face {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 25px;
+  @apply inline-flex items-center justify-center gap-[6px] h-[25px];
   padding: 0 10px;
   border-radius: 999px;
 }
@@ -216,9 +189,7 @@
 .desktop-tab:enabled:active .tab-face::before { display: none; }
 
 @utility desktop-keymap {
-  display: grid;
-  flex: 1;
-  min-height: 0;
+  @apply grid flex-1 min-h-0;
   grid-template-rows: minmax(0, 1fr) clamp(278px, calc(40vh + 28px), 356px);
   grid-template-columns: minmax(0, 1fr);
   gap: var(--pair-gap);
@@ -226,27 +197,17 @@
   @media (max-height: 520px) { grid-template-rows: minmax(0, 1fr) 47%; }
 }
 @utility desktop-board-pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  padding-bottom: 5px;
+  @apply flex flex-col min-h-0 min-w-0 pb-[5px];
   background-image: linear-gradient(155deg, color-mix(in srgb, var(--surface), #fefdfb var(--warmth)),
     color-mix(in srgb, var(--surface), #fcfbf9 var(--warmth)) 60%, color-mix(in srgb, var(--surface), #faf9f7 var(--warmth)));
 }
 @utility desktop-picker-pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
+  @apply flex flex-col min-h-0 min-w-0;
   background-image: linear-gradient(165deg, color-mix(in srgb, var(--surface), #fdfcfa var(--warmth)), color-mix(in srgb, var(--surface), #fbfaf8 var(--warmth)));
 }
 
 @utility board-toolbar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
+  @apply flex flex-none items-center justify-between;
   min-height: var(--tools-height);
   gap: 4px 12px;
   padding: 0 var(--tools-inset);
@@ -256,14 +217,7 @@
 @utility layer-tabs { display: flex; min-width: 0; align-items: center; gap: 6px; }
 @utility layer-label { font-size: 12.5px; line-height: 17px; color: var(--label-ink); }
 @utility layer-strip {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  gap: 2px;
-  overflow-x: auto;
-  padding: 3px;
-  border-radius: 999px;
+  @apply inline-flex min-w-0 max-w-full items-center gap-[2px] overflow-x-auto p-[3px] rounded-[999px];
   background: var(--capsule-bg);
   box-shadow: var(--capsule-edge);
 }
@@ -278,33 +232,21 @@
 .history-tools .desktop-icon > svg { width: 16px; height: 16px; }
 .history-tools .desktop-icon:disabled { opacity: 1; color: #a2aebb; }
 @utility auto-advance {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  border-radius: 7px;
+  @apply inline-flex items-center gap-[8px] h-[30px] rounded-[7px];
   padding: 0 6px;
   color: #46535f;
-  white-space: nowrap;
-  cursor: pointer;
+  @apply whitespace-nowrap cursor-pointer;
   font: 400 12px/16px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 @utility desktop-switch {
-  display: inline-flex;
-  align-items: center;
-  width: 30px;
-  height: 18px;
-  flex: none;
-  padding: 2px;
-  border-radius: 9px;
+  @apply inline-flex items-center w-[30px] h-[18px] flex-none p-[2px] rounded-[9px];
   background: #b9c0c6;
   box-shadow: inset 0 0 0 0.65px rgb(60 68 75 / 38%);
   transition: background-color 120ms ease-out;
 }
 .desktop-switch::after {
   content: '';
-  width: 14px;
-  height: 14px;
+  @apply w-[14px] h-[14px];
   border-radius: 50%;
   background: white;
   box-shadow: 0 0.5px 1.25px #29313c39;

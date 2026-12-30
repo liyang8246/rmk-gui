@@ -11,20 +11,14 @@ export interface JsByteLink {
 const GET_VERSION = 0x0001
 const PROBE_SEQ = 1
 
-/// cmd (LE u16) + seq, ahead of every reply payload.
+// Replies start with the little-endian command (u16) and sequence byte.
 const RYNK_HEADER_SIZE = 3
-/// postcard tags a `Result` with 0 for `Ok`; anything else is an `Err` followed
-/// by the `RynkError` variant index. Index 1 is `NotReady` — the enum's
-/// declaration order in rmk-types, frozen there by a wire snapshot, so a
-/// renumber is a protocol version bump.
+// Postcard encodes Err followed by the RynkError variant index.
 const RESULT_OK = 0
 const RESULT_ERR = 1
 const RYNK_ERROR_NOT_READY = 1
 
-/// A device can open the port and then never answer. Without a watchdog the
-/// probe parks forever and leaves the store stuck in `connecting`. This is
-/// idle time, not a cap on the whole probe: every answer rearms the clock, so
-/// a slow link that is still talking gets to keep going — only silence gives up.
+// The timeout measures silence and resets on each reply.
 const PROBE_TIMEOUT_MS = 5_000
 // A reset receiver can enumerate before the keyboard's six-second BLE timeout expires.
 const KEYBOARD_WAIT_MS = 8_000
@@ -34,7 +28,7 @@ interface HandshakeOptions {
   onWaiting?: (waiting: boolean) => void
 }
 
-/// Each zero-free run is prefixed by its length + 1; 0x00 delimits frames.
+// COBS prefixes each zero-free run with its length plus one.
 export function cobsEncode(data: Uint8Array): Uint8Array {
   const len = data.length
   const out = new Uint8Array(len + Math.floor(len / 254) + 2)
@@ -63,7 +57,7 @@ export function cobsEncode(data: Uint8Array): Uint8Array {
   return out.subarray(0, writeIdx)
 }
 
-/// `frame` must exclude the trailing delimiter, else a spurious zero is appended.
+// Exclude the delimiter to avoid appending a spurious zero.
 export function cobsDecode(frame: Uint8Array): Uint8Array {
   const len = frame.length
   const out = new Uint8Array(len)
@@ -239,8 +233,7 @@ export function activeConnection(status: ConnectionStatus) {
   return initializedCore?.decide_active_connection(status)
 }
 
-/// `wasm` overrides where the module is fetched from. The browser default
-/// resolves it next to the JS glue, which Node's fetch cannot do (file: URL).
+// Node tests supply bytes because fetch cannot read the local WASM file.
 export async function connectClient(link: JsByteLink, options: HandshakeOptions & { wasm?: BufferSource, timeoutMs?: number } = {}) {
   // A warm driver already requests the version and capabilities together.
   const loading = loadCore(options.wasm)
@@ -253,10 +246,6 @@ export async function connectClient(link: JsByteLink, options: HandshakeOptions 
   return { client: connected, ...version }
 }
 
-/// The keycode tables the firmware understands, straight out of `rmk-types`.
-/// A host that keeps its own copy stops offering whatever the firmware gains
-/// next; a TS union cannot be iterated, so the wasm hands over the values.
-/// Initialising twice is cheap — the glue returns the module it already has.
 export async function keycodeTables(wasm?: BufferSource) {
   const core = await loadCore(wasm)
   return { hid: core.all_hid_keycodes() }

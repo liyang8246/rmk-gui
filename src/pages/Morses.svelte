@@ -31,10 +31,7 @@
   ] as const
 
   let tab = $state<'morse' | 'timing'>('morse')
-  /// Set while the action picker overlay is open: which slot, and which
-  /// pattern the picked action will be bound to.
   let picking = $state<{ slot: number, pattern: number } | null>(null)
-  /// Custom-pattern draft, one card at a time.
   let building = $state<{ slot: number, steps: MorseStep[] } | null>(null)
   let draft = $state<number | null>(null)
   let profilesEl: HTMLElement | null = null

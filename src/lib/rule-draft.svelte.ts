@@ -1,15 +1,18 @@
 import type { ResultAsync } from 'neverthrow'
+import type { Combo, Fork } from '../rynk'
 import type { KeyboardError } from '../stores'
-import { describeKeyboardError } from '../stores'
+import { createContext } from 'svelte'
+import { describeKeyboardError, keyboardStore } from '../stores'
+import { emptyFork } from '../stores/keyboard/slots'
 import { toast } from './toast.svelte'
 
 // A trigger alone can swallow a typing key. Keep new rules local until explicitly saved.
-export class RuleDraft<T> {
+class RuleDraft<T> {
   slot = $state<number | null>(null)
   saving = $state(false)
   value = $derived(this.slot === null ? undefined : this.initial)
 
-  constructor(private initial: T, private write: (slot: number, value: T) => ResultAsync<void, KeyboardError>) {}
+  constructor(readonly initial: T, private write: (slot: number, value: T) => ResultAsync<void, KeyboardError>) {}
 
   overlay(saved: T[]) {
     return this.slot === null ? saved : saved.map((item, i) => i === this.slot ? this.value! : item)
@@ -39,4 +42,18 @@ export class RuleDraft<T> {
       e => toast.error(describeKeyboardError(e)),
     )
   }
+}
+
+const [getDrafts, setDrafts] = createContext<{
+  combo: RuleDraft<Combo>
+  fork: RuleDraft<Fork>
+}>()
+
+export { getDrafts }
+
+export function initDrafts() {
+  setDrafts({
+    combo: new RuleDraft<Combo>({ actions: [], output: 'No', layer: undefined }, (i, value) => keyboardStore.setCombo(i, value)),
+    fork: new RuleDraft<Fork>({ ...emptyFork(), negative_output: 'Transparent' }, (i, value) => keyboardStore.setFork(i, value)),
+  })
 }

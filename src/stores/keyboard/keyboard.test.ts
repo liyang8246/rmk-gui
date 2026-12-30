@@ -346,8 +346,16 @@ describe('known Tap & Hold profiles', () => {
     expect(keyboardStore.tapHoldProfileIds).toEqual([])
   })
 
-  it('keeps an imported profile unverified across edits and reconnections', async () => {
-    const client = await connected()
+  it('keeps fallback serial profile IDs local to the connected keyboard', async () => {
+    await connected(Object.assign(new FakeClient(), { serialNumber: 'rynk:RMK', keymap: [custom, 'No'] satisfies KeyAction[] }))
+    expect(keyboardStore.tapHoldProfileIds).toEqual([0])
+    await keyboardStore.resetStore()
+    await connected(Object.assign(new FakeClient(), { serialNumber: 'rynk:RMK' }))
+    expect(keyboardStore.tapHoldProfileIds).toEqual([])
+  })
+
+  it.each(['x', 'rynk:RMK'])('keeps an imported profile unverified across reconnections with serial %s', async (serialNumber) => {
+    const client = await connected(Object.assign(new FakeClient(), { serialNumber }))
     const file = exportedBackup()
     file.config.keymap[0]![0]![0] = custom
     await restoreFile(file)
@@ -784,11 +792,11 @@ describe('matrix polling', () => {
     const poll = keyboardStore.openMatrixTester()
     await keyboardStore.lock()
     expect(keyboardStore.status?.lockStatus.locked).toBe(true)
-    expect((await poll('Start'))._unsafeUnwrap()).toBeNull()
+    expect((await poll())._unsafeUnwrap()).toBeNull()
     const result = await keyboardStore.unlockPoll()
     expect(result._unsafeUnwrap().locked).toBe(false)
     expect(client.matrixReads).toBe(0)
-    expect((await poll('Start'))._unsafeUnwrap()?.pressed).toEqual({ pressed_bitmap: [0] })
+    expect((await poll())._unsafeUnwrap()).toEqual({ pressed_bitmap: [0] })
     expect(client.matrixReads).toBe(1)
   })
 
@@ -798,8 +806,8 @@ describe('matrix polling', () => {
       .mockResolvedValueOnce({ pressed_bitmap: [2] })
       .mockResolvedValueOnce({ pressed_bitmap: [0] })
     const poll = keyboardStore.openMatrixTester()
-    expect((await poll('Start'))._unsafeUnwrap()?.pressed.pressed_bitmap).toEqual([2])
-    expect((await poll('Sample'))._unsafeUnwrap()?.pressed.pressed_bitmap).toEqual([0])
+    expect((await poll())._unsafeUnwrap()?.pressed_bitmap).toEqual([2])
+    expect((await poll())._unsafeUnwrap()?.pressed_bitmap).toEqual([0])
     expect(read).toHaveBeenCalledTimes(2)
   })
 
@@ -808,7 +816,7 @@ describe('matrix polling', () => {
     client.locked = code === 'Locked'
     vi.spyOn(client, 'get_matrix_state').mockRejectedValueOnce(new Error(code))
     const read = keyboardStore.openMatrixTester()
-    expect((await read('Start')).isErr()).toBe(true)
+    expect((await read()).isErr()).toBe(true)
     expect(keyboardStore.connection?.phase).toBe('error')
   })
 
@@ -816,69 +824,17 @@ describe('matrix polling', () => {
     const client = await connected()
     vi.spyOn(client, 'get_matrix_state').mockRejectedValueOnce(rejection('Rejected', 'device rejected Busy'))
     const poll = keyboardStore.openMatrixTester()
-    expect((await poll('Start'))._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
-    expect((await poll('Start'))._unsafeUnwrap()?.pressed).toEqual({ pressed_bitmap: [0] })
-  })
-})
-
-describe('matrix tester capture', () => {
-  const released = { pressed_bitmap: [0] }
-  const visited = { pressed_bitmap: [2] }
-
-  it('returns released taps from firmware and resets and stops the capture', async () => {
-    const capture = vi.fn()
-      .mockResolvedValueOnce({ pressed: released, tested: released })
-      .mockResolvedValueOnce({ pressed: released, tested: visited })
-      .mockResolvedValue({ pressed: released, tested: released })
-    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
-    const tester = keyboardStore.openMatrixTester()
-    const matrixReads = client.matrixReads
-
-    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: released })
-    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: visited })
-    expect((await tester('Start'))._unsafeUnwrap()?.tested).toEqual(released)
-    await tester('Stop')
-    expect(capture.mock.calls).toEqual([['Start'], ['Sample'], ['Start'], ['Stop']])
-    expect(client.matrixReads).toBe(matrixReads)
+    expect((await poll())._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
+    expect((await poll())._unsafeUnwrap()).toEqual({ pressed_bitmap: [0] })
   })
 
-  it('uses snapshots when the client lacks matrix capture', async () => {
-    const client = await connected()
-    const tester = keyboardStore.openMatrixTester()
-    const matrixReads = client.matrixReads
-
-    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
-    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
-    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
-    expect(client.matrixReads).toBe(matrixReads + 2)
-  })
-
-  it('uses snapshots for older firmware after a single rejected Start', async () => {
-    const capture = vi.fn().mockRejectedValue(rejection('Rejected', 'device rejected UnknownCmd'))
-    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
-    const tester = keyboardStore.openMatrixTester()
-    const matrixReads = client.matrixReads
-
-    expect((await tester('Start'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
-    expect((await tester('Sample'))._unsafeUnwrap()).toEqual({ pressed: released, tested: null })
-    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
-    expect(capture.mock.calls).toEqual([['Start']])
-    expect(client.matrixReads).toBe(matrixReads + 2)
-  })
-
-  it('preserves Busy and prevents an old capture from reaching a replacement connection', async () => {
-    const capture = vi.fn().mockRejectedValue(rejection('Rejected', 'device rejected Busy'))
-    const client = await connected(Object.assign(new FakeClient(), { matrix_test: capture }))
-    const tester = keyboardStore.openMatrixTester()
-    const matrixReads = client.matrixReads
-    expect((await tester('Start'))._unsafeUnwrapErr()).toEqual({ type: 'rynk', code: 'Busy' })
-    expect(client.matrixReads).toBe(matrixReads)
-
+  it('does not sample a replacement keyboard with a previous tester', async () => {
+    await connected()
+    const read = keyboardStore.openMatrixTester()
     await keyboardStore.resetStore()
-    const replacement = vi.fn()
-    await connected(Object.assign(new FakeClient(), { matrix_test: replacement }))
-    expect((await tester('Stop'))._unsafeUnwrap()).toBeNull()
-    expect(replacement).not.toHaveBeenCalled()
+    const next = await connected()
+    expect((await read())._unsafeUnwrap()).toBeNull()
+    expect(next.matrixReads).toBe(0)
   })
 })
 
@@ -1588,12 +1544,35 @@ describe('session-ending commands', () => {
 })
 
 describe('disconnect', () => {
+  it('keeps the window open when the focused macro fails validation before enqueue', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_macros: 1, macro_space_size: 2 }
+    client.macros = [[{ Char: 65 }]]
+    await connected(client)
+    const closed = await keyboardStore.closeWindow(() => {
+      void keyboardStore.setMacro(0, [{ Char: 65 }, { Char: 66 }])
+    })
+    expect(closed).toBe(false)
+    expect(client.freed).toBe(false)
+    expect(keyboardStore.syncing).toBe(false)
+    expect(client.calls).not.toContain('write_macro 0')
+  })
+
+  it('relocks a previous session before exposing the keyboard', async () => {
+    const client = new FakeClient()
+    client.unlockKeys = [[0, 0]]
+    const result = await keyboardStore.initStore(connect(client))
+    expect(result.isOk()).toBe(true)
+    expect(client.locked).toBe(true)
+    expect(keyboardStore.status?.lockStatus.locked).toBe(true)
+  })
+
   it.each([true, false])('relocks a lockable keyboard on disconnect (initially locked %s)', async (locked) => {
     const client = new FakeClient()
     client.locked = locked
     client.unlockKeys = [[0, 0]]
     await connected(client)
-    if (locked) await keyboardStore.unlockPoll()
+    await keyboardStore.unlockPoll()
     expect(client.locked).toBe(false)
     await keyboardStore.disconnect()
     expect(client.locked).toBe(true)
@@ -1603,7 +1582,9 @@ describe('disconnect', () => {
     const client = await connected()
     const first = keyboardStore.setKey(0, 0, 0, 'Transparent')
     const second = keyboardStore.setKey(0, 0, 1, 'Transparent')
+    expect(keyboardStore.writing).toBe(true)
     await keyboardStore.disconnect()
+    expect(keyboardStore.writing).toBe(false)
     expect((await first).isOk()).toBe(true)
     expect((await second).isOk()).toBe(true)
     expect(client.keymap).toEqual(['Transparent', 'Transparent'])
@@ -1661,6 +1642,93 @@ describe('native macros', () => {
     file.config.macros = [[{ Tap: { TriggerMacro: 1 } }], [{ Char: 66 }, { Char: 67 }]]
     await expect(restoreFile(file)).rejects.toThrow(/macro 1 is unavailable/i)
     expect(client.calls).not.toContain('set_behavior')
+  })
+
+  it('shortens a text macro after another host edits an independent slot', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2 }
+    client.macros = [[{ Char: 65 }, { Char: 66 }], []]
+    await connected(client)
+    client.macros[1] = [{ Char: 67 }]
+    expect((await keyboardStore.setMacro(0, [{ Char: 65 }])).isOk()).toBe(true)
+    expect(client.macros).toEqual([[{ Char: 65 }], [{ Char: 67 }]])
+    expect(keyboardStore.config?.macros).toEqual(client.macros)
+    expect(keyboardStore.macroBytes).toBe(4)
+  })
+
+  it('keeps edits from another host when both growing macros fit', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2 }
+    client.macros = [[], []]
+    await connected(client)
+    client.macros[1] = [{ Char: 65 }]
+    expect((await keyboardStore.setMacro(0, [{ Char: 66 }])).isOk()).toBe(true)
+    expect(keyboardStore.config?.macros).toEqual(client.macros)
+    expect(keyboardStore.macroBytes).toBe(4)
+  })
+
+  it('keeps the original macro dependency when a remote edit frees space', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2, macro_space_size: 5 }
+    const call = { Tap: { TriggerMacro: 1 } } as const
+    client.macros = [[call], [{ Char: 65 }, { Char: 66 }]]
+    await connected(client)
+    client.macros[1] = [{ Char: 67 }]
+    expect((await keyboardStore.setMacro(0, [call, { Char: 68 }])).isErr()).toBe(true)
+    expect(client.calls).not.toContain('write_macro 0')
+    expect(keyboardStore.config?.macros).toEqual(client.macros)
+  })
+
+  it('preserves an independent deletion queued behind an oversized edit', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2, macro_space_size: 4 }
+    client.macros = [[{ Char: 65 }], [{ Char: 66 }]]
+    await connected(client)
+    const oversized = keyboardStore.setMacro(1, [{ Char: 66 }, { Char: 67 }])
+    const removal = keyboardStore.setMacro(0, [])
+    expect((await oversized).isErr()).toBe(true)
+    expect((await removal).isOk()).toBe(true)
+    expect(client.macros).toEqual([[], [{ Char: 66 }]])
+    expect(keyboardStore.config?.macros).toEqual(client.macros)
+  })
+
+  it('finishes a macro needing a space refresh before disconnect', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2, macro_space_size: 5 }
+    client.macros = [[{ Char: 65 }, { Char: 66 }], [{ Char: 67 }]]
+    await connected(client)
+    client.macros[0] = []
+    const write = keyboardStore.setMacro(1, [{ Char: 67 }, { Char: 68 }])
+    await keyboardStore.disconnect()
+    expect((await write).isOk()).toBe(true)
+    expect(client.macros[1]).toEqual([{ Char: 67 }, { Char: 68 }])
+  })
+
+  it('recovers the live macro table when persistence fails after a space refresh', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2, macro_space_size: 5 }
+    client.macros = [[{ Char: 65 }, { Char: 66 }], [{ Char: 67 }]]
+    await connected(client)
+    client.macros[0] = []
+    client.write_macro = async (index, ops) => {
+      client.macros[index] = ops
+      throw new Error('StorageFault')
+    }
+    expect((await keyboardStore.setMacro(1, [{ Char: 67 }, { Char: 68 }])).isErr()).toBe(true)
+    expect(keyboardStore.config?.macros).toEqual(client.macros)
+    expect(keyboardStore.macroBytes).toBe(4)
+  })
+
+  it('retains a remote slot update when a local write is locked', async () => {
+    const client = new FakeClient()
+    client.caps = { ...BLE_CAPS, max_macros: 2 }
+    client.macros = [[], []]
+    await connected(client)
+    client.macros[1] = [{ Char: 65 }]
+    client.failSetMacro = new Error('Locked')
+    expect((await keyboardStore.setMacro(0, [{ Char: 66 }])).isErr()).toBe(true)
+    expect(keyboardStore.config?.macros).toEqual(client.macros)
+    expect(keyboardStore.macroBytes).toBe(3)
   })
 
   it('uses space freed by another connection before rejecting macro growth', async () => {

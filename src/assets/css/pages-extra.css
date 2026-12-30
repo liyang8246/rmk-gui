@@ -4,10 +4,7 @@
   box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent-line) 32%, transparent);
 }
 @utility page-scroll {
-  min-height: 0;
-  min-width: 0;
-  flex: 1;
-  overflow-y: auto;
+  @apply min-h-0 min-w-0 flex-1 overflow-y-auto;
   padding-block: 37px 34px;
   font-feature-settings: normal;
   color: var(--text-ink);
@@ -34,9 +31,7 @@
 .page-column section > h2 { margin-bottom: 7px; }
 .page-column .desktop-icon { color: var(--label-ink); }
 .page-column .desktop-action:not(.desktop-icon,.desktop-primary), .compact-dialog .desktop-action:not(.desktop-icon,.desktop-primary) {
-  height: 30px;
-  padding-inline: 10px;
-  border-radius: 8px;
+  @apply h-[30px] px-[10px] rounded-[8px];
   background: var(--action-face);
   color: var(--control-ink);
   font: 400 12px/16px var(--font-sans);
@@ -46,19 +41,12 @@
 @utility rule-list { display: flex; flex-direction: column; gap: 24px; }
 @utility rule-group { min-width: 0; }
 @utility section-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
+  @apply flex flex-wrap justify-between items-center;
   gap: 4px 12px;
-  min-height: 32px;
-  margin-bottom: 5px;
+  @apply min-h-[32px] mb-[5px];
 }
 @utility rule-add {
-  display: flex;
-  align-items: center;
-  min-height: 34px;
-  padding-top: 3px;
+  @apply flex items-center min-h-[34px] pt-[3px];
   border-top: 1px solid var(--panel-edge);
 }
 @utility rule-id { font-size: 12px; line-height: 17px; color: var(--label-ink); font-variant-numeric: tabular-nums; }
@@ -70,18 +58,13 @@
 .rule-id small { display: block; }
 .rule-group .section-heading h2 small { margin-left: 8px; }
 @utility combo-terms {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  @apply flex flex-wrap items-center justify-center gap-[8px];
   color: var(--secondary-ink);
   font: 420 14px/1.4 var(--font-sans);
 }
 @utility combo-add { display: grid; place-items: center; }
 @utility rule-key {
-  height: 40px;
-  max-width: 100%;
+  @apply h-[40px] max-w-full;
   color: var(--control-ink);
   & .key-letter { font-size: 13.5px; font-weight: 500; line-height: 1.06; letter-spacing: normal; }
 }
@@ -104,11 +87,7 @@
 }
 @utility macro-text { width: 100%; min-width: 0; }
 @utility condition-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  min-height: 30px;
+  @apply inline-flex items-center gap-[5px] max-w-full min-h-[30px];
   padding: 4px 7px;
   border-radius: 8px;
   font-size: 12px;
@@ -135,8 +114,7 @@
 @utility macro-step-kind { flex: 0 0 118px; min-width: 0; }
 @utility rule-head { font: 500 12px/16px var(--font-sans); min-height: 32px; color: var(--label-ink); }
 @utility rule-row {
-  min-height: 58px;
-  padding-block: 8px;
+  @apply min-h-[58px] py-[8px];
   border-top: 0;
   box-shadow: inset 0 1px var(--panel-edge);
 }
@@ -177,8 +155,7 @@
 @media (min-width: 640px) {
   .combo-rule-row {
     grid-template-columns: 38px minmax(144px, 240fr) 46px minmax(96px, 215fr) minmax(98px, 151fr) 32px 32px;
-    padding-inline: 6px;
-    gap: 5px;
+    @apply px-[6px] gap-[5px];
   }
   .combo-rule-row .combo-terms:has(> :nth-child(7)) { margin-inline: -10px; gap: 3.5px; }
   .combo-rule-row .combo-terms:has(> :nth-child(7)) > span[aria-hidden] { flex: 0 0 8.72px; }
@@ -232,8 +209,7 @@
 }
 
 .desktop-number, .macro-text {
-  height: 30px;
-  border-radius: 8px;
+  @apply h-[30px] rounded-[8px];
   border: none;
   background: var(--field-face);
   box-shadow: var(--field-shadow);
@@ -254,25 +230,19 @@
 
 @utility picker-dialog { width: min(1084px, 100% - 48px); height: min(424px, 100% - 44px); }
 @utility dialog-frame {
-  position: fixed;
-  inset: 0;
-  z-index: 91;
-  display: grid;
-  place-items: center;
+  @apply fixed inset-0 z-91 grid place-items-center;
   padding: 22px min(25px, 4vw);
   padding-left: clamp(min(25px, 4vw), 100vw - 503px, var(--rail-width, 0px) + 24px);
   pointer-events: none;
 }
 @utility compact-dialog {
-  min-width: 0;
-  max-height: 100%;
+  @apply min-w-0 max-h-full;
   width: min(478px, 100%);
 }
 .dialog-frame .compact-dialog {
   /* Bits UI layout containment rounds child text origins on half-pixel dialogs. */
   contain: style !important;
-  position: relative;
-  pointer-events: auto;
+  @apply relative pointer-events-auto;
   color: var(--text-ink);
   box-shadow: 0 0 0 0.5px rgb(37 54 72 / 18%), 0 1px 4px #13233811, 0 7px 20px -4px #182c4220, 0 22px 54px -13px #1d34432b;
 }
@@ -282,22 +252,14 @@
 .dialog-subtitle > span:nth-child(2) { font-size: 13px; color: #898589; }
 .dark .dialog-subtitle > span:nth-child(2) { color: var(--secondary-ink); }
 @utility dialog-subtitle {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  min-width: 0;
-  padding-top: 2px;
+  @apply inline-flex items-center flex-wrap gap-[7px] min-w-0 pt-[2px];
   font-size: 12px;
   color: var(--label-ink);
   & span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @utility dialog-content { min-height: 0; display: flex; flex: 1; min-width: 0; }
 @utility dialog-profiles {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
+  @apply flex-1 min-w-0 min-h-0 overflow-auto;
   padding: 16px 25px 20px;
 }
 .compact-dialog .dialog-header {
@@ -322,18 +284,12 @@
 }
 
 @utility about-app {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
+  @apply flex items-center gap-[12px] min-h-[52px];
   & b { font-weight: 500; }
 }
 @utility readout { display: inline-flex; gap: 8px; align-items: center; color: var(--label-ink); padding-right: 2px; }
 @utility kb-identity-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
+  @apply flex flex-wrap items-center gap-[12px];
   padding: 4px 2px 16px;
   margin-bottom: 20px;
   border-bottom: 1px solid var(--panel-edge);
@@ -341,10 +297,7 @@
   & p { font: 400 12px/17px var(--font-sans); color: var(--secondary-ink); margin: 1px 0 0; }
 }
 @utility kb-status-meta {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
+  @apply ml-auto inline-flex items-center gap-[12px];
   font: 400 12px/17px var(--font-sans);
   color: var(--label-ink);
   & .readout { padding-right: 0; gap: 5px; }
@@ -354,26 +307,16 @@
 @utility device-helper { margin: 9px 0 0; font: 400 12px/17px var(--font-sans); color: var(--label-ink); }
 @utility device-profile { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 @utility device-profile-trigger {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: 32px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  @apply flex flex-1 min-w-0 min-h-[32px] items-center justify-between gap-[12px];
   padding: 4px 8px;
   margin-left: -8px;
-  border-radius: 8px;
-  text-align: left;
+  @apply rounded-[8px] text-left;
   color: inherit;
   cursor: pointer;
 }
 .device-profile-trigger:disabled { opacity: 0.5; cursor: default; }
 @utility device-profile-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
+  @apply inline-flex items-center gap-[3px] flex-none;
   font: 500 12px/16px var(--font-sans);
   color: var(--label-ink);
 }
@@ -383,16 +326,13 @@
   .device-profile-trigger:enabled:hover .device-profile-switch svg { transform: translateX(2px); }
 }
 @utility settings-switch-row {
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
+  @apply w-full text-left cursor-pointer;
 }
 .settings-switch-row::before { inset: 2px -6px; border-radius: 8px; }
 @utility battery-row {
   display: grid;
   grid-template-columns: minmax(64px, 1fr) minmax(100px, 220px) 40px;
-  gap: 14px;
-  align-items: center;
+  @apply gap-[14px] items-center;
   & span:first-child { color: var(--label-ink); }
   & span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 }
@@ -475,8 +415,7 @@
 @utility confirm-copy { margin: 16px 20px 5px; color: inherit; font: 400 13px/19px var(--font-sans); }
 @utility confirm-actions { display: flex; justify-content: end; gap: 7px; padding: 10px 17px; border-top: 1px solid var(--panel-edge); }
 .confirm-actions .desktop-primary {
-  padding-inline: 11px;
-  border-radius: 8px;
+  @apply px-[11px] rounded-[8px];
   font: 550 12px/14.4px var(--font-sans);
 }
 .confirm-actions[data-destructive] .desktop-primary {
@@ -504,8 +443,7 @@
   @supports (interpolate-size: allow-keywords) {
     .condition-form details::details-content {
       interpolate-size: allow-keywords;
-      height: 0;
-      overflow: clip;
+      @apply h-0 overflow-clip;
       transition: height 160ms ease-out, content-visibility 160ms allow-discrete;
     }
     .condition-form details[open]::details-content { height: auto; }
@@ -534,25 +472,17 @@
   &:has(:nth-child(9)) > :first-child { grid-column: 1 / -1; }
 }
 @utility unlock-content {
-  min-width: 0;
-  width: 100%;
+  @apply min-w-0 w-full;
   padding: 16px 20px 0;
   & > p { margin-block: 0 5px; }
 }
 @utility unlock-challenge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  @apply flex items-center justify-center flex-wrap gap-[8px];
   padding: 12px 0;
 }
 .unlock-challenge .rule-key .key-letter { font-size: 14px; line-height: 1.06; }
 @utility unlock-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 9px;
+  @apply flex items-center gap-[8px] mt-[9px];
   color: var(--label-ink);
   font: 400 12px/17px var(--font-sans);
 }
@@ -560,22 +490,14 @@
 @utility backup-file { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; overflow-wrap: anywhere; color: var(--control-ink); }
 .backup-file svg { flex: none; }
 @utility profile-usages {
-  display: flex;
-  align-items: baseline;
-  gap: 11px;
-  margin-top: 7px;
-  min-height: 24px;
+  @apply flex items-baseline gap-[11px] mt-[7px] min-h-[24px];
   font: 400 11.5px/17px var(--font-sans);
   color: var(--label-ink);
   & span { white-space: nowrap; }
 }
 
 @utility settings-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  min-height: 38px;
+  @apply flex justify-between items-center gap-[12px] min-h-[38px];
   padding: 3px 2px;
   border-top: 1px solid var(--panel-edge);
   color: hsl(var(--foreground));
@@ -583,19 +505,13 @@
 }
 
 @utility settings-value {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
+  @apply flex min-w-0 flex-wrap items-center;
   justify-content: flex-end;
   gap: 8px;
 }
 
 @utility desktop-number {
-  width: 73px;
-  height: 30px;
-  padding-inline: 7px;
-  border-radius: 8px;
+  @apply w-[73px] h-[30px] px-[7px] rounded-[8px];
 
   text-align: right;
   font-size: 13px;

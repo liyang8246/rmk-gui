@@ -3,8 +3,7 @@
 @utility picker-header {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(128px, 1fr);
-  align-items: center;
-  flex: none;
+  @apply items-center flex-none;
   gap: 4px 12px;
   padding: 0 var(--tools-inset);
   min-height: var(--picker-header, 48px);
@@ -12,8 +11,7 @@
 /* Extend the scrollport past both focus rings without moving the tab labels. */
 @utility picker-strip { display: flex; align-items: center; min-width: 0; margin-inline: -14px -4px; }
 @utility picker-tabs {
-  overflow-x: auto;
-  min-width: 0;
+  @apply overflow-x-auto min-w-0;
   height: var(--picker-header, 44px);
   &[data-start-hidden] { --start-mask: 13px; }
   &[data-end-hidden] { --end-mask: 13px; }
@@ -24,20 +22,13 @@
 @utility picker-tab-list {
   display: flex;
   width: max-content;
-  height: 100%;
-  align-items: center;
-  gap: 4px;
-  padding-inline: 6px;
+  @apply h-full items-center gap-[4px] px-[6px];
 }
 @utility picker-search {
-  position: relative;
-  display: flex;
+  @apply relative flex;
   justify-self: end;
   width: min(194px, 100%);
-  align-items: center;
-  min-width: 106px;
-  height: 29px;
-  border-radius: 999px;
+  @apply items-center min-w-[106px] h-[29px] rounded-[999px];
   color: #637587;
   background: color-mix(in srgb, #f1f3f5, #f0efec var(--warmth));
   box-shadow: inset 0 0 0 0.5px rgb(48 68 87 / 4.7%);
@@ -48,8 +39,7 @@
   &:focus-within { outline: 2px solid var(--accent-line); outline-offset: 1px; }
 }
 @utility picker-scroll {
-  flex: 1;
-  min-height: 0;
+  @apply flex-1 min-h-0;
   margin: 0 6px 6px;
   overflow: auto;
   scrollbar-width: thin;
@@ -66,6 +56,9 @@
     will-change: transform;
   }
 }
+@supports not (font: -apple-system-body) {
+  .desktop-docked-picker .picker-column:has(> .basic-keyboard[data-resizing]) { will-change: opacity; }
+}
 @utility basic-keyboard { container-type: inline-size; padding: 8.5px 0 8px; contain: style; }
 .basic-keyboard[data-scaling] {
   overflow: clip;
@@ -76,8 +69,7 @@
   --key-radius: calc(32px * 0.254);
 }
 @utility basic-layout {
-  display: flex;
-  flex: none;
+  @apply flex flex-none;
   transform-origin: center top;
   align-self: start;
   align-items: start;
@@ -91,10 +83,7 @@
 @utility numpad-title {
   position: absolute;
   top: -36px;
-  left: 1px;
-  height: 33px;
-  display: flex;
-  align-items: center;
+  @apply left-px h-[33px] flex items-center;
   font-size: 11.5px;
   color: #5c6b7b;
   font-weight: 500;
@@ -133,37 +122,26 @@
 @utility one-shot-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .one-shot-row > span { width: 40px; margin: 0; line-height: 16px; }
 @utility picker-builder-toolbar {
-  display: flex;
-  gap: 12px;
-  min-height: 32px;
-  align-items: center;
+  @apply flex gap-[12px] min-h-[32px] items-center;
   margin: 2px auto 12px;
 }
 @utility tap-hold-slots {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   flex: 0 1 354px;
-  min-width: 0;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
+  @apply min-w-0 gap-[2px] p-[2px] rounded-[9px];
   background: color-mix(in srgb, #f1f3f5, #f0efec var(--warmth));
   box-shadow: inset 0 0 0 0.6px color-mix(in srgb, var(--control-ink) 13%, transparent);
 }
 @utility encoder-slots { width: min(518px, 100% - 48px); margin: 12px auto 0; }
 .tap-hold-slots.encoder-slots { flex: none; }
 @utility slot-choice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  min-height: 28px;
+  @apply flex items-center gap-[10px] min-w-0 min-h-[28px];
   padding: 0 8px;
   border-radius: 7px;
   color: var(--label-ink);
   font: 500 12px/17px var(--font-sans);
-  white-space: nowrap;
-  cursor: pointer;
+  @apply whitespace-nowrap cursor-pointer;
   & > span { overflow: hidden; text-overflow: ellipsis; }
   &[aria-pressed=true] {
     color: var(--state-ink);
@@ -175,9 +153,7 @@
 @utility modifier-toolbar { flex-wrap: wrap; min-height: 28px; margin-block: 3px 1px; gap: 5px 11px; }
 .modifier-toolbar > span { line-height: 16px; margin: 0 1px 0 0; }
 .picker-scroll .picker-builder-toolbar:not(.modifier-toolbar) {
-  position: sticky;
-  top: 2px;
-  z-index: 4;
+  @apply sticky top-[2px] z-4;
   background: var(--surface);
   box-shadow: 0 0 0 6px var(--surface);
 }
@@ -186,9 +162,7 @@
 @utility modifier-row { display: flex; align-items: center; gap: 4px; }
 @utility modifier-side { flex: 0 0 34px; color: var(--label-ink); font: 500 11.5px/16px var(--font-sans); }
 @utility picker-slot-groups {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
+  @apply grid gap-[8px] min-w-0;
   align-items: start;
   & section { min-width: 0; display: grid; gap: 4px; }
 }
@@ -249,9 +223,7 @@
 }
 
 @utility modifier-caption {
-  display: flex;
-  align-items: center;
-  min-height: 24px;
+  @apply flex items-center min-h-[24px];
   color: var(--label-ink);
   font: 500 12px/16px var(--font-sans);
   margin-top: 3px;
@@ -261,10 +233,7 @@
 .picker-results .picker-rows { gap: 15px; }
 .picker-results .picker-rows .picker-group h3 { padding-top: 6px; }
 @utility layer-ranges {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
+  @apply flex items-center gap-[8px] h-[30px];
   margin: 0 0 8px;
   color: var(--label-ink);
   font-size: 12px;
@@ -275,9 +244,7 @@
 .picker-search .desktop-icon { position: absolute; right: 3px; visibility: hidden; }
 .picker-search:is(:hover,:focus-within) .desktop-icon { visibility: visible; }
 @utility picker-skeleton {
-  height: 196px;
-  margin-top: 8.5px;
-  border-radius: 12px;
+  @apply h-[196px] mt-[8.5px] rounded-[12px];
   background: color-mix(in srgb, hsl(var(--muted)) 72%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {

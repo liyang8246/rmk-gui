@@ -3129,6 +3129,8 @@ name = "rmk-gui"
 version = "0.1.0"
 dependencies = [
  "embedded-io-adapters",
+ "objc2",
+ "objc2-app-kit",
  "rynk",
  "rynk-ble",
  "rynk-usb",
