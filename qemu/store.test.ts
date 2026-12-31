@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import type net from 'node:net'
+import type { StickyProfile } from '../src/rynk'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { parseBackup } from '../src/lib/backup'
@@ -60,13 +61,11 @@ it('uses the loaded driver handshake for the displayed protocol version', () => 
   const initialCommands = initialTransfers.flat()
   expect(initialCommands.filter(cmd => cmd === 0x0001)).toHaveLength(1)
   expect(initialCommands.filter(cmd => cmd === 0x0002)).toHaveLength(1)
-  expect(keyboardStore.device?.version).toEqual({ major: 0, minor: 3 })
+  expect(keyboardStore.device?.version).toEqual({ major: 0, minor: 4 })
 })
 
-it('reads the fixture keymap pages in one transfer during initialization', () => {
-  const reads = initialTransfers.filter(commands => commands.includes(0x0107))
-  expect(reads).toHaveLength(1)
-  expect(reads[0]!.filter(cmd => cmd === 0x0107).length).toBeGreaterThan(1)
+it('pages the fixture keymap during initialization', () => {
+  expect(initialTransfers.flat().filter(cmd => cmd === 0x0107).length).toBeGreaterThan(1)
 })
 
 afterAll(async () => {
@@ -182,6 +181,29 @@ it('writes the behavior timing and restores it', async () => {
   expect((await keyboardStore.setBehavior(next)).isOk()).toBe(true)
   expect(keyboardStore.config!.behavior.combo_timeout_ms).toBe(66)
   expect((await keyboardStore.setBehavior(original)).isOk()).toBe(true)
+})
+
+it('edits every sticky profile without touching the others', async () => {
+  const { keyGroupReserved, stickyDefault, stickyProfiles } = snapshot(keyboardStore.config!)
+  expect(keyGroupReserved).toBe(0)
+  const caps = keyboardStore.device!.capabilities
+  expect(stickyProfiles).toHaveLength(caps.max_sticky_profiles)
+  for (const [id, original] of [[255, stickyDefault], ...stickyProfiles.entries()] as [number, StickyProfile][]) {
+    const next: StickyProfile = {
+      release_on: { key: 'BeforePress', layer_change: true },
+      ignore: {
+        builtin: { ...original.ignore.builtin, modifier: true, left_hand: true },
+        keys: [{ Action: { Key: { Hid: 'Tab' } } }, { Pos: { row: 1, col: 2 } }],
+      },
+      wait_timeout_ms: 0,
+      hold_timeout_ms: 640,
+    }
+    expect((await keyboardStore.setStickyProfile(id, next)).isOk()).toBe(true)
+    const live = (await keyboardStore.exportConfig())._unsafeUnwrap()
+    expect(live.stickyDefault).toEqual(id === 255 ? next : stickyDefault)
+    expect(live.stickyProfiles).toEqual(stickyProfiles.map((profile, i) => i === id ? next : profile))
+    expect((await keyboardStore.setStickyProfile(id, original)).isOk()).toBe(true)
+  }
 })
 
 it('loads native macro slots and respects read-only firmware', async () => {

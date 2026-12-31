@@ -62,7 +62,7 @@
     { name: 'Modifiers', groups: [] },
     { name: 'Macros', groups: ['Macros'] },
     { name: 'Morse', groups: ['Morse'] },
-    { name: 'One-shot', groups: ['One-shot'] },
+    { name: 'Sticky', groups: [] },
     { name: 'Device', groups: ['Control', 'Wireless', 'Light'] },
   ] as const
 
@@ -107,7 +107,7 @@
   const currentBinding = $derived(!panel ? binding : undefined)
   const extra = $derived(groups === available ? extras : basicExtras(groups))
   const needle = $derived(query.trim().toLowerCase().replace(/^(mo|df|pdf|tg|to|osl|loff|off)\s*(\d+)$/, '$1 $2').replace(/^off /, 'loff '))
-  const building = $derived(group === 'Modifiers' || group === 'Tap & Hold')
+  const building = $derived(group === 'Modifiers' || group === 'Tap & Hold' || group === 'Sticky')
   const searching = $derived(Boolean(needle) && !building)
 
   const current = $derived(TABS.find(t => t.name === group)?.groups ?? [])
@@ -122,7 +122,7 @@
     if (group !== 'Morse' || !keyboardStore.isDemo) return entries
     return entries.filter(({ action }) => typeof action === 'object' && 'Morse' in action && keyboardStore.config?.morses[action.Morse]?.actions.length)
   })
-  const choices = $derived(!searching && group !== 'Basic' && !building && group !== 'One-shot' && group !== 'Macros' && group !== 'Morse' && group !== 'Layer'
+  const choices = $derived(!searching && group !== 'Basic' && !building && group !== 'Macros' && group !== 'Morse' && group !== 'Layer'
     ? categoryRows(group, groups)
     : [])
   const layers = $derived(group === 'Layer' && !searching ? groups.find(g => g.name === 'Layer')?.entries ?? [] : [])
@@ -348,7 +348,7 @@
       {#await advancedBuilder() then AdvancedBuilderView}
         {#key group}
           <AdvancedBuilderView
-            kind={group === 'Modifiers' ? 'modifiers' : 'tap-hold'}
+            kind={group === 'Modifiers' ? 'modifiers' : group === 'Sticky' ? 'sticky' : 'tap-hold'}
             groups={shown}
             query={needle}
             {target}
@@ -365,17 +365,6 @@
           />
         {/key}
       {/await}
-    {:else if group === 'One-shot' && !searching}
-      <div class='picker-column one-shot-list'>
-        {#each ['Left', 'Right'] as side (side)}
-          <div class='one-shot-row'>
-            <span>{side}</span>
-            {#each shown.flatMap(g => g.entries).filter(entry => entry.id.startsWith(`OSM ${side[0]}`)) as entry (entry.id)}
-              {@render key(entry, '', entry.id.slice(5).replace('Gui', 'GUI'), 56)}
-            {/each}
-          </div>
-        {/each}
-      </div>
     {:else if !searching && (group === 'Macros' || group === 'Morse')}
       <div class='picker-column preset-list'>
         {#each presets as entry (entry.id)}

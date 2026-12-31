@@ -72,7 +72,8 @@
       return
     }
     const { info, capabilities, layout } = currentDevice
-    const contents = JSON.stringify({ device: { info, capabilities, layout }, config: snapshot.value }, null, 2)
+    const { keyGroupReserved: _, ...config } = snapshot.value
+    const contents = JSON.stringify({ device: { info, capabilities, layout }, config }, null, 2)
     if (isTauri()) {
       try {
         const name = await invoke<string>('save_backup', { contents })
@@ -299,7 +300,6 @@
       <h2>Timing</h2>
       <BehaviorTimingField field='tap_interval_ms' label='Tap interval' />
       <BehaviorTimingField field='tap_capslock_interval_ms' label='Caps Lock tap interval' />
-      <BehaviorTimingField field='oneshot_timeout_ms' label='One-shot timeout' />
     </section>
   {/if}
   <section>

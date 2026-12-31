@@ -97,7 +97,7 @@ export function explainKeyboardError(e: KeyboardError): KeyboardErrorHelp {
     case 'unknown':
       if (!(e.cause instanceof Error)) return { title: 'Connection failed' }
       if (e.cause.name === 'VersionMismatch') {
-        return { title: 'Firmware and app versions don’t match', hint: 'Update RMK GUI or the keyboard firmware.' }
+        return { title: 'Firmware and app versions don’t match', hint: 'Build the keyboard firmware from RMK’s main branch, or update RMK GUI.' }
       }
       if (OPEN_FAILED_NAMES.includes(e.cause.name) || OPEN_FAILED_RE.test(e.cause.message)) {
         return {

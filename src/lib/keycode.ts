@@ -204,9 +204,6 @@ export function actionLabel(action: Action): string {
   if ('DefaultLayer' in action) return `DF ${action.DefaultLayer}`
   if ('LayerToggleOnly' in action) return `TO ${action.LayerToggleOnly}`
   if ('TriggerMacro' in action) return `Macro ${action.TriggerMacro}`
-  if ('OneShotLayer' in action) return `OSL ${action.OneShotLayer}`
-  if ('OneShotModifier' in action) return `OSM ${modifierLabel(action.OneShotModifier)}`
-  if ('OneShotKey' in action) return `OSK ${hidText(action.OneShotKey)}`
   if ('Light' in action) return action.Light
   if ('KeyboardControl' in action) return action.KeyboardControl
   if ('Special' in action) return action.Special
@@ -214,6 +211,14 @@ export function actionLabel(action: Action): string {
   if ('PersistentDefaultLayer' in action) return `PDF ${action.PersistentDefaultLayer}`
   if ('Steno' in action) return `Steno ${action.Steno}`
   return action satisfies never
+}
+
+function stickyLabel(action: Action): string {
+  if (typeof action === 'object') {
+    if ('LayerOn' in action) return `OSL ${action.LayerOn}`
+    if ('Modifier' in action) return `OSM ${modifierLabel(action.Modifier)}`
+  }
+  return `SK ${actionLabel(action)}`
 }
 
 export interface KeyLabel {
@@ -228,6 +233,7 @@ export function keyActionLabel(action: KeyAction): KeyLabel {
   if ('Tap' in action) return { main: actionLabel(action.Tap), sub: 'tap' }
   if ('TapHold' in action) return { main: actionLabel(action.TapHold[0]), sub: actionLabel(action.TapHold[1]) }
   if ('Morse' in action) return { main: `Morse ${action.Morse}`, sub: 'morse' }
+  if ('Sticky' in action) return { main: stickyLabel(action.Sticky[0]) }
   return action satisfies never
 }
 
@@ -244,7 +250,6 @@ export function actionName(action: Action): string {
       return [modifierNames(mods), hidName(code)].filter(Boolean).join(' + ')
     }
     if ('Modifier' in action) return modifierNames(action.Modifier)
-    if ('OneShotModifier' in action) return `One-shot ${modifierNames(action.OneShotModifier)}`
   }
   return actionLabel(action)
 }
@@ -255,5 +260,9 @@ export function keyActionText(action: KeyAction): string {
   if ('Single' in action) return actionName(action.Single)
   if ('Tap' in action) return `${actionName(action.Tap)} / tap`
   if ('TapHold' in action) return `${actionName(action.TapHold[0])} / ${actionName(action.TapHold[1])}`
+  if ('Sticky' in action) {
+    const [held] = action.Sticky
+    return typeof held === 'object' && 'LayerOn' in held ? stickyLabel(held) : `Sticky ${actionName(held)}`
+  }
   return `Morse ${action.Morse}`
 }

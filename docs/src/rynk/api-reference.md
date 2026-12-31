@@ -515,7 +515,6 @@ pub async fn set_behavior(&self, config: BehaviorConfig) -> Result<(), RynkHostE
 ```rust
 pub struct BehaviorConfig {
     pub combo_timeout_ms: u16,
-    pub oneshot_timeout_ms: u16,
     pub tap_interval_ms: u16,
     pub tap_capslock_interval_ms: u16,
     /// Default profile for morse/tap-hold keys; per-key profiles override
@@ -530,6 +529,33 @@ pub struct BehaviorConfig {
 Source: `Client::get_behavior` / `Client::set_behavior` in
 `rynk/src/api.rs`, `BehaviorConfig` in
 `rmk-types/src/protocol/rynk/payload/system.rs`.
+
+### `get_sticky_profile(index) -> StickyProfile` / `set_sticky_profile(index, config)`
+
+Read or write one sticky (one-shot) key profile: `0..max_sticky_profiles`, or
+`255` for the default profile, whose `wait_timeout_ms` is the one-shot timeout.
+Writes return `Invalid` when the index is out of range or the key group pool is
+full.
+
+```rust
+pub struct StickyProfile {
+    pub release_on: StickyReleaseConditions,
+    pub ignore: KeyGroup,
+    pub wait_timeout_ms: u16, // 0 disables expiry
+    pub hold_timeout_ms: u16, // 0 disables the check
+}
+```
+
+Source: `Client::get_sticky_profile` / `Client::set_sticky_profile` in
+`rynk/src/api.rs`, `StickyProfile` in `rmk-types/src/sticky.rs`.
+
+### `get_key_group_pool_usage() -> u16`
+
+Read how many entries of the shared key group pool are in use. Pass the result
+to `key_group_fits` to check a key group before writing it.
+
+Source: `Client::get_key_group_pool_usage` / `Client::key_group_fits` in
+`rynk/src/api.rs`.
 
 ## 8. Status
 
@@ -575,9 +601,9 @@ the `WpmUpdate` topic pushes.
 
 Source: `Client::get_wpm` in `rynk/src/api.rs`.
 
-### `get_sleep_state() -> bool`
+### `get_sleep_state() -> SleepState`
 
-Read the firmware's sleep state. Sourced from the `SleepState` topic
+Read the firmware's sleep state: `Active`, `Idle`, `Sleep`, or `Dormant`. Sourced from the `SleepState` topic
 snapshot.
 
 Source: `Client::get_sleep_state` in `rynk/src/api.rs`.

@@ -12,13 +12,17 @@ import type {
   MacroOp,
   Morse,
   RynkClient,
+  StickyProfile,
   StorageResetMode,
 } from '../../rynk'
 import type { KeyboardError } from './errors'
 import type { ConnectionState, KeyboardConfig, KeyboardDevice, KeyboardStatus } from './types'
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow'
+import { DEFAULT_STICKY_PROFILE } from '../../lib/action-eq'
+import { keyGroupFits, stickyGroupEntries } from '../../lib/key-groups'
 import { validateMacro } from '../../lib/macro-validate'
 import { loadTapHoldProfileIds, referencedProfileIds, saveTapHoldProfileIds, tapHoldProfileId } from '../../lib/morse-profiles'
+import { stickyProfile } from '../../lib/sticky'
 import { toast } from '../../lib/toast.svelte'
 import { connectClient } from '../../rynk'
 import { transportError, withDeadline } from '../../rynk/deadline'
@@ -141,6 +145,7 @@ function macroBytes(macros: readonly MacroOp[][]): number {
 }
 
 const MACRO_MEMORY_FULL = 'Not enough macro memory on this keyboard'
+const KEY_GROUP_FULL = 'This keyboard has no room for more keys.'
 
 async function fetchConfig(
   client: RynkClient,
@@ -150,7 +155,15 @@ async function fetchConfig(
   const [behavior, defaultLayer] = initial ?? await readGroup(client, () => client.get_behavior(), () => client.get_default_layer())
   const keymap = await fetchKeymap(client, caps)
   const encoders = await fetchEncoders(client, caps)
-  const [combos, morses] = await readGroup(client, () => client.read_all_combos(), () => client.read_all_morses())
+  const [combos, morses, stickyDefault, groupEntries] = await readGroup(
+    client,
+    () => client.read_all_combos(),
+    () => client.read_all_morses(),
+    () => client.get_sticky_profile(DEFAULT_STICKY_PROFILE),
+    () => client.get_key_group_pool_usage(),
+  )
+  const stickyProfiles = await readSlots(client, caps.max_sticky_profiles, i => client.get_sticky_profile(i))
+  const keyGroupReserved = groupEntries - stickyGroupEntries({ stickyDefault, stickyProfiles })
   const forks = await readSlots(client, caps.max_forks, async (i) => {
     try {
       return await client.get_fork(i)
@@ -163,7 +176,7 @@ async function fetchConfig(
     }
   })
   const macros = await readSlots(client, caps.max_macros, i => client.read_macro(i))
-  return { behavior, combos, defaultLayer, encoders, forks, keymap, macros, morses }
+  return { behavior, combos, defaultLayer, encoders, forks, keyGroupReserved, keymap, macros, morses, stickyDefault, stickyProfiles }
 }
 
 async function fetchStatus(client: RynkClient, caps: DeviceCapabilities): Promise<KeyboardStatus> {
@@ -748,6 +761,22 @@ class KeyboardStoreClass {
     })
   }
 
+  setStickyProfile(id: number, profile: StickyProfile): ResultAsync<void, KeyboardError> {
+    const caps = this.#device?.capabilities
+    if (!this.#config || !caps) return this.rejectWrite('not connected')
+    const before = stickyProfile(this.#config, id)
+    if (!before) return this.rejectWrite(`sticky profile ${id} out of range`)
+    if (!keyGroupFits(this.#config, caps, before.ignore, profile.ignore)) return this.rejectWrite(KEY_GROUP_FULL)
+
+    return this.runMutation({
+      matches: async (c, snapshot) => sameRecord(await c.get_sticky_profile(id), stickyProfile(snapshot, id)),
+      update: ({ stickyProfiles }) => id === DEFAULT_STICKY_PROFILE
+        ? { stickyDefault: profile }
+        : { stickyProfiles: replaceAt(stickyProfiles, id, profile) },
+      call: c => c.set_sticky_profile(id, profile),
+    })
+  }
+
   lock(): ResultAsync<void, KeyboardError> {
     return this.runCommand(async (c) => {
       await c.lock()
@@ -799,6 +828,7 @@ class KeyboardStoreClass {
           return err({ type: 'invalid', cause: 'Keyboard settings changed. Select the backup again to review the new adjustments.' })
         try {
           await c.set_behavior(config.behavior)
+          for (const { index, profile } of config.stickyWrites) await c.set_sticky_profile(index, profile)
           await c.set_default_layer(config.defaultLayer)
           await c.write_all_keymap(config.keymap.flat(2))
           await c.write_all_combos(config.combos)

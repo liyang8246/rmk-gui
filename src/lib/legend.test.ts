@@ -35,6 +35,12 @@ describe('capLegend', () => {
     expect(capLegend({ Single: { User: 42 } }, CAPS).tint).toBe('wireless')
   })
 
+  it('marks what a sticky key holds', () => {
+    expect(capLegend({ Sticky: [{ LayerOn: 1 }, 255] })).toEqual({ main: 'OSL 1', tint: 'layer' })
+    expect(capLegend({ Sticky: [{ Modifier: { ...NO_MODIFIERS, left_ctrl: true } }, 255] })).toEqual({ main: 'OSM', tag: 'LC', tint: 'mod' })
+    expect(capLegend({ Sticky: [{ Key: { Hid: 'Tab' } }, 0] })).toEqual({ main: 'SK', tag: 'Tab', tint: 'mod' })
+  })
+
   it('keeps the Morse slot identity and distinguishes hold from a modifier chord', () => {
     expect(capLegend({ Morse: 0 }).main).toBe('Morse 0')
     expect(capLegend({ TapHold: [{ Key: { Hid: 'J' } }, { Key: { Hid: 'RAlt' } }, 255] }).tag)

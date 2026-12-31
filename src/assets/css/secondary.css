@@ -4,6 +4,7 @@
 @source '../../pages/Combos.svelte';
 @source '../../pages/Macros.svelte';
 @source '../../pages/Morses.svelte';
+@source '../../pages/Sticky.svelte';
 @source '../../pages/Forks.svelte';
 @source '../../pages/Device.svelte';
 @source '../../pages/Settings.svelte';
@@ -11,6 +12,7 @@
 @source '../../components/MorseProfiles.svelte';
 @source '../../components/MorseProfileFields.svelte';
 @source '../../components/ModifierChips.svelte';
+@source '../../components/KeyGroupEditor.svelte';
 @source '../../components/BehaviorTimingField.svelte';
 @source '../../components/PickerOverlay.svelte';
 @source '../../components/ui/ScreenScroll.svelte';

@@ -1,6 +1,6 @@
 import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
 import type { KeyIcon } from './icons'
-import { actionLabel, actionName, hidLabel, hidLegend, humanize, keyActionText, MOD_FLAGS, modifierLabel } from './keycode'
+import { actionLabel, actionName, hidLegend, humanize, keyActionText, MOD_FLAGS, modifierLabel } from './keycode'
 import { wirelessKey } from './wireless-keys'
 
 export type Tint = 'base' | 'mod' | 'layer' | 'macro' | 'wireless' | 'trns'
@@ -32,7 +32,7 @@ const KEY_ICONS: Partial<Record<HidKeyCode, KeyIcon>> = {
 }
 
 export function pickerIcon(action: KeyAction) {
-  if (typeof action !== 'object' || 'Morse' in action) return undefined
+  if (typeof action !== 'object' || 'Morse' in action || 'Sticky' in action) return undefined
   const tap = 'Single' in action ? action.Single : 'Tap' in action ? action.Tap : action.TapHold[0]
   if (typeof tap !== 'object') return undefined
   if ('KeyWithModifier' in tap) return KEY_ICONS[tap.KeyWithModifier[0]]
@@ -98,14 +98,11 @@ function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
   if ('LayerToggleOnly' in action) return layerLegend('TO', action.LayerToggleOnly)
   if ('DefaultLayer' in action) return layerLegend('DF', action.DefaultLayer)
   if ('PersistentDefaultLayer' in action) return layerLegend('PDF', action.PersistentDefaultLayer)
-  if ('OneShotLayer' in action) return layerLegend('OSL', action.OneShotLayer)
   if ('TriggerMacro' in action) return { main: `Macro ${action.TriggerMacro}`, tint: 'macro' }
   if ('Modifier' in action) return { main: modifierLabel(action.Modifier), tint: 'mod' }
   if ('KeyWithModifier' in action) {
     return { ...hidCap(action.KeyWithModifier[0]), tag: `+ ${chordLegend(action.KeyWithModifier[1])}`, tint: 'mod' }
   }
-  if ('OneShotModifier' in action) return { main: 'OSM', tag: modifierLabel(action.OneShotModifier), tint: 'mod' }
-  if ('OneShotKey' in action) return { main: 'OSK', tag: hidLabel(action.OneShotKey), tint: 'mod' }
   if ('KeyboardControl' in action) {
     const c = action.KeyboardControl
     return {
@@ -116,6 +113,14 @@ function actionLegend(action: Action, caps?: DeviceCapabilities): CapLegend {
   }
   if ('User' in action) return { main: wirelessKey(action.User, caps)?.label ?? `User ${action.User}`, tint: 'wireless' }
   return { main: humanize(actionLabel(action)), tint: 'base' }
+}
+
+function stickyLegend(action: Action): CapLegend {
+  if (typeof action === 'object') {
+    if ('LayerOn' in action) return layerLegend('OSL', action.LayerOn)
+    if ('Modifier' in action) return { main: 'OSM', tag: modifierLabel(action.Modifier), tint: 'mod' }
+  }
+  return { main: 'SK', tag: actionLabel(action), tint: 'mod' }
 }
 
 export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLegend {
@@ -136,6 +141,7 @@ export function capLegend(action: KeyAction, caps?: DeviceCapabilities): CapLege
     return { ...tapped, tag: tapped.tag ? `${tapped.tag} · ${holdTag}` : holdTag, tint: held.tint }
   }
   if ('Morse' in action) return { main: `Morse ${action.Morse}`, tint: 'macro' }
+  if ('Sticky' in action) return stickyLegend(action.Sticky[0])
   return action satisfies never
 }
 

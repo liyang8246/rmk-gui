@@ -29,7 +29,7 @@
   const lock = $derived(keyboardStore.status?.lockStatus)
   const lockable = $derived((lock?.key_positions.length ?? 0) > 0)
   const groups = [
-    { name: 'Keymap and actions', screens: ['keymap', 'combos', 'macros', 'morse', 'forks'] },
+    { name: 'Keymap and actions', screens: ['keymap', 'combos', 'macros', 'morse', 'sticky', 'forks'] },
     { name: 'Keyboard tools', screens: ['tester', 'device'] },
   ] as const satisfies readonly { name: string, screens: readonly ScreenId[] }[]
 

@@ -42,7 +42,6 @@ describe('actionLabel', () => {
   it('names layer actions the way keymaps do', () => {
     expect(actionLabel({ LayerOn: 2 })).toBe('MO 2')
     expect(actionLabel({ LayerToggle: 1 })).toBe('TG 1')
-    expect(actionLabel({ OneShotLayer: 3 })).toBe('OSL 3')
     expect(actionLabel({ TriggerMacro: 4 })).toBe('Macro 4')
   })
 
@@ -76,6 +75,15 @@ describe('keyActionLabel', () => {
       .toBe('Left Ctrl + Left Shift + Left Alt + Right GUI + Backspace')
     expect(keyActionText({ TapHold: [{ Key: { Hid: 'KpEnter' } }, { Key: { Hid: 'Left' } }, 0] }))
       .toBe('Keypad Enter / Left arrow')
+  })
+
+  it('names sticky keys the way keymaps do', () => {
+    const ctrl = { Modifier: { ...NO_MODIFIERS, left_ctrl: true } }
+    expect(keyActionLabel({ Sticky: [{ LayerOn: 3 }, 255] })).toEqual({ main: 'OSL 3' })
+    expect(keyActionLabel({ Sticky: [ctrl, 255] })).toEqual({ main: 'OSM LC' })
+    expect(keyActionLabel({ Sticky: [{ Key: { Hid: 'Tab' } }, 0] })).toEqual({ main: 'SK Tab' })
+    expect(keyActionText({ Sticky: [ctrl, 255] })).toBe('Sticky Left Ctrl')
+    expect(keyActionText({ Sticky: [{ LayerOn: 3 }, 255] })).toBe('OSL 3')
   })
 
   it('marks the empty slots apart', () => {

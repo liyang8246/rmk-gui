@@ -38,6 +38,7 @@ class DeviceStoreClass {
   #method = $state<'usb' | 'ble'>()
   #devices = $state.raw<TransportInfo[]>([])
   #scanning = $state(false)
+  #scanned = $state(false)
   bleUnavailable = $state(false)
   #connecting = $state<string | null>(null)
   #failed = $state<string[]>([])
@@ -64,6 +65,8 @@ class DeviceStoreClass {
   }
 
   get scanning() { return this.#scanning }
+  // Later scans keep showing the last result until the new one arrives.
+  get firstScan() { return this.#scanning && !this.#scanned }
   get connecting() { return this.#connecting }
 
   // The keyboard can drop the link without notifying the device list.
@@ -80,6 +83,7 @@ class DeviceStoreClass {
       })
       this.bleUnavailable = unavailable
       this.#devices = devices
+      this.#scanned = true
       // Marks are per-row; a row that vanished takes its mark with it.
       this.#failed = this.#failed.filter(id => devices.some(d => d.id === id))
       return devices

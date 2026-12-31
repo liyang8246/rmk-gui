@@ -15,6 +15,8 @@ import type {
   Morse,
   PeripheralStatus,
   ProtocolVersion,
+  SleepState,
+  StickyProfile,
 } from '../../rynk'
 import type { KeyboardError } from './errors'
 
@@ -38,6 +40,8 @@ export interface KeyboardDevice {
 }
 
 export interface KeyboardConfig {
+  // Shared key group entries held by auto mouse layers, which Rynk cannot read or edit yet.
+  keyGroupReserved: number
   behavior: BehaviorConfig
   combos: Combo[]
   defaultLayer: number
@@ -46,6 +50,8 @@ export interface KeyboardConfig {
   keymap: KeyAction[][][]
   macros: MacroOp[][]
   morses: Morse[]
+  stickyDefault: StickyProfile
+  stickyProfiles: StickyProfile[]
 }
 
 export interface KeyboardStatus {
@@ -55,7 +61,7 @@ export interface KeyboardStatus {
   ledIndicator: LedIndicator
   lockStatus: LockStatus
   peripheralStatus: PeripheralStatus[]
-  sleepState: boolean
+  sleepState: SleepState
   wpm: number
 }
 

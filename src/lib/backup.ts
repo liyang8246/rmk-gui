@@ -1,11 +1,13 @@
 import type { Result } from 'neverthrow'
-import type { DeviceCapabilities, LayoutInfo, MorseProfile, Rect, StenoKey } from '../rynk'
+import type { DeviceCapabilities, HidKeyCode, KeyAction, LayoutInfo, ModifierCombination, MorseProfile, Rect, StenoKey } from '../rynk'
 import type { KeyboardConfig } from '../stores/keyboard/types'
 import type { WirelessCapabilities } from './wireless-keys'
 import { err, ok } from 'neverthrow'
 import { emptyFork } from '../stores/keyboard/slots'
+import { sticky } from './action-eq'
 import { matrixVariant } from './layout'
 import { STATIC_HID_CODES } from './static-hid'
+import { isStickyProfile } from './sticky'
 
 // Rynk 0.2 backups stored the Plover HID chart index wherever a Steno action appeared.
 const LEGACY_STENO_KEYS: readonly StenoKey[] = [
@@ -75,7 +77,21 @@ const LEGACY_STENO_KEYS: readonly StenoKey[] = [
   'X26',
 ]
 
-function isConfigShaped(v: unknown): v is KeyboardConfig {
+// Rynk 0.3 stored one-shots as plain actions. Rynk 0.4 replaced them with sticky keys.
+function upgradeOneShot(action: unknown): KeyAction | undefined {
+  if (typeof action !== 'object' || action === null) return undefined
+  if ('OneShotLayer' in action) return sticky({ LayerOn: action.OneShotLayer as number })
+  if ('OneShotModifier' in action) return sticky({ Modifier: action.OneShotModifier as ModifierCombination })
+  if ('OneShotKey' in action) return sticky({ Key: { Hid: action.OneShotKey as HidKeyCode } })
+}
+
+type AddedFields = 'stickyDefault' | 'stickyProfiles'
+type BackupConfig = Omit<KeyboardConfig, AddedFields | 'keyGroupReserved'> & Partial<Pick<KeyboardConfig, AddedFields>> & {
+  // Rynk 0.3 kept this with the other timings. It is now the default sticky profile's wait timeout.
+  oneShotTimeout?: number
+}
+
+function isConfigShaped(v: unknown): v is BackupConfig {
   if (typeof v !== 'object' || v === null) return false
   const c = v as Record<string, unknown>
   return Array.isArray(c.keymap) && Array.isArray(c.combos)
@@ -145,7 +161,7 @@ export const STENO_WARNING = 'This backup uses Steno. Rynk cannot verify whether
 export interface KeyboardBackup {
   wireless?: WirelessCapabilities
   layout?: BackupLayout
-  config: KeyboardConfig
+  config: BackupConfig
 }
 
 export function parseBackup(text: string): KeyboardBackup {
@@ -160,6 +176,7 @@ export function parseBackup(text: string): KeyboardBackup {
       if (steno === undefined) throw new RangeError(`Unknown steno key index ${value}`)
       return steno
     }
+    if (typeof value === 'object' && value !== null && 'Single' in value) return upgradeOneShot(value.Single) ?? value
     return value
   })
   const config = parsed && typeof parsed === 'object' && 'config' in parsed ? parsed.config : parsed
@@ -169,6 +186,18 @@ export function parseBackup(text: string): KeyboardBackup {
     ? (rawDevice as Record<string, unknown>).layout ?? undefined
     : undefined
   if (rawLayout !== undefined && !isBackupLayout(rawLayout)) throw new Error('The backup contains an incomplete layout mapping.')
+  if ('oneshot_timeout_ms' in config.behavior) {
+    const { oneshot_timeout_ms, ...behavior } = config.behavior
+    config.oneShotTimeout = oneshot_timeout_ms as number
+    config.behavior = behavior
+  }
+  const { oneShotTimeout, stickyDefault, stickyProfiles } = config
+  if (oneShotTimeout !== undefined && (!Number.isInteger(oneShotTimeout) || oneShotTimeout < 0 || oneShotTimeout > 65535))
+    throw new Error('Invalid one-shot timeout.')
+  if ((stickyDefault !== undefined && !isStickyProfile(stickyDefault))
+    || (stickyProfiles !== undefined && !(Array.isArray(stickyProfiles) && stickyProfiles.every(isStickyProfile)))) {
+    throw new Error('Invalid sticky profile.')
+  }
   if (config.combos.some(combo => combo.layer != null && !isByte(combo.layer)))
     throw new Error('Invalid combo layer.')
   for (const morse of config.morses) {

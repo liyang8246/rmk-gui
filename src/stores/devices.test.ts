@@ -57,6 +57,25 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('keeps the last result on screen while a method switch scans again', async () => {
+  const { deviceStore } = await import('./devices.svelte')
+  let finish!: (rows: TransportInfo[]) => void
+  const pending = () => new Promise<TransportInfo[]>(resolve => (finish = resolve))
+  discover.mockImplementation(pending)
+  const first = deviceStore.scan()
+  expect(deviceStore.firstScan).toBe(true)
+  finish([row('hid', 'keyboard')])
+  await first
+
+  deviceStore.selectMethod('ble')
+  expect(deviceStore.scanning).toBe(true)
+  expect(deviceStore.firstScan).toBe(false)
+  expect(deviceStore.visibleDevices.map(device => device.id)).toEqual(['keyboard'])
+  finish([])
+  await vi.waitFor(() => expect(deviceStore.scanning).toBe(false))
+  expect(deviceStore.visibleDevices).toEqual([])
+})
+
 it('respects an explicit opt-in to automatic connection after disconnecting', async () => {
   const store = await listed([])
   store.setAutoConnect(true)

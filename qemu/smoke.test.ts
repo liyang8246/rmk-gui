@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import type net from 'node:net'
 import type { RynkClient } from '../src/rynk/core'
-import type { BehaviorConfig, KeyAction, Morse } from '../src/rynk/wasm/rynk_wasm.js'
+import type { BehaviorConfig, KeyAction, Morse, StickyProfile } from '../src/rynk/wasm/rynk_wasm.js'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { connectClient } from '../src/rynk/core'
@@ -175,7 +175,6 @@ it('round-trips the behavior config', async () => {
   const original = await client.get_behavior()
   const next: BehaviorConfig = {
     combo_timeout_ms: 77,
-    oneshot_timeout_ms: 850,
     tap_interval_ms: 25,
     tap_capslock_interval_ms: 350,
     // The profile packs into a u64 with per-field presence bits, so every
@@ -196,6 +195,35 @@ it('round-trips the behavior config', async () => {
   }
   finally {
     await client.set_behavior(original)
+  }
+})
+
+it('round-trips the default sticky profile', async () => {
+  const original = await client.get_sticky_profile(255)
+  const next: StickyProfile = {
+    ...original,
+    release_on: { key: 'BeforePress', layer_change: true },
+    ignore: { ...original.ignore, keys: [{ Pos: { row: 0, col: 1 } }] },
+    wait_timeout_ms: 850,
+  }
+  try {
+    await client.set_sticky_profile(255, next)
+    expect(await client.get_sticky_profile(255)).toEqual(next)
+  }
+  finally {
+    await client.set_sticky_profile(255, original)
+  }
+})
+
+it('round-trips a sticky key', async () => {
+  const original = await client.get_key(0, 0, 0)
+  const sticky: KeyAction = { Sticky: [{ LayerOn: 1 }, 255] }
+  try {
+    await client.set_key(0, 0, 0, sticky)
+    expect(await client.get_key(0, 0, 0)).toEqual(sticky)
+  }
+  finally {
+    await client.set_key(0, 0, 0, original)
   }
 })
 

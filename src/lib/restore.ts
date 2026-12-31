@@ -1,14 +1,16 @@
 import type { Result } from 'neverthrow'
-import type { Action, DeviceCapabilities, KeyAction, LayoutInfo, MacroOp } from '../rynk'
+import type { Action, DeviceCapabilities, KeyAction, KeyGroupItem, LayoutInfo, MacroOp, StickyProfile } from '../rynk'
 import type { KeyboardConfig } from '../stores/keyboard/types'
 import type { KeyboardBackup } from './backup'
 import { err, ok } from 'neverthrow'
 import { ALL_LAYERS, emptyFork } from '../stores/keyboard/slots'
-import { sameAction, sameTrigger } from './action-eq'
+import { DEFAULT_STICKY_PROFILE, sameAction, sameTrigger } from './action-eq'
 import { matchBackupLayout, STENO_WARNING } from './backup'
+import { keyGroupRoom } from './key-groups'
 import { validateMacro } from './macro-validate'
 import { DEFAULT_PROFILE } from './morse-profiles'
 import { emptyForkSlot } from './rule-slots'
+import { stickyProfile } from './sticky'
 import { wirelessKeys } from './wireless-keys'
 
 function sameMacroOp(a: MacroOp, b: MacroOp): boolean {
@@ -22,8 +24,9 @@ function sameMacroOp(a: MacroOp, b: MacroOp): boolean {
   return false
 }
 
-interface RestorePlan extends Omit<KeyboardConfig, 'macros'> {
+interface RestorePlan extends Omit<KeyboardConfig, 'keyGroupReserved' | 'macros' | 'stickyDefault' | 'stickyProfiles'> {
   macroWrites: { index: number, ops: MacroOp[] }[]
+  stickyWrites: { index: number, profile: StickyProfile }[]
   notes: string[]
 }
 
@@ -70,7 +73,6 @@ export async function prepareRestore(
     if ('LayerOff' in value) return value.LayerOff >= layers
     if ('LayerToggle' in value) return value.LayerToggle >= layers
     if ('LayerToggleOnly' in value) return value.LayerToggleOnly >= layers
-    if ('OneShotLayer' in value) return value.OneShotLayer >= layers
     if ('DefaultLayer' in value) return value.DefaultLayer >= layers
     if ('PersistentDefaultLayer' in value) return value.PersistentDefaultLayer >= layers
     if ('LayerOnWithModifier' in value) return value.LayerOnWithModifier[0] >= layers
@@ -82,6 +84,10 @@ export async function prepareRestore(
   const sourceKeys = wirelessKeys(backup.wireless)
   const targetKeys = wirelessKeys(caps)
   function action(value: Action): Action {
+    if (typeof value === 'object' && ('OneShotLayer' in value || 'OneShotModifier' in value || 'OneShotKey' in value)) {
+      notes.add('One-shot actions inside tap-hold, Morse, and macro slots are no longer supported and will be disabled.')
+      return 'No'
+    }
     wireActions.push({ Tap: value })
     if (typeof value === 'object' && 'Steno' in value) notes.add(STENO_WARNING)
     if (typeof value === 'object' && 'User' in value) {
@@ -204,6 +210,19 @@ export async function prepareRestore(
       notes.add(`Keys that use unavailable Morse slot ${value.Morse} will be disabled.`)
       return 'No'
     }
+    if ('Sticky' in value) {
+      const [held, profile] = value.Sticky
+      if (!Number.isInteger(profile) || profile < 0 || profile > 255) invalidKey = true
+      if (profile !== DEFAULT_STICKY_PROFILE) {
+        if (profile >= caps.max_sticky_profiles)
+          notes.add(`Sticky profile ${profile} is unavailable. Keys that use it will use the default profile.`)
+        else if (!config.stickyProfiles?.[profile])
+          notes.add(`Sticky profile ${profile} is not included in the backup and will keep its current settings.`)
+      }
+      const fitted = action(held)
+      if (fitted === held) return value
+      return fitted === 'No' ? 'No' : { Sticky: [fitted, profile] }
+    }
     const [tap, hold, profile] = value.TapHold
     if (!Number.isInteger(profile) || profile < 0 || profile > 255) invalidKey = true
     if (profile !== DEFAULT_PROFILE && !profileIds.includes(profile))
@@ -280,6 +299,37 @@ export async function prepareRestore(
       }
       return { ...f, layers: mask, trigger, negative_output: negative, positive_output: positive }
     })
+
+  const savedCols = config.keymap[0]![0]!.length
+  function groupItem(item: KeyGroupItem): KeyGroupItem | undefined {
+    if ('Action' in item) {
+      const fitted = action(item.Action)
+      return fitted === 'No' ? undefined : { Action: fitted }
+    }
+    const { row, col } = item.Pos
+    const target = col < savedCols ? mapping.keys.indexOf(row * savedCols + col) : -1
+    if (target >= 0) return { Pos: { row: Math.floor(target / caps.num_cols), col: target % caps.num_cols } }
+    notes.add('Ignored sticky keys at unmapped matrix positions will be skipped.')
+  }
+
+  const savedDefault = config.stickyDefault
+    ?? (config.oneShotTimeout === undefined ? undefined : { ...current.stickyDefault, wait_timeout_ms: config.oneShotTimeout })
+  const savedStickies = [
+    { index: DEFAULT_STICKY_PROFILE, saved: savedDefault },
+    ...current.stickyProfiles.map((_, index) => ({ index, saved: config.stickyProfiles?.[index] })),
+  ].flatMap(({ index, saved }) => saved ? [{ index, saved, live: stickyProfile(current, index)! }] : [])
+  let room = savedStickies.reduce((sum, { live }) => sum + live.ignore.keys.length, keyGroupRoom(current, caps))
+  const stickyWrites = savedStickies.map(({ index, saved, live }) => {
+    // Without a saved profile, the live one already uses this keyboard's positions.
+    const fitted = config.stickyDefault || index !== DEFAULT_STICKY_PROFILE
+      ? saved.ignore.keys.map(groupItem).filter(item => item !== undefined)
+      : saved.ignore.keys
+    const keys = fitted.slice(0, Math.max(0, Math.min(caps.max_key_group_items, room)))
+    if (keys.length < fitted.length) notes.add('Some ignored sticky keys will be skipped because the keyboard has no room for them.')
+    room -= keys.length
+    return { index, profile: { ...saved, ignore: { ...saved.ignore, keys } }, growth: keys.length - live.ignore.keys.length }
+  // Free shared entries before other profiles need them.
+  }).sort((a, b) => a.growth - b.growth)
   if (invalidKey) return err('The backup contains an invalid key action.')
   try {
     // The local WASM macro encoder uses the same Action decoder as the write endpoints.
@@ -288,5 +338,5 @@ export async function prepareRestore(
   catch {
     return err('The backup contains an action this version of RMK GUI cannot read.')
   }
-  return ok({ keymap, defaultLayer, encoders, combos, morses: fittedMorses, forks, macroWrites, behavior: config.behavior, notes: [...notes] })
+  return ok({ keymap, defaultLayer, encoders, combos, morses: fittedMorses, forks, macroWrites, behavior: config.behavior, stickyWrites, notes: [...notes] })
 }

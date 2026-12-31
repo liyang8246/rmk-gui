@@ -2,6 +2,7 @@
   import type { CatalogEntry, CatalogGroup } from '../lib/keycatalog'
   import type { ProfileView } from '../lib/screens.svelte'
   import type { Action, HidKeyCode, KeyAction, ModifierCombination } from '../rynk'
+  import { DEFAULT_STICKY_PROFILE, sticky } from '../lib/action-eq'
   import { asAction, TAP_HOLD_MODIFIERS } from '../lib/keycatalog'
   import { actionName, modifierLabel, NO_MODIFIERS, sameKeyAction } from '../lib/keycode'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
@@ -18,7 +19,7 @@
   type Slot = 'tap' | 'hold'
 
   interface Props {
-    kind: 'tap-hold' | 'modifiers'
+    kind: 'tap-hold' | 'modifiers' | 'sticky'
     groups: CatalogGroup[]
     query: string
     binding?: KeyAction
@@ -43,7 +44,9 @@
   const tapHold = $derived(binding && typeof binding === 'object' && 'TapHold' in binding ? binding.TapHold : undefined)
   let pair = $derived({ target, binding, tap: tapHold?.[0], hold: tapHold?.[1], profile: tapHold?.[2] ?? DEFAULT_PROFILE })
   const { tap, hold, profile } = $derived(pair)
-  const selected = $derived(slot === 'tap' ? tap : hold)
+  const held = $derived(binding && typeof binding === 'object' && 'Sticky' in binding ? binding.Sticky : undefined)
+  let stickyChoice = $derived({ target, held: held?.[0], profile: held?.[1] ?? DEFAULT_STICKY_PROFILE })
+  const selected = $derived(kind === 'sticky' ? stickyChoice.held : slot === 'tap' ? tap : hold)
   const current = $derived<KeyAction | undefined>(!showCurrent || selected === undefined ? undefined : (selected === 'No' ? 'No' : { Single: selected }))
   const profiles = $derived.by(() => {
     const ids = keyboardStore.tapHoldProfileIds
@@ -64,26 +67,44 @@
     pair = { ...pair, profile: id }
     if (tap !== undefined && hold !== undefined) onpick({ TapHold: [tap, hold, id] }, false)
   }
+  const stickyProfiles = $derived.by(() => {
+    const items = (keyboardStore.config?.stickyProfiles ?? []).map((_, id) => ({ value: String(id), label: `Profile ${id}` }))
+    const { profile } = stickyChoice
+    if (profile !== DEFAULT_STICKY_PROFILE && profile >= items.length)
+      items.push({ value: String(profile), label: `Profile ${profile} (unavailable)` })
+    return items
+  })
+
+  function chooseStickyProfile(next: string) {
+    if (next === 'manage') return screens.openStickyProfile(stickyChoice.profile)
+    stickyChoice = { ...stickyChoice, profile: Number(next) }
+    if (stickyChoice.held !== undefined) onpick(sticky(stickyChoice.held, stickyChoice.profile), false)
+  }
   const armed = $derived(Object.values(mods).some(Boolean))
+  // A sticky key keeps its action held, so one-time actions such as macros are left out.
+  function holdable({ id, action, hid }: CatalogEntry) {
+    return action !== 'No' && asAction(action) !== null && (hid !== undefined || id.startsWith('MO '))
+  }
   const validGroups = $derived.by(() => groups.map(group => ({
     name: group.name,
     entries: group.entries.filter(e => kind === 'modifiers'
       ? e.hid !== undefined
-      : asAction(e.action) !== null),
+      : kind === 'sticky' ? holdable(e) : asAction(e.action) !== null),
   })).filter(group => group.entries.length > 0))
+  const layered = $derived(kind === 'sticky' || slot === 'hold')
   const shown = $derived.by(() => {
     if (query) {
-      if (kind !== 'tap-hold') return validGroups
+      if (kind === 'modifiers') return validGroups
       const entries = TAP_HOLD_MODIFIERS.filter(e => e.title?.toLowerCase().includes(query) || e.id.toLowerCase().includes(query))
       return entries.length ? [{ name: 'Modifier actions', entries }, ...validGroups] : validGroups
     }
     if (kind === 'modifiers') {
       return [...basicExtras(validGroups), ...validGroups.filter(g => g.name !== 'Basic' && g.name !== 'Other')]
     }
-    const rows = slotKeys(validGroups, slot === 'hold')
+    const rows = slotKeys(validGroups, layered)
     const modifiers = rows.find(row => row.name === 'Modifiers')
     if (modifiers) {
-      rows.push({ name: 'HID modifier keys', entries: modifiers.entries })
+      if (kind === 'tap-hold') rows.push({ name: 'HID modifier keys', entries: modifiers.entries })
       modifiers.entries = TAP_HOLD_MODIFIERS
     }
     return rows
@@ -95,7 +116,7 @@
   }
 
   const quickLeft = ['Editing', 'Letters', 'Punctuation', 'Numbers']
-  const quickRight = $derived(slot === 'hold' ? ['Navigation', 'Function keys'] : ['Navigation', 'Function keys', 'Volume'])
+  const quickRight = $derived(layered ? ['Navigation', 'Function keys'] : ['Navigation', 'Function keys', 'Volume'])
 
   function slotName(action: Action) {
     if (typeof action === 'object' && 'LayerOn' in action) return `Layer ${action.LayerOn}`
@@ -118,6 +139,11 @@
     }
     const action = asAction(entry.action)
     if (action === null) return
+    if (kind === 'sticky') {
+      stickyChoice = { ...stickyChoice, held: action }
+      onpick(sticky(action, stickyChoice.profile))
+      return
+    }
     pair = { ...pair, [slot]: action }
     if (pair.tap !== undefined && pair.hold !== undefined) {
       onpick({ TapHold: [pair.tap, pair.hold, pair.profile] })
@@ -138,10 +164,10 @@
         current={kind === 'modifiers'
           ? currentHid !== undefined && entry.hid === currentHid
           : current !== undefined && sameKeyAction(current, entry.action)}
-        height={kind === 'tap-hold' ? 28 : 32}
+        height={kind === 'modifiers' ? 32 : 28}
         width={modifier ? 59 : pickerWidth(label)}
-        action={entry.action}
-        draggable={false}
+        action={kind === 'sticky' ? sticky(asAction(entry.action)!, stickyChoice.profile) : entry.action}
+        draggable={kind === 'sticky'}
         title={entry.title}
         onpick={() => pick(entry)}
       />
@@ -198,6 +224,20 @@
         />
       </div>
     </div>
+  {:else if kind === 'sticky'}
+    <div class='picker-builder-toolbar text-xs text-muted-foreground'>
+      <Select
+        label='Profile'
+        prefix='Profile'
+        value={String(stickyChoice.profile)}
+        items={[
+          { value: String(DEFAULT_STICKY_PROFILE), label: 'Default' },
+          ...stickyProfiles,
+          { value: 'manage', label: 'Manage profiles…' },
+        ]}
+        onchange={chooseStickyProfile}
+      />
+    </div>
   {:else}
     <div class='picker-builder-toolbar modifier-toolbar'>
       <span class='text-xs text-muted-foreground'>With modifiers</span>
@@ -212,8 +252,8 @@
     <h3 class='modifier-caption'>Key</h3>
     <KeyboardBasic onpick={pickHid} current={currentHid} dragAction={modifiedKey} />
   {/if}
-  {#if kind === 'tap-hold' && !query}
-    {#if slot === 'hold'}
+  {#if kind !== 'modifiers' && !query}
+    {#if layered}
       <div class='picker-quick-columns picker-slot-groups'>
         {@render choiceGroups(shown.filter(g => g.name === 'Modifiers' || g.name === 'Momentary layers'))}
       </div>
@@ -224,11 +264,11 @@
     </div>
     <div class='picker-slot-groups'>
       {@render choiceGroups(shown.filter(g => !quickLeft.includes(g.name) && !quickRight.includes(g.name)
-        && !(slot === 'hold' && (g.name === 'Modifiers' || g.name === 'Momentary layers'))))}
+        && !(layered && (g.name === 'Modifiers' || g.name === 'Momentary layers'))))}
     </div>
-  {:else if query && !shown.length && (kind === 'tap-hold' || armed)}
+  {:else if query && !shown.length && (kind !== 'modifiers' || armed)}
     <p class='text-xs text-muted-foreground'>No matching keys.</p>
-  {:else if kind === 'tap-hold' || armed}
+  {:else if kind !== 'modifiers' || armed}
     <div class={kind === 'modifiers' && !query
       ? 'picker-groups picker-rows'
       : `picker-slot-groups`}>

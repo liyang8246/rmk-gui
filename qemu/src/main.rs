@@ -117,11 +117,12 @@ const fn get_default_keymap() -> [[[KeyAction; COL]; ROW]; NUM_LAYER] {
 #[embassy_executor::task]
 async fn test_topics() {
     use rmk::event::{
-        ConnectionStatusChangeEvent, LayerChangeEvent, LedIndicatorEvent, SleepStateEvent, WpmUpdateEvent,
+        ActiveLayerEvent, ConnectionStatusChangeEvent, LedIndicatorEvent, SleepStateEvent, WpmEvent,
         publish_event,
     };
     use rmk::types::connection::{ConnectionStatus, UsbState};
     use rmk::types::led_indicator::LedIndicator;
+    use rmk::types::sleep::SleepState;
 
     // Let the Rynk service subscribe before publishing.
     Timer::after(Duration::from_millis(50)).await;
@@ -131,15 +132,15 @@ async fn test_topics() {
     let mut led = LedIndicator::new();
     loop {
         for &layer in &[0u8, 1] {
-            publish_event(LayerChangeEvent::new(layer));
+            publish_event(ActiveLayerEvent::new(layer));
             Timer::after(Duration::from_millis(200)).await;
         }
         wpm = wpm.wrapping_add(7);
-        publish_event(WpmUpdateEvent::new(wpm));
+        publish_event(WpmEvent::new(wpm));
         led = led.with_num_lock(!led.num_lock());
         publish_event(LedIndicatorEvent::new(led));
         sleeping = !sleeping;
-        publish_event(SleepStateEvent::new(sleeping));
+        publish_event(SleepStateEvent::new(if sleeping { SleepState::Sleep } else { SleepState::Active }));
         publish_event(ConnectionStatusChangeEvent(ConnectionStatus {
             usb: if sleeping { UsbState::Suspended } else { UsbState::Configured },
             ..ConnectionStatus::default()

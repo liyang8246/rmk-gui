@@ -33,6 +33,23 @@ async function checkWorkspace(page) {
         && rect.left - ring >= strip.left && rect.right + ring <= strip.right
     }), `The ${name} focus ring must fit inside the scrollport`)
   }
+  await page.locator('.connect-picker-hairline').waitFor()
+  const switchMethod = name => page.evaluate(async (name) => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+    const seen = new Set()
+    const record = () => seen.add(`${document.querySelector('.connect-hero').getBoundingClientRect().top} ${document.querySelector('.connect-region').firstElementChild.className}`)
+    record()
+    const tab = [...document.querySelectorAll('.connect-tools [role=radio]')].find(node => node.textContent.trim() === name)
+    tab.click()
+    for (let i = 0; i < 20; i++) {
+      await frame()
+      record()
+    }
+    return { checked: tab.getAttribute('aria-checked'), states: seen.size }
+  }, name)
+  for (const name of ['Bluetooth', 'USB'])
+    assert.deepEqual(await switchMethod(name), { checked: 'true', states: 1 }, `Switching to ${name} should not move or replace the page`)
+
   await button('Try a demo keyboard').click()
   await key('MO 1').click()
   await category('Layer')
@@ -130,6 +147,42 @@ async function checkWorkspace(page) {
     await pane.locator('[data-draft]').waitFor()
     assert.equal(await pane.locator('.page-count').textContent(), count, id)
   }
+
+  await nav('sticky')
+  const chips = () => pane.locator('.key-group .rule-key').count()
+  await category('Profile 0')
+  const ignored = await chips()
+  await pane.getByRole('button', { name: 'Letters', exact: true }).click()
+  assert.equal(await pane.getByRole('button', { name: 'Letters', exact: true }).getAttribute('aria-pressed'), 'true')
+  await pane.getByRole('button', { name: 'Add key' }).click()
+  await dialog.waitFor()
+  await choice('F1').click()
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await chips(), ignored + 1)
+  await pane.getByRole('button', { name: 'Choose positions' }).click()
+  await dialog.locator('.physical-key[data-legend="Q"]').click()
+  assert.equal(await dialog.locator('.physical-key[data-legend="Q"]').getAttribute('aria-pressed'), 'true')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await chips(), ignored + 2)
+  await category('Default')
+  assert.equal(await chips(), 0, 'Each sticky profile keeps its own ignored keys')
+
+  await nav('keymap')
+  await layer(0).click()
+  await key('T').click()
+  await category('Sticky')
+  await page.getByRole('button', { name: 'Modifier: Left Shift' }).click()
+  await key('OSM').waitFor()
+  assert.equal(await key('OSM').getAttribute('data-profile'), null)
+  await page.getByRole('button', { name: /^Profile/ }).click()
+  await page.getByRole('option', { name: 'Profile 0' }).click()
+  await page.waitForSelector('.physical-key[data-legend="OSM"][data-profile="0"]')
+  await page.getByRole('button', { name: /^Profile/ }).click()
+  await page.getByRole('option', { name: 'Manage profiles…' }).click()
+  await pane.getByRole('radio', { name: 'Profile 0', exact: true }).waitFor()
+  assert.equal(await pane.getByRole('radio', { name: 'Profile 0', exact: true }).getAttribute('aria-checked'), 'true')
+  await pane.locator('.profile-usages', { hasText: 'OSM' }).waitFor()
 
   await nav('morse')
   await category('Timing')

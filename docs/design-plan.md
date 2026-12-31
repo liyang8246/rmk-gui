@@ -20,7 +20,7 @@
 - **规则页参数就近归位（胶囊分段页头）**：
   - `Combos`：页头嵌入 `[Combos | Timing]` 胶囊分段；`Combo term` 移入 `Timing` 标签页并改为直接可编辑（移除底部只读 `.combo-term` 脚注）。
   - `Morse`：页头嵌入 `[Morse | Timing]` 胶囊分段；`Morse Profiles` 与 `Flow tap window` 归入 `Timing` 标签页（只要设备存在 `behavior` 配置即展示，支持无 Morse 槽位键盘配置 Tap-Hold 参数）。
-- **其余全局时序与备份归入 `Keyboard`**：`Tap interval`、`Caps Lock tap interval`、`One-shot timeout` 以及 `Backup`（Import / Export）统一归入 `Keyboard` 页。
+- **其余全局时序与备份归入 `Keyboard`**：`Tap interval`、`Caps Lock tap interval` 以及 `Backup`（Import / Export）统一归入 `Keyboard` 页。
 
 ---
 
@@ -46,7 +46,7 @@
   1. 紧凑设备身份条：左侧键盘轮廓、名称与形态；右侧在有值时展示 `Output`（`USB` / `BLE`），Demo 或无数据时自动隐藏。
   2. `Battery`：仅在存在电量数据时展示（无电量时整节隐藏，不再显示 `Unavailable`），进度条限宽更紧凑。
   3. `Bluetooth profiles`：仅 `ble_enabled` 时展示，保留全部配对/切换/清除交互、多连接状态与确认弹层。
-  4. `Timing`：`Tap interval`、`Caps Lock tap interval`、`One-shot timeout`。
+  4. `Timing`：`Tap interval`、`Caps Lock tap interval`。
   5. `Backup`：`Import` / `Export`（含原恢复确认弹层）。
   6. `Firmware`：版本信息、重启与重置存储。
 - **`Settings` 精简（`708px` 居中）**：仅保留应用级偏好 `Appearance`、`Startup`、`About`（`Backup` 已迁至 `Keyboard`）。

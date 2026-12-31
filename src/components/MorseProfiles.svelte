@@ -1,5 +1,6 @@
 <script lang='ts'>
   import type { KeyAction, MorseProfile } from '../rynk'
+  import { configBindings } from '../lib/bindings'
   import { capLegend } from '../lib/legend'
   import { DEFAULT_PROFILE } from '../lib/morse-profiles'
   import { screens } from '../lib/screens.svelte'
@@ -35,18 +36,7 @@
       if (direct) users.push(label)
       else possible.push(`${label} (Profile ${action.TapHold[2]})`)
     }
-    config.keymap.forEach((rows, layer) => {
-      for (const row of rows) row.forEach(action => add(action, `Layer ${layer}`))
-    })
-    config.encoders.forEach((layers, encoder) => layers.forEach((binding, layer) => {
-      add(binding.clockwise, `Encoder ${encoder} CW · Layer ${layer}`)
-      add(binding.counter_clockwise, `Encoder ${encoder} CCW · Layer ${layer}`)
-    }))
-    config.combos.forEach((combo, i) => add(combo.output, `Combo ${i}`))
-    config.forks.forEach((fork, i) => {
-      add(fork.positive_output, `Fork ${i} matched`)
-      add(fork.negative_output, `Fork ${i} otherwise`)
-    })
+    for (const [action, location] of configBindings(config)) add(action, location)
     if (target === DEFAULT_PROFILE) {
       const fields = Object.keys(emptyMorse().profile) as (keyof MorseProfile)[]
       for (const { morse, index } of entries) {
