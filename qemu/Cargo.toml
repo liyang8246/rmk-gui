@@ -20,7 +20,7 @@ bench = false
 locked = []
 
 [dependencies]
-rmk = { git = "https://github.com/rmk-rs/rmk.git", rev = "b37f0aba56f45c1c5e0f7de49f181f3199871674", default-features = false, features = [ "rynk" ] }
+rmk = { git = "https://github.com/rmk-rs/rmk.git", rev = "46610ad43bea08c575034debdeb74ee55503ca38", default-features = false, features = [ "rynk" ] }
 embassy-executor = { version = "0.10", features = [
   "platform-riscv32",
   "executor-thread"
@@ -42,7 +42,7 @@ static_cell = "2.0"
 uart_16550 = "0.6"
 
 [build-dependencies]
-rmk-config = { git = "https://github.com/rmk-rs/rmk.git", rev = "b37f0aba56f45c1c5e0f7de49f181f3199871674" }
+rmk-config = { git = "https://github.com/rmk-rs/rmk.git", rev = "46610ad43bea08c575034debdeb74ee55503ca38" }
 
 # RMK depends on unreleased Embassy APIs. Cargo applies patches at the workspace root.
 [patch.crates-io]

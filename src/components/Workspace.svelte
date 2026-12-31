@@ -11,6 +11,7 @@
     combos: lazy(() => import('../pages/Combos.svelte').then(m => m.default)),
     morse: lazy(() => import('../pages/Morses.svelte').then(m => m.default)),
     sticky: lazy(() => import('../pages/Sticky.svelte').then(m => m.default)),
+    mouse: lazy(() => import('../pages/AutoMouse.svelte').then(m => m.default)),
     forks: lazy(() => import('../pages/Forks.svelte').then(m => m.default)),
     device: lazy(() => import('../pages/Device.svelte').then(m => m.default)),
     settings: lazy(() => import('../pages/Settings.svelte').then(m => m.default)),

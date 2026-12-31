@@ -222,6 +222,8 @@ encodes the domain; the low byte encodes the command within that domain.
 | GetStickyProfile   | `0x0603` | `u8`             | `StickyProfile`  | `255` is the default profile. |
 | SetStickyProfile   | `0x0604` | `SetStickyProfileRequest` | `()`    | `255` is the default profile. |
 | GetKeyGroupPoolUsage | `0x0605` | `()`           | `u16`            | Used key group entries. |
+| GetAutoMouseLayer  | `0x0606` | `u8`             | `AutoMouseLayer` | Below `num_auto_mouse_layers`. |
+| SetAutoMouseLayer  | `0x0607` | `SetAutoMouseLayerRequest` | `()`   | Below `num_auto_mouse_layers`. |
 
 #### Connection (`0x07xx`)
 

@@ -1,5 +1,5 @@
 import type { Result } from 'neverthrow'
-import type { Action, DeviceCapabilities, KeyAction, KeyGroupItem, LayoutInfo, MacroOp, StickyProfile } from '../rynk'
+import type { Action, AutoMouseLayer, DeviceCapabilities, KeyAction, KeyGroup, KeyGroupItem, LayoutInfo, MacroOp, StickyProfile } from '../rynk'
 import type { KeyboardConfig } from '../stores/keyboard/types'
 import type { KeyboardBackup } from './backup'
 import { err, ok } from 'neverthrow'
@@ -24,9 +24,11 @@ function sameMacroOp(a: MacroOp, b: MacroOp): boolean {
   return false
 }
 
-interface RestorePlan extends Omit<KeyboardConfig, 'keyGroupReserved' | 'macros' | 'stickyDefault' | 'stickyProfiles'> {
+type KeyGroupWrite = { index: number, profile: StickyProfile } | { index: number, entry: AutoMouseLayer }
+
+interface RestorePlan extends Omit<KeyboardConfig, 'autoMouseLayers' | 'macros' | 'stickyDefault' | 'stickyProfiles'> {
   macroWrites: { index: number, ops: MacroOp[] }[]
-  stickyWrites: { index: number, profile: StickyProfile }[]
+  keyGroupWrites: KeyGroupWrite[]
   notes: string[]
 }
 
@@ -309,27 +311,40 @@ export async function prepareRestore(
     const { row, col } = item.Pos
     const target = col < savedCols ? mapping.keys.indexOf(row * savedCols + col) : -1
     if (target >= 0) return { Pos: { row: Math.floor(target / caps.num_cols), col: target % caps.num_cols } }
-    notes.add('Ignored sticky keys at unmapped matrix positions will be skipped.')
+    notes.add('Sticky and auto mouse key lists will skip unmapped matrix positions.')
   }
 
+  const groupPlans: { before: KeyGroup, saved: KeyGroup, write: (group: KeyGroup) => KeyGroupWrite }[] = []
   const savedDefault = config.stickyDefault
     ?? (config.oneShotTimeout === undefined ? undefined : { ...current.stickyDefault, wait_timeout_ms: config.oneShotTimeout })
-  const savedStickies = [
-    { index: DEFAULT_STICKY_PROFILE, saved: savedDefault },
-    ...current.stickyProfiles.map((_, index) => ({ index, saved: config.stickyProfiles?.[index] })),
-  ].flatMap(({ index, saved }) => saved ? [{ index, saved, live: stickyProfile(current, index)! }] : [])
-  let room = savedStickies.reduce((sum, { live }) => sum + live.ignore.keys.length, keyGroupRoom(current, caps))
-  const stickyWrites = savedStickies.map(({ index, saved, live }) => {
-    // Without a saved profile, the live one already uses this keyboard's positions.
-    const fitted = config.stickyDefault || index !== DEFAULT_STICKY_PROFILE
-      ? saved.ignore.keys.map(groupItem).filter(item => item !== undefined)
-      : saved.ignore.keys
-    const keys = fitted.slice(0, Math.max(0, Math.min(caps.max_key_group_items, room)))
-    if (keys.length < fitted.length) notes.add('Some ignored sticky keys will be skipped because the keyboard has no room for them.')
+  for (const [index, saved] of [[DEFAULT_STICKY_PROFILE, savedDefault], ...current.stickyProfiles.map((_, i) => [i, config.stickyProfiles?.[i]] as const)] as const) {
+    if (!saved) continue
+    const before = stickyProfile(current, index)!.ignore
+    // The live group already uses this keyboard's positions.
+    const keys = saved.ignore === before ? before.keys : saved.ignore.keys.map(groupItem).filter(item => item !== undefined)
+    groupPlans.push({ before, saved: { ...saved.ignore, keys }, write: ignore => ({ index, profile: { ...saved, ignore } }) })
+  }
+  const autoMouseLayers = config.autoMouseLayers && slots('Auto mouse', config.autoMouseLayers, current.autoMouseLayers, () => true)
+  for (const [index, saved] of autoMouseLayers?.entries() ?? []) {
+    if (saved.target_layer >= layers) {
+      notes.add(`Auto mouse ${index} will keep its current setting because it uses unavailable layer ${saved.target_layer}.`)
+      continue
+    }
+    const keys = saved.deactivate_except.keys.map(groupItem).filter(item => item !== undefined)
+    groupPlans.push({
+      before: current.autoMouseLayers[index]!.deactivate_except,
+      saved: { ...saved.deactivate_except, keys },
+      write: deactivate_except => ({ index, entry: { ...saved, deactivate_except } }),
+    })
+  }
+  let room = groupPlans.reduce((sum, { before }) => sum + before.keys.length, keyGroupRoom(current, caps))
+  const keyGroupWrites = groupPlans.map(({ before, saved, write }) => {
+    const keys = saved.keys.slice(0, Math.max(0, Math.min(caps.max_key_group_items, room)))
+    if (keys.length < saved.keys.length) notes.add('Sticky and auto mouse key lists will be shortened because the keyboard has no room for them.')
     room -= keys.length
-    return { index, profile: { ...saved, ignore: { ...saved.ignore, keys } }, growth: keys.length - live.ignore.keys.length }
-  // Free shared entries before other profiles need them.
-  }).sort((a, b) => a.growth - b.growth)
+    return { growth: keys.length - before.keys.length, write: write({ ...saved, keys }) }
+  // Free shared entries before other groups need them.
+  }).sort((a, b) => a.growth - b.growth).map(({ write }) => write)
   if (invalidKey) return err('The backup contains an invalid key action.')
   try {
     // The local WASM macro encoder uses the same Action decoder as the write endpoints.
@@ -338,5 +353,5 @@ export async function prepareRestore(
   catch {
     return err('The backup contains an action this version of RMK GUI cannot read.')
   }
-  return ok({ keymap, defaultLayer, encoders, combos, morses: fittedMorses, forks, macroWrites, behavior: config.behavior, stickyWrites, notes: [...notes] })
+  return ok({ keymap, defaultLayer, encoders, combos, morses: fittedMorses, forks, macroWrites, behavior: config.behavior, keyGroupWrites, notes: [...notes] })
 }

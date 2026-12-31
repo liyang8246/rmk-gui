@@ -9,7 +9,7 @@ use embassy_futures::yield_now;
 use embassy_time::{Duration, Timer};
 use embedded_io_async::{Read, Write};
 use panic_halt as _;
-use rmk::config::{BehaviorConfig, LockConfig, PositionalConfig, RmkConfig};
+use rmk::config::{AutoMouseLayerConfig, BehaviorConfig, LockConfig, PositionalConfig, RmkConfig};
 use rmk::keymap::KeymapData;
 use rmk::types::action::{EncoderAction, KeyAction};
 use rmk::types::fork::{Fork, StateBits};
@@ -187,6 +187,10 @@ async fn main(spawner: Spawner) {
             actions: rmk::heapless::LinearMap::new(),
         })
         .unwrap();
+    behavior_config.auto_mouse_layer.extend([
+        AutoMouseLayerConfig::new(None, 1, Duration::from_millis(500), 1),
+        AutoMouseLayerConfig::new(Some(1), 1, Duration::from_millis(600), 3),
+    ]);
     let positional_config = PositionalConfig::default();
     let keymap = initialize_keymap(&mut keymap_data, &mut behavior_config, &positional_config).await;
 

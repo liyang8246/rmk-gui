@@ -5,6 +5,7 @@ import type { WirelessCapabilities } from './wireless-keys'
 import { err, ok } from 'neverthrow'
 import { emptyFork } from '../stores/keyboard/slots'
 import { sticky } from './action-eq'
+import { isAutoMouseLayer } from './auto-mouse'
 import { matrixVariant } from './layout'
 import { STATIC_HID_CODES } from './static-hid'
 import { isStickyProfile } from './sticky'
@@ -85,8 +86,8 @@ function upgradeOneShot(action: unknown): KeyAction | undefined {
   if ('OneShotKey' in action) return sticky({ Key: { Hid: action.OneShotKey as HidKeyCode } })
 }
 
-type AddedFields = 'stickyDefault' | 'stickyProfiles'
-type BackupConfig = Omit<KeyboardConfig, AddedFields | 'keyGroupReserved'> & Partial<Pick<KeyboardConfig, AddedFields>> & {
+type AddedFields = 'autoMouseLayers' | 'stickyDefault' | 'stickyProfiles'
+type BackupConfig = Omit<KeyboardConfig, AddedFields> & Partial<Pick<KeyboardConfig, AddedFields>> & {
   // Rynk 0.3 kept this with the other timings. It is now the default sticky profile's wait timeout.
   oneShotTimeout?: number
 }
@@ -191,13 +192,15 @@ export function parseBackup(text: string): KeyboardBackup {
     config.oneShotTimeout = oneshot_timeout_ms as number
     config.behavior = behavior
   }
-  const { oneShotTimeout, stickyDefault, stickyProfiles } = config
+  const { autoMouseLayers, oneShotTimeout, stickyDefault, stickyProfiles } = config
   if (oneShotTimeout !== undefined && (!Number.isInteger(oneShotTimeout) || oneShotTimeout < 0 || oneShotTimeout > 65535))
     throw new Error('Invalid one-shot timeout.')
   if ((stickyDefault !== undefined && !isStickyProfile(stickyDefault))
     || (stickyProfiles !== undefined && !(Array.isArray(stickyProfiles) && stickyProfiles.every(isStickyProfile)))) {
     throw new Error('Invalid sticky profile.')
   }
+  if (autoMouseLayers !== undefined && !(Array.isArray(autoMouseLayers) && autoMouseLayers.every(isAutoMouseLayer)))
+    throw new Error('Invalid auto mouse settings.')
   if (config.combos.some(combo => combo.layer != null && !isByte(combo.layer)))
     throw new Error('Invalid combo layer.')
   for (const morse of config.morses) {

@@ -26,9 +26,9 @@ tokio = { version = "1.53.1", features = [
 # peers. Neither is reimplemented here — discovery rules belong with the
 # protocol. Pinned by rev: the firmware fixture and the wasm client must speak
 # the same protocol commit, so all three rmk pins move together.
-rynk = { git = "https://github.com/rmk-rs/rmk.git", rev = "b37f0aba56f45c1c5e0f7de49f181f3199871674" }
-rynk-usb = { git = "https://github.com/rmk-rs/rmk.git", rev = "b37f0aba56f45c1c5e0f7de49f181f3199871674" }
-rynk-ble = { git = "https://github.com/rmk-rs/rmk.git", rev = "b37f0aba56f45c1c5e0f7de49f181f3199871674" }
+rynk = { git = "https://github.com/rmk-rs/rmk.git", rev = "46610ad43bea08c575034debdeb74ee55503ca38" }
+rynk-usb = { git = "https://github.com/rmk-rs/rmk.git", rev = "46610ad43bea08c575034debdeb74ee55503ca38" }
+rynk-ble = { git = "https://github.com/rmk-rs/rmk.git", rev = "46610ad43bea08c575034debdeb74ee55503ca38" }
 uuid = { version = "1.24.0", features = [ "v4" ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

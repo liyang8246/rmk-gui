@@ -2,7 +2,7 @@ import { DEFAULT_STICKY_PROFILE } from './action-eq'
 import { toast } from './toast.svelte'
 
 export type ScreenId
-  = | 'keymap' | 'macros' | 'combos' | 'morse' | 'sticky' | 'forks' | 'tester'
+  = | 'keymap' | 'macros' | 'combos' | 'morse' | 'sticky' | 'mouse' | 'forks' | 'tester'
     | 'device' | 'settings'
 
 export const SCREENS = [
@@ -11,6 +11,7 @@ export const SCREENS = [
   { id: 'combos', icon: 'rmk:blend', label: 'Combos' },
   { id: 'morse', icon: 'rmk:morse', label: 'Morse' },
   { id: 'sticky', icon: 'rmk:pin', label: 'Sticky' },
+  { id: 'mouse', icon: 'rmk:pointer', label: 'Auto mouse' },
   { id: 'forks', icon: 'rmk:split', label: 'Fork' },
   { id: 'tester', icon: 'rmk:activity', label: 'Key test' },
   { id: 'device', icon: 'rmk:cpu', label: 'Keyboard' },

@@ -1,4 +1,4 @@
-import type { BatteryStatus, Combo, ConnectedDevice, ConnectionStatus, DeviceCapabilities, EncoderAction, Fork, KeyAction, KeyGroup, LayoutInfo, MacroOp, Morse, RynkClient, StickyProfile, StorageResetMode, TopicEvent } from '../../rynk'
+import type { AutoMouseLayer, BatteryStatus, Combo, ConnectedDevice, ConnectionStatus, DeviceCapabilities, EncoderAction, Fork, KeyAction, KeyGroup, LayoutInfo, MacroOp, Morse, RynkClient, StickyProfile, StorageResetMode, TopicEvent } from '../../rynk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_MODIFIERS } from '../../lib/action-eq'
 import { parseBackup } from '../../lib/backup'
@@ -26,6 +26,7 @@ const CAPS: DeviceCapabilities = {
   max_sticky_profiles: 0,
   max_key_group_items: 16,
   key_group_pool_size: 32,
+  num_auto_mouse_layers: 0,
   storage_enabled: true,
   lighting_enabled: false,
   is_split: false,
@@ -55,6 +56,19 @@ function rejection(name: string, message: string): Error {
 /// reaches are implemented; the cast keeps the other ~40 off the fake.
 function positions(...cols: number[]): KeyGroup {
   return { ...emptyKeyGroup(), keys: cols.map(col => ({ Pos: { row: 0, col } })) }
+}
+
+function autoMouse(patch: Partial<AutoMouseLayer> = {}): AutoMouseLayer {
+  return {
+    device_id: undefined,
+    target_layer: 0,
+    timeout_ms: 500,
+    threshold: 1,
+    deactivate_on_key: false,
+    deactivate_except: emptyKeyGroup(),
+    reset_timeout_on_key: false,
+    ...patch,
+  }
 }
 
 class FakeClient {
@@ -117,13 +131,13 @@ class FakeClient {
   }
 
   stickyProfiles: StickyProfile[] = []
-  /// Shared key group entries held by auto mouse layers.
-  autoMouseEntries = 0
-  private groupEntries() {
-    return [this.stickyDefault, ...this.stickyProfiles].reduce((sum, p) => sum + p.ignore.keys.length, this.autoMouseEntries)
+  autoMouseLayers: AutoMouseLayer[] = []
+  private checkGroup(before: KeyGroup | undefined, next: KeyGroup) {
+    const groups = [...[this.stickyDefault, ...this.stickyProfiles].map(p => p.ignore), ...this.autoMouseLayers.map(entry => entry.deactivate_except)]
+    const used = groups.reduce((sum, { keys }) => sum + keys.length, 0)
+    if (!before || used - before.keys.length + next.keys.length > this.caps.key_group_pool_size)
+      throw rejection('Rejected', 'device rejected Invalid')
   }
-
-  get_key_group_pool_usage() { return this.log('get_key_group_pool_usage', this.groupEntries()) }
 
   get_sticky_profile(index: number) {
     return this.log(`get_sticky_profile:${index}`, structuredClone(index === 255 ? this.stickyDefault : this.stickyProfiles[index]!))
@@ -131,11 +145,16 @@ class FakeClient {
 
   async set_sticky_profile(index: number, profile: StickyProfile) {
     this.calls.push(`set_sticky_profile:${index}`)
-    const live = index === 255 ? this.stickyDefault : this.stickyProfiles[index]
-    if (!live || this.groupEntries() - live.ignore.keys.length + profile.ignore.keys.length > this.caps.key_group_pool_size)
-      throw rejection('Rejected', 'device rejected Invalid')
+    this.checkGroup((index === 255 ? this.stickyDefault : this.stickyProfiles[index])?.ignore, profile.ignore)
     if (index === 255) this.stickyDefault = profile
     else this.stickyProfiles[index] = profile
+  }
+
+  get_auto_mouse_layer(index: number) { return this.log(`get_auto_mouse_layer:${index}`, structuredClone(this.autoMouseLayers[index]!)) }
+  async set_auto_mouse_layer(index: number, entry: AutoMouseLayer) {
+    this.calls.push(`set_auto_mouse_layer:${index}`)
+    this.checkGroup(this.autoMouseLayers[index]?.deactivate_except, entry.deactivate_except)
+    this.autoMouseLayers[index] = entry
   }
 
   matrixReads = 0
@@ -968,17 +987,35 @@ describe('morse / fork / encoder / default layer', () => {
     expect((await keyboardStore.setStickyProfile(2, quick))._unsafeUnwrapErr().type).toBe('invalid')
   })
 
-  it('counts entries used by auto mouse layers before adding ignored sticky keys', async () => {
+  it('shares key group space between sticky profiles and auto mouse layers', async () => {
     const client = new FakeClient()
-    client.caps = { ...CAPS, key_group_pool_size: 4, max_key_group_items: 3 }
-    client.autoMouseEntries = 3
+    client.caps = { ...CAPS, key_group_pool_size: 4, max_key_group_items: 3, num_auto_mouse_layers: 1 }
+    client.autoMouseLayers = [autoMouse({ deactivate_except: positions(0, 1, 2) })]
     await connected(client)
-    const { stickyDefault } = keyboardStore.config!
+    const { stickyDefault, autoMouseLayers: [entry] } = keyboardStore.config!
     client.calls.length = 0
     expect(describeKeyboardError((await keyboardStore.setStickyProfile(255, { ...stickyDefault, ignore: positions(0, 1) }))._unsafeUnwrapErr())).toMatch(/no room/i)
+    expect((await keyboardStore.setAutoMouseLayer(0, { ...entry!, deactivate_except: positions(0, 1, 2, 3) })).isErr()).toBe(true)
     expect(client.calls).toEqual([])
-    expect((await keyboardStore.setStickyProfile(255, { ...stickyDefault, ignore: positions(0) })).isOk()).toBe(true)
-    expect(client.stickyDefault.ignore).toEqual(positions(0))
+    expect((await keyboardStore.setAutoMouseLayer(0, { ...entry!, deactivate_except: positions(0) })).isOk()).toBe(true)
+    expect((await keyboardStore.setStickyProfile(255, { ...stickyDefault, ignore: positions(0, 1) })).isOk()).toBe(true)
+    expect(client.stickyDefault.ignore).toEqual(positions(0, 1))
+  })
+
+  it('edits one auto mouse entry and keeps each pointing device in one entry', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, num_auto_mouse_layers: 2 }
+    client.autoMouseLayers = [autoMouse(), autoMouse({ device_id: 1, timeout_ms: 600 })]
+    await connected(client)
+    const [any, second] = keyboardStore.config!.autoMouseLayers
+    const next = { ...second!, timeout_ms: 70000, threshold: 4 }
+    expect((await keyboardStore.setAutoMouseLayer(1, next)).isOk()).toBe(true)
+    expect(client.autoMouseLayers).toEqual([any, next])
+    expect(keyboardStore.config?.autoMouseLayers).toEqual([any, next])
+    client.calls.length = 0
+    expect(describeKeyboardError((await keyboardStore.setAutoMouseLayer(1, { ...next, device_id: undefined }))._unsafeUnwrapErr())).toMatch(/already has auto mouse/i)
+    expect((await keyboardStore.setAutoMouseLayer(2, next)).isErr()).toBe(true)
+    expect(client.calls).toEqual([])
   })
 })
 
@@ -1448,7 +1485,7 @@ describe('import', () => {
   it('keeps sticky profiles a backup does not contain and rejects invalid ones', async () => {
     const client = await fullConnected()
     const { device, config } = exportedBackup()
-    const { stickyDefault, stickyProfiles: _, ...tables } = config
+    const { stickyDefault, stickyProfiles: _, autoMouseLayers: __, ...tables } = config
     expect((await keyboardStore.setStickyProfile(255, { ...stickyDefault, wait_timeout_ms: 420 })).isOk()).toBe(true)
     await restoreFile({ device, config: tables })
     expect(client.stickyDefault.wait_timeout_ms).toBe(420)
@@ -1459,21 +1496,22 @@ describe('import', () => {
 
   it('restores sticky profiles within the shared key group space, freeing entries first', async () => {
     const client = new FakeClient()
-    client.caps = { ...CAPS, max_sticky_profiles: 2, key_group_pool_size: 3, max_key_group_items: 2 }
+    client.caps = { ...CAPS, max_sticky_profiles: 2, key_group_pool_size: 3, max_key_group_items: 2, num_auto_mouse_layers: 1 }
     const ignoring = (...keys: StickyProfile['ignore']['keys']): StickyProfile =>
       ({ ...client.stickyDefault, ignore: { ...emptyKeyGroup(), keys } })
     const tab = { Action: { Key: { Hid: 'Tab' } } } as const
     const gone = { Action: { LayerOn: 7 } } as const
     const left = { Pos: { row: 0, col: 0 } }
     const right = { Pos: { row: 0, col: 1 } }
-    client.autoMouseEntries = 1
+    client.autoMouseLayers = [autoMouse({ deactivate_except: positions(0) })]
     client.stickyProfiles = [ignoring(), ignoring(left, right)]
     await connected(client)
     const file = exportedBackup()
     file.config.stickyProfiles = [ignoring(tab, gone, left, right), ignoring(), ignoring(tab)]
     file.config.keymap[0]![0] = [{ Sticky: [{ LayerOn: 0 }, 0] }, { Sticky: [{ LayerOn: 0 }, 2] }]
     client.calls.length = 0
-    const notes = await restoreFile(file)
+    const { autoMouseLayers: _, ...tables } = file.config
+    const notes = await restoreFile({ ...file, config: tables })
     expect(client.stickyProfiles).toEqual([ignoring(tab, left), ignoring()])
     expect(client.calls.filter(call => call.startsWith('set_sticky_profile'))).toEqual([
       'set_sticky_profile:1',
@@ -1481,10 +1519,28 @@ describe('import', () => {
       'set_sticky_profile:0',
     ])
     expect(notes).toEqual(expect.arrayContaining([
-      expect.stringMatching(/ignored sticky keys.*no room/i),
+      expect.stringMatching(/shortened.*no room/i),
       expect.stringMatching(/sticky profile 2 is unavailable/i),
     ]))
     expect(notes.join(' ')).not.toMatch(/sticky profile 0/i)
+  })
+
+  it('restores auto mouse entries the keyboard has and skips unavailable layers', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, num_auto_mouse_layers: 2 }
+    client.autoMouseLayers = [autoMouse(), autoMouse({ device_id: 1 })]
+    await connected(client)
+    const file = exportedBackup()
+    const saved = autoMouse({ timeout_ms: 900, deactivate_except: { ...positions(1), builtin: { ...emptyKeyGroup().builtin, mouse: true } } })
+    file.config.autoMouseLayers = [saved, autoMouse({ device_id: 1, target_layer: 9 }), autoMouse({ device_id: 2 })]
+    const notes = await restoreFile(file)
+    expect(client.autoMouseLayers).toEqual([saved, autoMouse({ device_id: 1 })])
+    expect(notes).toEqual(expect.arrayContaining([
+      expect.stringMatching(/auto mouse 1 .*unavailable layer 9/i),
+      expect.stringMatching(/auto mouse slots .*skipped \(2\)/i),
+    ]))
+    file.config.autoMouseLayers = [autoMouse({ threshold: 0 })]
+    expect(() => parseBackup(JSON.stringify(file))).toThrow(/auto mouse/i)
   })
 
   it('moves ignored sticky positions with their physical keys', async () => {

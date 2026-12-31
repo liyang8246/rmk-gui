@@ -549,6 +549,28 @@ pub struct StickyProfile {
 Source: `Client::get_sticky_profile` / `Client::set_sticky_profile` in
 `rynk/src/api.rs`, `StickyProfile` in `rmk-types/src/sticky.rs`.
 
+### `get_auto_mouse_layer(index) -> AutoMouseLayer` / `set_auto_mouse_layer(index, config)`
+
+Read or write one auto mouse layer entry, `0..num_auto_mouse_layers`. The
+firmware configures the entries; a host can edit them but not add more. Writes
+return `Invalid` when the index or `target_layer` is out of range, when
+`timeout_ms` or `threshold` is 0, or when the key group pool is full.
+
+```rust
+pub struct AutoMouseLayer {
+    pub device_id: Option<u8>, // None covers devices no other entry names
+    pub target_layer: u8,
+    pub timeout_ms: u32,
+    pub threshold: u16,
+    pub deactivate_on_key: bool,
+    pub deactivate_except: KeyGroup,
+    pub reset_timeout_on_key: bool,
+}
+```
+
+Source: `Client::get_auto_mouse_layer` / `Client::set_auto_mouse_layer` in
+`rynk/src/api.rs`, `AutoMouseLayer` in `rmk-types/src/auto_mouse_layer.rs`.
+
 ### `get_key_group_pool_usage() -> u16`
 
 Read how many entries of the shared key group pool are in use. Pass the result

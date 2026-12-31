@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import type net from 'node:net'
-import type { StickyProfile } from '../src/rynk'
+import type { AutoMouseLayer, StickyProfile } from '../src/rynk'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { parseBackup } from '../src/lib/backup'
@@ -183,9 +183,33 @@ it('writes the behavior timing and restores it', async () => {
   expect((await keyboardStore.setBehavior(original)).isOk()).toBe(true)
 })
 
+it('edits an auto mouse entry and rejects values the firmware refuses', async () => {
+  const { autoMouseLayers: [original, other], stickyDefault } = snapshot(keyboardStore.config!)
+  expect(keyboardStore.device!.capabilities.num_auto_mouse_layers).toBe(2)
+  expect(original).toMatchObject({ target_layer: 1, timeout_ms: 500, threshold: 1, deactivate_except: { builtin: { mouse: true }, keys: [] } })
+  expect(original!.device_id ?? null).toBeNull()
+  expect(other).toMatchObject({ device_id: 1, target_layer: 1, timeout_ms: 600, threshold: 3 })
+  const next: AutoMouseLayer = {
+    device_id: 7,
+    target_layer: 0,
+    timeout_ms: 70_000,
+    threshold: 300,
+    deactivate_on_key: true,
+    deactivate_except: { builtin: { ...original!.deactivate_except.builtin, modifier: true }, keys: [{ Action: { Key: { Hid: 'Tab' } } }, { Pos: { row: 1, col: 2 } }] },
+    reset_timeout_on_key: true,
+  }
+  expect((await keyboardStore.setAutoMouseLayer(0, next)).isOk()).toBe(true)
+  const live = (await keyboardStore.exportConfig())._unsafeUnwrap()
+  expect(live.autoMouseLayers).toEqual([next, other])
+  expect(live.stickyDefault).toEqual(stickyDefault)
+  for (const patch of [{ target_layer: 2 }, { timeout_ms: 0 }, { threshold: 0 }])
+    expect((await keyboardStore.setAutoMouseLayer(0, { ...next, ...patch }))._unsafeUnwrapErr()).toMatchObject({ type: 'rynk', code: 'Invalid' })
+  expect((await keyboardStore.exportConfig())._unsafeUnwrap().autoMouseLayers).toEqual([next, other])
+  expect((await keyboardStore.setAutoMouseLayer(0, original!)).isOk()).toBe(true)
+})
+
 it('edits every sticky profile without touching the others', async () => {
-  const { keyGroupReserved, stickyDefault, stickyProfiles } = snapshot(keyboardStore.config!)
-  expect(keyGroupReserved).toBe(0)
+  const { stickyDefault, stickyProfiles } = snapshot(keyboardStore.config!)
   const caps = keyboardStore.device!.capabilities
   expect(stickyProfiles).toHaveLength(caps.max_sticky_profiles)
   for (const [id, original] of [[255, stickyDefault], ...stickyProfiles.entries()] as [number, StickyProfile][]) {
