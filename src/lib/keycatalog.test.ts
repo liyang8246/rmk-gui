@@ -1,5 +1,6 @@
 import type { DeviceCapabilities, HidKeyCode } from '../rynk'
 import { describe, expect, it } from 'vitest'
+import { NO_MODIFIERS } from './action-eq'
 import { actionCatalog, asAction } from './keycatalog'
 import { basicExtras, indexPicker, pickerGroups, pickerLabel, slotKeys } from './picker-groups'
 
@@ -37,7 +38,7 @@ describe('actionCatalog', () => {
     const labels = (query: string) => search(query)
       .flatMap(group => group.entries.map(entry => pickerLabel(entry, query)))
     expect(labels('backspace')).toEqual(['Backspace'])
-    expect(labels('left ctrl')).toEqual(['Left Ctrl', 'One-shot Left Ctrl'])
+    expect(labels('left ctrl')).toEqual(['Left Ctrl', 'Sticky Left Ctrl'])
     expect(labels('volume')).toEqual(['Volume Up', 'Keyboard Volume Up'])
     expect(labels('bksp')).toEqual(['Bksp'])
     expect(labels('bksp backspace')).toEqual([])
@@ -98,6 +99,12 @@ describe('actionCatalog', () => {
     expect(tri(1)).toEqual([])
     expect(tri(2)).toEqual(['TriLower'])
     expect(tri(3)).toEqual(['TriLower', 'TriUpper'])
+  })
+
+  it('binds OSM and OSL as sticky keys on the default profile', () => {
+    const entries = actionCatalog(CAPS, HID).flatMap(g => g.entries)
+    expect(entries.find(e => e.id === 'OSL 1')?.action).toEqual({ Sticky: [{ LayerOn: 1 }, 255] })
+    expect(entries.find(e => e.id === 'OSM LCtrl')?.action).toEqual({ Sticky: [{ Modifier: { ...NO_MODIFIERS, left_ctrl: true } }, 255] })
   })
 
   it('offers one layer action per layer', () => {
@@ -180,6 +187,7 @@ describe('asAction', () => {
     expect(asAction({ Single: { LayerOn: 1 } })).toEqual({ LayerOn: 1 })
     expect(asAction('No')).toBe('No')
     expect(asAction({ Morse: 0 })).toBeNull()
+    expect(asAction({ Sticky: [{ LayerOn: 1 }, 255] })).toBeNull()
     expect(asAction('Transparent')).toBeNull()
   })
 })

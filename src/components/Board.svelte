@@ -4,13 +4,14 @@
   import { keyActionText } from '../lib/keycode'
   import { capLegend } from '../lib/legend'
   import { tapHoldProfileId } from '../lib/morse-profiles'
+  import { stickyProfileId } from '../lib/sticky'
 
   type KeyMeta = ReturnType<typeof buildKeyMeta>
   const strings: Record<string, KeyMeta> = Object.create(null)
   const cache = new WeakMap<object, { profiles?: number, meta: KeyMeta }>()
 
   function buildKeyMeta(action: KeyAction, caps?: DeviceCapabilities) {
-    const profileId = tapHoldProfileId(action)
+    const profileId = tapHoldProfileId(action) ?? stickyProfileId(action)
     const legend = capLegend(action, caps)
     const transparent = action === 'Transparent' || action === 'No'
     const macro = legend.tag ? null : /^Macro (\d+)$/.exec(legend.main)
@@ -248,7 +249,7 @@
           aria-label={meta.ariaLabel}
           data-drop={isDragOver || undefined}
           data-live={isPressed || undefined}
-          aria-pressed={isSelected} tabindex={secondary ? -1 : undefined}
+          aria-pressed={isSelected || isPressed} tabindex={secondary ? -1 : undefined}
         >
           {#if !secondary}
             <span class='key-engraving'>

@@ -11,6 +11,13 @@ export const NO_MODIFIERS: ModifierCombination = {
   right_gui: false,
 }
 
+// RMK resolves this index, and any index without a table entry, to the default sticky profile.
+export const DEFAULT_STICKY_PROFILE = 0xFF
+
+export function sticky(action: Action, profile = DEFAULT_STICKY_PROFILE): KeyAction {
+  return { Sticky: [action, profile] }
+}
+
 function sameMods(a: ModifierCombination, b: ModifierCombination): boolean {
   return a.left_ctrl === b.left_ctrl
     && a.left_shift === b.left_shift
@@ -43,9 +50,6 @@ export function sameAction(a: Action, b: Action): boolean {
   if ('DefaultLayer' in a) return 'DefaultLayer' in b && a.DefaultLayer === b.DefaultLayer
   if ('LayerToggleOnly' in a) return 'LayerToggleOnly' in b && a.LayerToggleOnly === b.LayerToggleOnly
   if ('TriggerMacro' in a) return 'TriggerMacro' in b && a.TriggerMacro === b.TriggerMacro
-  if ('OneShotLayer' in a) return 'OneShotLayer' in b && a.OneShotLayer === b.OneShotLayer
-  if ('OneShotModifier' in a) return 'OneShotModifier' in b && sameMods(a.OneShotModifier, b.OneShotModifier)
-  if ('OneShotKey' in a) return 'OneShotKey' in b && a.OneShotKey === b.OneShotKey
   if ('Light' in a) return 'Light' in b && a.Light === b.Light
   if ('KeyboardControl' in a) return 'KeyboardControl' in b && a.KeyboardControl === b.KeyboardControl
   if ('Special' in a) return 'Special' in b && a.Special === b.Special
@@ -55,10 +59,12 @@ export function sameAction(a: Action, b: Action): boolean {
   return false
 }
 
-// RMK matches tap-hold triggers by their actions, independently of the timing profile.
+// RMK matches tap-hold and sticky triggers by their actions, independently of the profile.
 export function sameTrigger(a: KeyAction, b: KeyAction): boolean {
   if (typeof a === 'object' && 'TapHold' in a && typeof b === 'object' && 'TapHold' in b)
     return sameAction(a.TapHold[0], b.TapHold[0]) && sameAction(a.TapHold[1], b.TapHold[1])
+  if (typeof a === 'object' && 'Sticky' in a && typeof b === 'object' && 'Sticky' in b)
+    return sameAction(a.Sticky[0], b.Sticky[0])
   return sameKeyAction(a, b)
 }
 
@@ -68,6 +74,7 @@ export function sameKeyAction(a: KeyAction | undefined, b: KeyAction | undefined
   if ('Single' in a) return 'Single' in b && sameAction(a.Single, b.Single)
   if ('Tap' in a) return 'Tap' in b && sameAction(a.Tap, b.Tap)
   if ('Morse' in a) return 'Morse' in b && a.Morse === b.Morse
+  if ('Sticky' in a) return 'Sticky' in b && a.Sticky[1] === b.Sticky[1] && sameAction(a.Sticky[0], b.Sticky[0])
   if ('TapHold' in a) return 'TapHold' in b && a.TapHold[2] === b.TapHold[2] && sameAction(a.TapHold[0], b.TapHold[0]) && sameAction(a.TapHold[1], b.TapHold[1])
   return false
 }

@@ -18,7 +18,7 @@
   const { entries, current, momentary = false, draggable = false, onpick }: Props = $props()
   const commands = [
     { prefix: 'MO', name: 'Momentary layer' },
-    { prefix: 'OSL', name: 'One-shot layer' },
+    { prefix: 'OSL', name: 'Sticky layer' },
     { prefix: 'TG', name: 'Toggle on/off' },
     { prefix: 'TO', name: 'Switch to layer' },
     { prefix: 'LOFF', name: 'Turn off layer' },

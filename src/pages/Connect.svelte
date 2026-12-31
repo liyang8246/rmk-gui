@@ -299,6 +299,7 @@
           <CrystalLogo />
         </div>
         {@render devices()}
+        <p class='connect-note'>RMK GUI now supports only firmware built from RMK’s main branch.</p>
       </div>
     </section>
   </div>

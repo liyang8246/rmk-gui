@@ -1,8 +1,9 @@
-import type { BatteryStatus, Combo, ConnectedDevice, ConnectionStatus, DeviceCapabilities, EncoderAction, Fork, KeyAction, LayoutInfo, MacroOp, Morse, RynkClient, StorageResetMode, TopicEvent } from '../../rynk'
+import type { BatteryStatus, Combo, ConnectedDevice, ConnectionStatus, DeviceCapabilities, EncoderAction, Fork, KeyAction, KeyGroup, LayoutInfo, MacroOp, Morse, RynkClient, StickyProfile, StorageResetMode, TopicEvent } from '../../rynk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_MODIFIERS } from '../../lib/action-eq'
 import { parseBackup } from '../../lib/backup'
 import { describeKeyboardError } from './errors'
-import { emptyFork, emptyMorse } from './slots'
+import { emptyFork, emptyKeyGroup, emptyMorse } from './slots'
 
 const connectClient = vi.hoisted(() => vi.fn())
 vi.mock('../../rynk', () => ({ connectClient }))
@@ -22,6 +23,9 @@ const CAPS: DeviceCapabilities = {
   max_morses: 0,
   max_patterns_per_key: 4,
   max_forks: 0,
+  max_sticky_profiles: 0,
+  max_key_group_items: 16,
+  key_group_pool_size: 32,
   storage_enabled: true,
   lighting_enabled: false,
   is_split: false,
@@ -49,6 +53,10 @@ function rejection(name: string, message: string): Error {
 
 /// Stands in for the wasm RynkClient. Only the methods the store actually
 /// reaches are implemented; the cast keeps the other ~40 off the fake.
+function positions(...cols: number[]): KeyGroup {
+  return { ...emptyKeyGroup(), keys: cols.map(col => ({ Pos: { row: 0, col } })) }
+}
+
 class FakeClient {
   max_in_flight: number | undefined = 4
   caps: DeviceCapabilities = CAPS
@@ -101,6 +109,35 @@ class FakeClient {
   }
 
   defaultLayer = 0
+  stickyDefault: StickyProfile = {
+    release_on: { key: 'BeforePress', layer_change: true },
+    ignore: emptyKeyGroup(),
+    wait_timeout_ms: 1000,
+    hold_timeout_ms: 250,
+  }
+
+  stickyProfiles: StickyProfile[] = []
+  /// Shared key group entries held by auto mouse layers.
+  autoMouseEntries = 0
+  private groupEntries() {
+    return [this.stickyDefault, ...this.stickyProfiles].reduce((sum, p) => sum + p.ignore.keys.length, this.autoMouseEntries)
+  }
+
+  get_key_group_pool_usage() { return this.log('get_key_group_pool_usage', this.groupEntries()) }
+
+  get_sticky_profile(index: number) {
+    return this.log(`get_sticky_profile:${index}`, structuredClone(index === 255 ? this.stickyDefault : this.stickyProfiles[index]!))
+  }
+
+  async set_sticky_profile(index: number, profile: StickyProfile) {
+    this.calls.push(`set_sticky_profile:${index}`)
+    const live = index === 255 ? this.stickyDefault : this.stickyProfiles[index]
+    if (!live || this.groupEntries() - live.ignore.keys.length + profile.ignore.keys.length > this.caps.key_group_pool_size)
+      throw rejection('Rejected', 'device rejected Invalid')
+    if (index === 255) this.stickyDefault = profile
+    else this.stickyProfiles[index] = profile
+  }
+
   matrixReads = 0
   connectionStatus: ConnectionStatus = { usb: 'Configured', ble: [], selected: 0, preferred: 'Usb' }
   battery: BatteryStatus = 'Unavailable'
@@ -172,7 +209,7 @@ class FakeClient {
     return this.log('get_matrix_state', { pressed_bitmap: [0] })
   }
 
-  get_sleep_state() { return this.log('get_sleep_state', false) }
+  get_sleep_state() { return this.log('get_sleep_state', 'Active') }
   get_wpm() { return this.log('get_wpm', 0) }
 
   get_key(layer: number, row: number, col: number) {
@@ -217,7 +254,11 @@ class FakeClient {
     this.defaultLayer = l
   }
 
-  async set_behavior() { this.calls.push('set_behavior') }
+  behavior?: object
+  async set_behavior(behavior: object) {
+    this.calls.push('set_behavior')
+    this.behavior = behavior
+  }
 
   async write_all_keymap(actions: KeyAction[]) {
     this.calls.push('write_all_keymap')
@@ -908,6 +949,37 @@ describe('morse / fork / encoder / default layer', () => {
     expect(client.calls).toContain('set_default_layer:0')
     expect((await keyboardStore.setDefaultLayer(9))._unsafeUnwrapErr().type).toBe('invalid')
   })
+
+  it('edits the default and numbered sticky profiles separately', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_sticky_profiles: 2 }
+    client.stickyProfiles = [client.stickyDefault, client.stickyDefault]
+    await connected(client)
+    const before = keyboardStore.config!.stickyDefault
+    expect(keyboardStore.config?.stickyProfiles).toHaveLength(2)
+    const next = { ...before, wait_timeout_ms: 650 }
+    expect((await keyboardStore.setStickyProfile(255, next)).isOk()).toBe(true)
+    expect(client.stickyDefault).toEqual(next)
+    expect(client.stickyProfiles).toEqual([before, before])
+    const quick = { ...before, release_on: { key: 'AfterPress', layer_change: false } } as const
+    expect((await keyboardStore.setStickyProfile(1, quick)).isOk()).toBe(true)
+    expect(client.stickyProfiles).toEqual([before, quick])
+    expect(keyboardStore.config).toMatchObject({ stickyDefault: next, stickyProfiles: [before, quick] })
+    expect((await keyboardStore.setStickyProfile(2, quick))._unsafeUnwrapErr().type).toBe('invalid')
+  })
+
+  it('counts entries used by auto mouse layers before adding ignored sticky keys', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, key_group_pool_size: 4, max_key_group_items: 3 }
+    client.autoMouseEntries = 3
+    await connected(client)
+    const { stickyDefault } = keyboardStore.config!
+    client.calls.length = 0
+    expect(describeKeyboardError((await keyboardStore.setStickyProfile(255, { ...stickyDefault, ignore: positions(0, 1) }))._unsafeUnwrapErr())).toMatch(/no room/i)
+    expect(client.calls).toEqual([])
+    expect((await keyboardStore.setStickyProfile(255, { ...stickyDefault, ignore: positions(0) })).isOk()).toBe(true)
+    expect(client.stickyDefault.ignore).toEqual(positions(0))
+  })
 })
 
 function exportedBackup() {
@@ -1028,7 +1100,7 @@ describe('import', () => {
     file.config.defaultLayer = 1
     const tap = { Key: { Hid: 'X' } } as const
     file.config.encoders[0] = [
-      { clockwise: { TapHold: [tap, { OneShotLayer: 1 }, 255] }, counter_clockwise: 'Transparent' },
+      { clockwise: { TapHold: [tap, { LayerOn: 1 }, 255] }, counter_clockwise: 'Transparent' },
       { clockwise: 'No', counter_clockwise: 'No' },
     ]
     const notes = await restoreFile(file)
@@ -1329,6 +1401,106 @@ describe('import', () => {
     expect(keyboardStore.config?.forks[0]?.layers).toBe(0xFFFFFFFF)
   })
 
+  it('converts Rynk 0.3 one-shots to sticky keys and disables the ones that can no longer be nested', async () => {
+    const client = new FakeClient()
+    client.caps = { ...FULL_CAPS, num_cols: 4, max_macros: 1 }
+    client.layout = { ...client.layout, variants: [] }
+    client.keymap = ['No', 'No', 'No', 'No']
+    client.morses = [emptyMorse(), emptyMorse()]
+    client.forks = [emptyFork()]
+    client.encoders = [{ clockwise: 'No', counter_clockwise: 'No' }]
+    client.macros = [[]]
+    await connected(client)
+    const { device, config } = exportedBackup()
+    const { stickyDefault: _, stickyProfiles: __, ...tables } = config
+    const shift = { ...NO_MODIFIERS, left_shift: true }
+    const tap = { Key: { Hid: 'X' } } as const
+    const notes = await restoreFile({
+      device,
+      config: {
+        ...tables,
+        behavior: { combo_timeout_ms: 50, oneshot_timeout_ms: 700 },
+        keymap: [[[
+          { Single: { OneShotModifier: shift } },
+          { Single: { OneShotKey: 'Tab' } },
+          { Single: { OneShotLayer: 1 } },
+          { TapHold: [tap, { OneShotModifier: shift }, 255] },
+        ]]],
+        encoders: [[{ clockwise: { Single: { OneShotLayer: 0 } }, counter_clockwise: 'No' }]],
+        morses: [{ ...emptyMorse(), actions: [[2, { OneShotLayer: 0 }]] }, emptyMorse()],
+        macros: [[{ Tap: { OneShotModifier: shift } }]],
+      },
+    })
+    expect(keyboardStore.config?.keymap[0]![0]).toEqual([
+      { Sticky: [{ Modifier: shift }, 255] },
+      { Sticky: [{ Key: { Hid: 'Tab' } }, 255] },
+      'No',
+      { TapHold: [tap, 'No', 255] },
+    ])
+    expect(keyboardStore.config?.encoders[0]![0]!.clockwise).toEqual({ Sticky: [{ LayerOn: 0 }, 255] })
+    expect(keyboardStore.config?.morses[0]!.actions).toEqual([[2, 'No']])
+    expect(keyboardStore.config?.macros[0]).toEqual([{ Tap: 'No' }])
+    expect(notes.join(' ')).toMatch(/one-shot actions inside/i)
+    expect(client.behavior).toEqual({ combo_timeout_ms: 50 })
+    expect(client.stickyDefault).toMatchObject({ wait_timeout_ms: 700, hold_timeout_ms: 250 })
+  })
+
+  it('keeps sticky profiles a backup does not contain and rejects invalid ones', async () => {
+    const client = await fullConnected()
+    const { device, config } = exportedBackup()
+    const { stickyDefault, stickyProfiles: _, ...tables } = config
+    expect((await keyboardStore.setStickyProfile(255, { ...stickyDefault, wait_timeout_ms: 420 })).isOk()).toBe(true)
+    await restoreFile({ device, config: tables })
+    expect(client.stickyDefault.wait_timeout_ms).toBe(420)
+    const broken = { ...stickyDefault, wait_timeout_ms: 65536 }
+    expect(() => parseBackup(JSON.stringify({ device, config: { ...config, stickyDefault: broken } }))).toThrow(/sticky profile/i)
+    expect(() => parseBackup(JSON.stringify({ device, config: { ...tables, behavior: { oneshot_timeout_ms: -1 } } }))).toThrow(/one-shot timeout/i)
+  })
+
+  it('restores sticky profiles within the shared key group space, freeing entries first', async () => {
+    const client = new FakeClient()
+    client.caps = { ...CAPS, max_sticky_profiles: 2, key_group_pool_size: 3, max_key_group_items: 2 }
+    const ignoring = (...keys: StickyProfile['ignore']['keys']): StickyProfile =>
+      ({ ...client.stickyDefault, ignore: { ...emptyKeyGroup(), keys } })
+    const tab = { Action: { Key: { Hid: 'Tab' } } } as const
+    const gone = { Action: { LayerOn: 7 } } as const
+    const left = { Pos: { row: 0, col: 0 } }
+    const right = { Pos: { row: 0, col: 1 } }
+    client.autoMouseEntries = 1
+    client.stickyProfiles = [ignoring(), ignoring(left, right)]
+    await connected(client)
+    const file = exportedBackup()
+    file.config.stickyProfiles = [ignoring(tab, gone, left, right), ignoring(), ignoring(tab)]
+    file.config.keymap[0]![0] = [{ Sticky: [{ LayerOn: 0 }, 0] }, { Sticky: [{ LayerOn: 0 }, 2] }]
+    client.calls.length = 0
+    const notes = await restoreFile(file)
+    expect(client.stickyProfiles).toEqual([ignoring(tab, left), ignoring()])
+    expect(client.calls.filter(call => call.startsWith('set_sticky_profile'))).toEqual([
+      'set_sticky_profile:1',
+      'set_sticky_profile:255',
+      'set_sticky_profile:0',
+    ])
+    expect(notes).toEqual(expect.arrayContaining([
+      expect.stringMatching(/ignored sticky keys.*no room/i),
+      expect.stringMatching(/sticky profile 2 is unavailable/i),
+    ]))
+    expect(notes.join(' ')).not.toMatch(/sticky profile 0/i)
+  })
+
+  it('moves ignored sticky positions with their physical keys', async () => {
+    const client = await fullConnected()
+    const file = exportedBackup()
+    file.config.stickyDefault = {
+      ...file.config.stickyDefault,
+      ignore: { ...emptyKeyGroup(), keys: [{ Pos: { row: 0, col: 0 } }, { Pos: { row: 0, col: 9 } }] },
+    }
+    const [first, second] = file.device.layout.variants[0]!.keys
+    file.device.layout.variants[0]!.keys = [{ ...first!, col: 1 }, { ...second!, col: 0 }]
+    const notes = await restoreFile(file)
+    expect(client.stickyDefault.ignore.keys).toEqual([{ Pos: { row: 0, col: 1 } }])
+    expect(notes.join(' ')).toMatch(/unmapped matrix positions/i)
+  })
+
   it('restores every table to another unit of the same model and layout', async () => {
     const client = await fullConnected()
     const file = exportedBackup()
@@ -1396,7 +1568,7 @@ describe('ble', () => {
     const client = new FakeClient()
     client.caps = caps
     const count = caps.num_ble_profiles + Number(caps.dongle_profile !== undefined)
-    client.connectionStatus.ble = Array.from({ length: count }, () => ({ state: 'Inactive', bonded: false }))
+    client.connectionStatus.ble = Array.from({ length: count }, () => ({ state: 'Inactive', bonded: false, suspended: false }))
     return await connected(client)
   }
 
@@ -1411,9 +1583,9 @@ describe('ble', () => {
       ...client.connectionStatus,
       selected: 1,
       ble: [
-        { state: 'Connected', bonded: true },
-        { state: 'Connected', bonded: true },
-        { state: 'Inactive', bonded: false },
+        { state: 'Connected', bonded: true, suspended: false },
+        { state: 'Connected', bonded: true, suspended: false },
+        { state: 'Inactive', bonded: false, suspended: false },
       ],
     }
     client.pushTopic!({ ConnectionChange: snapshot })

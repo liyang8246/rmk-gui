@@ -16,7 +16,7 @@ export function pickerGroups(catalog: CatalogGroup[]): CatalogGroup[] {
   return catalog.flatMap((group) => {
     if (group.name !== 'Advanced') return [group]
     return grouped(group.entries, (entry) => {
-      if (entry.id.startsWith('OSM ')) return 'One-shot'
+      if (entry.id.startsWith('OSM ')) return 'Sticky'
       if (entry.id.startsWith('Macro ')) return 'Macros'
       if (entry.id.startsWith('Morse ')) return 'Morse'
       return 'Special'
@@ -215,8 +215,8 @@ export function indexPicker(groups: CatalogGroup[]) {
     if (id === 'KpEqualAs400') section = 'Compatibility'
     else if (id.startsWith('Kp') || id === 'NumLock') section = 'Numpad'
     else if (id.startsWith('Nonus')) section = 'Non-US'
-    const keywords = [entry.label, pickerLabel(entry), entry.title, id, section, entry.sub]
-    return { entry, section, text: keywords.join('\0').toLowerCase() }
+    const keywords = [entry.label, pickerLabel(entry), entry.title, id, section, entry.sub, /^OS[LM] /.test(id) && 'one-shot']
+    return { entry, section, text: keywords.filter(Boolean).join('\0').toLowerCase() }
   }))
 
   return (term: string): CatalogGroup[] => {

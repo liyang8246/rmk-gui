@@ -14,6 +14,8 @@ safe distance.
 
 ## Install
 
+> RMK GUI now supports only firmware built from RMK's `main` branch.
+
 Go to the release page to download the corresponding installation package. Supports Windows (x64/x86), Linux (x64/arm64)
 and macOS 10.15+ (intel/apple).
 
@@ -21,7 +23,8 @@ and macOS 10.15+ (intel/apple).
 
 - Based on Rust and Tauri2 frameworks.
 - Concise and modern user interface, built with Svelte 5 and Tailwind CSS 4.
-- Connects to firmware speaking Rynk 0.3 over raw USB (WebUSB in the browser), BLE, and WebHID.
+- Connects to firmware speaking Rynk 0.4 over raw USB (WebUSB in the browser), BLE, and WebHID.
+- Edits sticky (one-shot) key profiles, including the keys each profile ignores.
 - Reaches a keyboard through an RMK BLE dongle, and binds the keys that pair the two.
 - Support for Windows, macOS, and Linux.
 

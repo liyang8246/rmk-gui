@@ -471,6 +471,10 @@
   font-variant-numeric: tabular-nums;
   &:has(:nth-child(9)) > :first-child { grid-column: 1 / -1; }
 }
+@utility key-group { display: flex; flex-direction: column; gap: 12px; }
+@utility key-group-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 7px; }
+@utility key-group-field { flex-direction: column; }
+.settings-row.key-group-field { align-items: start; gap: 8px; padding-block: 9px 12px; }
 @utility unlock-content {
   @apply min-w-0 w-full;
   padding: 16px 20px 0;

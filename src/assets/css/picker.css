@@ -64,7 +64,7 @@
   overflow: clip;
   overflow-clip-margin: 8px;
 }
-:is(.picker-groups, .preset-list, .one-shot-list) .candidate-key {
+:is(.picker-groups, .preset-list) .candidate-key {
   height: 32px;
   --key-radius: calc(32px * 0.254);
 }
@@ -96,7 +96,7 @@
 }
 @utility picker-rows { display: flex; flex-direction: column; gap: 8px; margin-top: 0; }
 @utility picker-group { min-width: 0; }
-.picker-group h3, .picker-slot-groups h3, .one-shot-row > span, .modifier-toolbar > span {
+.picker-group h3, .picker-slot-groups h3, .modifier-toolbar > span {
   margin: 0 0 5px;
   color: var(--label-ink);
   font: 500 12px/17px var(--font-sans);
@@ -118,9 +118,6 @@
 .layer-matrix .picker-group h3 { font-size: 12.5px; margin: 0; }
 .layer-matrix .picker-group:is(:nth-child(3),:nth-child(6),:nth-child(8)) { margin-top: 3px; }
 @utility preset-list { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px 18px; }
-@utility one-shot-list { display: grid; gap: 9px; margin-block: 8px 18px; }
-@utility one-shot-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.one-shot-row > span { width: 40px; margin: 0; line-height: 16px; }
 @utility picker-builder-toolbar {
   @apply flex gap-[12px] min-h-[32px] items-center;
   margin: 2px auto 12px;

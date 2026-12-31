@@ -1,4 +1,4 @@
-import type { Fork, Morse, StateBits } from '../../rynk'
+import type { Fork, KeyGroup, Morse, StateBits } from '../../rynk'
 import { NO_MODIFIERS } from '../../lib/action-eq'
 
 export function emptyMorse(): Morse {
@@ -12,6 +12,13 @@ export function emptyMorse(): Morse {
       quick_tap_timeout_ms: undefined,
     },
     actions: [],
+  }
+}
+
+export function emptyKeyGroup(): KeyGroup {
+  return {
+    builtin: { alpha: false, number: false, symbol: false, navigation: false, modifier: false, media: false, mouse: false, left_hand: false, right_hand: false },
+    keys: [],
   }
 }
 

@@ -161,7 +161,7 @@
 .key-parameter[aria-pressed='true'] { --key-rim: 1px; }
 .key-parameter:enabled:active { transition: none; }
 :where(.desktop-docked-picker) .candidate-key[data-state='rest']:enabled:active { --key-face: var(--selected-face); }
-.key-parameter[aria-pressed='false'] { --key-face: #f9fafb; color: #222a33; }
+:where(:root:not(.dark)) .key-parameter[aria-pressed='false'] { --key-face: #f9fafb; color: #222a33; }
 
 .dark .physical-key {
   --key-face: linear-gradient(calc(158deg - var(--key-rotation, 0deg)), #3c434c, #323840 58%, #353c45);

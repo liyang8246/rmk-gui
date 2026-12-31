@@ -1,7 +1,7 @@
-import type { Action, HidKeyCode, Key, KeyAction } from '../../rynk'
+import type { Action, HidKeyCode, Key, KeyAction, StickyProfile } from '../../rynk'
 import type { KeyboardConfig, KeyboardDevice } from './types'
 import { DOUBLE_TAP, HOLD, HOLD_AFTER_TAP, TAP } from '../../lib/morse'
-import { emptyFork, emptyMorse } from './slots'
+import { emptyFork, emptyKeyGroup, emptyMorse } from './slots'
 
 function action(code: HidKeyCode): Action {
   return { Key: { Hid: code } }
@@ -80,12 +80,28 @@ export function createDemoKeyboard(): { device: KeyboardDevice, config: Keyboard
   altJ.match_any.modifiers.right_alt = true
   altJ.positive_output = key('Down')
   altJ.negative_output = key('J')
+  const stickyDefault: StickyProfile = {
+    release_on: { key: 'AfterRelease', layer_change: false },
+    ignore: emptyKeyGroup(),
+    wait_timeout_ms: 1000,
+    hold_timeout_ms: 250,
+  }
   const config: KeyboardConfig = {
     keymap: [base, fn],
     defaultLayer: 0,
+    stickyDefault,
+    stickyProfiles: [
+      {
+        release_on: { key: 'BeforePress', layer_change: false },
+        ignore: { builtin: { ...emptyKeyGroup().builtin, modifier: true }, keys: [{ Action: action('Tab') }, { Pos: demoSelection }] },
+        wait_timeout_ms: 0,
+        hold_timeout_ms: 250,
+      },
+      stickyDefault,
+    ],
+    keyGroupReserved: 0,
     behavior: {
       combo_timeout_ms: 50,
-      oneshot_timeout_ms: 800,
       tap_interval_ms: 20,
       tap_capslock_interval_ms: 80,
       morse_prior_idle_time_ms: 125,
@@ -123,7 +139,7 @@ export function createDemoKeyboard(): { device: KeyboardDevice, config: Keyboard
       product_id: 0,
       rmk_version: { major: 0, minor: 9, patch: 0 },
     },
-    version: { major: 0, minor: 3 },
+    version: { major: 0, minor: 4 },
     layout: { default_variant: 0, variants: [{ name: 'Ferris Sweep', keys: switches, encoders: [] }] },
     capabilities: {
       num_layers: config.keymap.length,
@@ -138,6 +154,9 @@ export function createDemoKeyboard(): { device: KeyboardDevice, config: Keyboard
       max_morses: config.morses.length,
       max_patterns_per_key: 8,
       max_forks: config.forks.length,
+      max_sticky_profiles: config.stickyProfiles.length,
+      max_key_group_items: 16,
+      key_group_pool_size: 32,
       storage_enabled: false,
       lighting_enabled: false,
       is_split: true,

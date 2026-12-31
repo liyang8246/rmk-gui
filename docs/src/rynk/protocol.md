@@ -219,6 +219,9 @@ encodes the domain; the low byte encodes the command within that domain.
 |--------------------|----------|------------------|------------------|-------|
 | GetBehaviorConfig  | `0x0601` | `()`             | `BehaviorConfig` |       |
 | SetBehaviorConfig  | `0x0602` | `BehaviorConfig` | `()`             |       |
+| GetStickyProfile   | `0x0603` | `u8`             | `StickyProfile`  | `255` is the default profile. |
+| SetStickyProfile   | `0x0604` | `SetStickyProfileRequest` | `()`    | `255` is the default profile. |
+| GetKeyGroupPoolUsage | `0x0605` | `()`           | `u16`            | Used key group entries. |
 
 #### Connection (`0x07xx`)
 
@@ -239,7 +242,7 @@ encodes the domain; the low byte encodes the command within that domain.
 | GetBatteryStatus    | `0x0803` | `()`    | `BatteryStatus`   | All transports.                    |
 | GetPeripheralStatus | `0x0804` | `u8`    | `PeripheralStatus`| `split`                            |
 | GetWpm              | `0x0805` | `()`    | `u16`             | Snapshot of `WpmUpdate` topic.     |
-| GetSleepState       | `0x0806` | `()`    | `bool`            | Snapshot of `SleepState` topic.    |
+| GetSleepState       | `0x0806` | `()`    | `SleepState`      | Snapshot of `SleepState` topic.    |
 | GetLedIndicator     | `0x0807` | `()`    | `LedIndicator`    | Snapshot of `LedIndicatorChange`.  |
 
 Source: `rmk-types/src/protocol/rynk/command.rs` (`endpoints!` table)
@@ -265,7 +268,7 @@ topics! {
 | LayerChange         | `0x8001` | `u8`              |          |
 | WpmUpdate           | `0x8002` | `u16`             |          |
 | ConnectionChange    | `0x8003` | `ConnectionStatus`|          |
-| SleepState          | `0x8004` | `bool`            |          |
+| SleepState          | `0x8004` | `SleepState`      |          |
 | LedIndicatorChange  | `0x8005` | `LedIndicator`    |          |
 | BatteryStatusChange | `0x8006` | `BatteryStatus`   |          |
 
@@ -282,7 +285,7 @@ pub enum TopicEvent {
     LayerChange(u8),
     WpmUpdate(u16),
     ConnectionChange(ConnectionStatus),
-    SleepState(bool),
+    SleepState(SleepState),
     LedIndicatorChange(LedIndicator),
     BatteryStatusChange(BatteryStatus),
 }
@@ -456,7 +459,7 @@ pub struct ProtocolVersion {
 }
 ```
 
-The current protocol version is `CURRENT = { major: 0, minor: 3 }`.
+The current protocol version is `CURRENT = { major: 0, minor: 4 }`.
 
 Source: `rmk-types/src/protocol/rynk/payload/system.rs`
 (`ProtocolVersion::CURRENT`)

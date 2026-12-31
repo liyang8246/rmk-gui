@@ -10,6 +10,7 @@
     macros: lazy(() => import('../pages/Macros.svelte').then(m => m.default)),
     combos: lazy(() => import('../pages/Combos.svelte').then(m => m.default)),
     morse: lazy(() => import('../pages/Morses.svelte').then(m => m.default)),
+    sticky: lazy(() => import('../pages/Sticky.svelte').then(m => m.default)),
     forks: lazy(() => import('../pages/Forks.svelte').then(m => m.default)),
     device: lazy(() => import('../pages/Device.svelte').then(m => m.default)),
     settings: lazy(() => import('../pages/Settings.svelte').then(m => m.default)),
@@ -30,6 +31,7 @@
 <script lang='ts'>
   import { onDestroy, tick } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
+  import { DEFAULT_STICKY_PROFILE } from '../lib/action-eq'
   import { catalog } from '../lib/catalog.svelte'
   import { restoreDialogFocus } from '../lib/dialog-focus'
   import { History } from '../lib/history.svelte'
@@ -76,6 +78,7 @@
     }
     screens.profileTrigger = undefined
     screens.profileView = 'default'
+    screens.stickyProfile = DEFAULT_STICKY_PROFILE
   })
 
   function toggleSidebar() {

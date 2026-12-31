@@ -1,4 +1,5 @@
 import type { Action, DeviceCapabilities, HidKeyCode, KeyAction, KeyboardAction, LightAction, MacroOp } from '../rynk'
+import { sticky } from './action-eq'
 import { hidLegend, hidName, humanize, MOD_FLAGS, NO_MODIFIERS } from './keycode'
 import { wirelessKeys } from './wireless-keys'
 
@@ -63,8 +64,8 @@ const STATIC_OSM_ENTRIES: readonly CatalogEntry[] = MOD_FLAGS.map(([flag, , , co
     id: `OSM ${code}`,
     label: `OSM ${label}`,
     sub: qualifier,
-    action: { Single: { OneShotModifier: { ...NO_MODIFIERS, [flag]: true } } } satisfies KeyAction,
-    title: `One-shot ${hidName(code)}`,
+    action: sticky({ Modifier: { ...NO_MODIFIERS, [flag]: true } }),
+    title: `Sticky ${hidName(code)}`,
   }
 })
 const STATIC_SPECIAL_ENTRIES: readonly CatalogEntry[] = [
@@ -120,14 +121,17 @@ export function actionCatalog(
     ['MO', l => ({ LayerOn: l }), l => `Hold for layer ${l}`],
     ['TG', l => ({ LayerToggle: l }), l => `Toggle layer ${l}`],
     ['TO', l => ({ LayerToggleOnly: l }), l => `Activate only layer ${l}`],
-    ['OSL', l => ({ OneShotLayer: l }), l => `One-shot layer ${l}`],
+    ['OSL', l => ({ LayerOn: l }), l => `Sticky layer ${l}`],
     ['DF', l => ({ DefaultLayer: l }), l => `Default layer ${l}`],
     ['PDF', l => ({ PersistentDefaultLayer: l }), l => `Persistent default layer ${l}`],
     ['LOFF', l => ({ LayerOff: l }), l => `Turn layer ${l} off`],
   ]
   for (const [prefix, makeAction, makeTitle] of layerSpecs) {
     if (prefix === 'PDF' && !caps?.storage_enabled) continue
-    for (let l = 0; l < numLayers; l++) layerEntries.push(act(`${prefix} ${l}`, makeAction(l), makeTitle(l)))
+    for (let l = 0; l < numLayers; l++) {
+      const entry = act(`${prefix} ${l}`, makeAction(l), makeTitle(l))
+      layerEntries.push(prefix === 'OSL' ? { ...entry, action: sticky(makeAction(l)) } : entry)
+    }
   }
   if (numLayers > 1) layerEntries.push(act('TriLower', 'TriLayerLower'))
   if (numLayers > 2) layerEntries.push(act('TriUpper', 'TriLayerUpper'))

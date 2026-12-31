@@ -1,7 +1,8 @@
+import { DEFAULT_STICKY_PROFILE } from './action-eq'
 import { toast } from './toast.svelte'
 
 export type ScreenId
-  = | 'keymap' | 'macros' | 'combos' | 'morse' | 'forks' | 'tester'
+  = | 'keymap' | 'macros' | 'combos' | 'morse' | 'sticky' | 'forks' | 'tester'
     | 'device' | 'settings'
 
 export const SCREENS = [
@@ -9,6 +10,7 @@ export const SCREENS = [
   { id: 'macros', icon: 'rmk:zap', label: 'Macros' },
   { id: 'combos', icon: 'rmk:blend', label: 'Combos' },
   { id: 'morse', icon: 'rmk:morse', label: 'Morse' },
+  { id: 'sticky', icon: 'rmk:pin', label: 'Sticky' },
   { id: 'forks', icon: 'rmk:split', label: 'Fork' },
   { id: 'tester', icon: 'rmk:activity', label: 'Key test' },
   { id: 'device', icon: 'rmk:cpu', label: 'Keyboard' },
@@ -39,11 +41,17 @@ class ScreenState {
 
   profileView = $state<ProfileView>('default')
   profileTrigger = $state<HTMLElement>()
+  stickyProfile = $state(DEFAULT_STICKY_PROFILE)
 
   openProfile(view: ProfileView) {
     this.profileView = view
     this.profileTrigger = document.querySelector<HTMLElement>('.profile-select[aria-expanded=true]')
       ?? (document.activeElement instanceof HTMLElement ? document.activeElement : document.body)
+  }
+
+  openStickyProfile(id: number) {
+    this.stickyProfile = id
+    this.go('sticky')
   }
 
   go(id: ScreenId) { this.current = id }

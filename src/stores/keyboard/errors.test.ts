@@ -111,7 +111,7 @@ describe('explainKeyboardError', () => {
   it('explains how to resolve a version mismatch', () => {
     const message = 'protocol version mismatch: firmware speaks v0.2, this tool speaks v0.3. Update the firmware or the tool so both speak the same version.'
     const help = explainKeyboardError(toKeyboardError(named('VersionMismatch', message)))
-    expect(help).toEqual({ title: 'Firmware and app versions don’t match', hint: 'Update RMK GUI or the keyboard firmware.' })
+    expect(help).toEqual({ title: 'Firmware and app versions don’t match', hint: 'Build the keyboard firmware from RMK’s main branch, or update RMK GUI.' })
   })
 
   it('keeps unknown native and web error details out of connection hints', () => {

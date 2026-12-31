@@ -207,6 +207,9 @@ count), and a failed write leaves the earlier pages applied.
 |--------|-----------|---------|
 | `get_behavior` | `()` | `BehaviorConfig` |
 | `set_behavior` | `(config: BehaviorConfig)` | `()` |
+| `get_sticky_profile` | `(index: u8)` | `StickyProfile` |
+| `set_sticky_profile` | `(index: u8, config: StickyProfile)` | `()` |
+| `get_key_group_pool_usage` | `()` | `u16` |
 
 ### Status
 
@@ -218,7 +221,7 @@ count), and a failed write leaves the earlier pages applied.
 | `get_led_indicator` | `()` | `LedIndicator` |
 | `get_peripheral_status` | `(slot: u8)` | `PeripheralStatus` |
 | `get_wpm` | `()` | `u16` |
-| `get_sleep_state` | `()` | `bool` |
+| `get_sleep_state` | `()` | `SleepState` |
 
 `get_matrix_state` requires an unlocked keyboard. `get_battery_status` works over any transport. `get_peripheral_status` requires `is_split`.
 

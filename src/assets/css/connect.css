@@ -197,6 +197,7 @@
 }
 .connect-quiet:hover:enabled { color: var(--control-ink); }
 .connect-quiet:disabled { opacity: 0.45; cursor: default; }
+@utility connect-note { margin: 26px 0 0; font: 400 12px/17px var(--font-sans); color: var(--label-ink); text-align: center; }
 
 @media (max-width: 500px) {
   .connect-page { padding: 14px; }
