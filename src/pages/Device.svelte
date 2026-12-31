@@ -330,6 +330,9 @@
       <span class='readout'>RMK {firmwareVersion(device).replace(/^v/, '')} · Rynk {device?.version.major}.{device?.version.minor}</span>
     </FieldRow>
     {#if !keyboardStore.isDemo}
+      <FieldRow label='Firmware update'>
+        <Button disabled={!!pending || keyboardStore.writing || deviceStore.connecting !== null} onclick={() => deviceStore.openFirmware()}>Update…</Button>
+      </FieldRow>
       <FieldRow label='Restart keyboard'><Button onclick={reboot}>Restart</Button></FieldRow>
       {#if caps?.storage_enabled}
         <FieldRow label='Reset stored settings'>

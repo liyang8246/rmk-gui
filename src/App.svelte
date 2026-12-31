@@ -1,6 +1,7 @@
 <script module lang='ts'>
   import { lazy } from './lib/lazy'
 
+  const firmware = lazy(() => import('./pages/Firmware.svelte').then(m => m.default))
   const workspace = lazy(() => import('./components/Workspace.svelte').then(m => m.default))
 </script>
 
@@ -66,7 +67,7 @@
   function protectSession() {
     const lock = keyboardStore.status?.lockStatus
     const unlocked = lock && !lock.locked && lock.key_positions.length > 0
-    if (!unlocked && !keyboardStore.writing && !screens.pendingText()) return
+    if (!deviceStore.firmwareBusy && !unlocked && !keyboardStore.writing && !screens.pendingText()) return
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault()
       if (unlocked) toast.warning('Lock or disconnect the keyboard before leaving.')
@@ -88,6 +89,10 @@
   if (isTauri()) {
     void import('@tauri-apps/api/event').then(({ listen, emit }) =>
       listen('close-keyboard', async () => {
+        if (deviceStore.firmwareBusy) {
+          toast.warning('Wait for the firmware update to finish.')
+          return emit('keyboard-closed', false)
+        }
         if (!screens.canLeaveKeyboard('after-writes')) return emit('keyboard-closed', false)
         const input = document.activeElement
         if (input instanceof HTMLInputElement && !input.reportValidity()) return emit('keyboard-closed', false)
@@ -111,7 +116,16 @@
   data-macos={macTitlebar || undefined}
   data-inactive={inactive || undefined}
 >
-  {#if showWorkspace}
+  {#if deviceStore.firmware}
+    {#await firmware() then Firmware}
+      <Firmware />
+    {:catch}
+      <div class='m-auto flex items-center gap-3' role='alert'>
+        Could not load firmware updates.
+        <Button onclick={() => deviceStore.closeFirmware()}>Back to keyboards</Button>
+      </div>
+    {/await}
+  {:else if showWorkspace}
     {#await workspace() then WorkspaceView}
       {#key workspaceKey}
         <WorkspaceView />

@@ -1,6 +1,8 @@
 @import 'tailwindcss' source(none);
 @source '../../App.svelte';
 @source '../../pages/Connect.svelte';
+@source '../../pages/Firmware.svelte';
+@source '../../components/FirmwarePublisher.svelte';
 @source '../../components/CrystalLogo.svelte';
 @source '../../components/ui/Button.svelte';
 @source '../../components/ui/Icon.svelte';

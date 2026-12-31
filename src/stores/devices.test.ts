@@ -23,7 +23,7 @@ vi.mock('../rynk', () => ({
 }))
 vi.mock('./keyboard', async () => ({
   ...await import('./keyboard/errors'),
-  keyboardStore: { connection: { phase: 'connected' }, initStore, reboot, resetStore },
+  keyboardStore: { connection: { phase: 'connected' }, initStore, reboot, resetStore, disconnect: vi.fn() },
 }))
 
 const connection: ConnectedDevice = {
@@ -90,6 +90,8 @@ it.each([false, true])('keeps the session while macro text is pending (saving %s
   await store.connect(replacement)
   await store.pick('hid')
   await store.disconnect()
+  await store.openFirmware()
+  expect(store.firmware).toBeNull()
   expect(replacement.connect).not.toHaveBeenCalled()
   expect(requestHid).not.toHaveBeenCalled()
   expect(resetStore).not.toHaveBeenCalled()
@@ -345,4 +347,31 @@ it('clears the startup disconnect preference after a keyboard is chosen', async 
 
   expect(localStorage.removeItem).toHaveBeenCalledWith('rmk-stay-disconnected')
   expect(chosen.connect).toHaveBeenCalledOnce()
+})
+
+it('releases the editor before updating and prevents other opens while updating', async () => {
+  const { keyboardStore } = await import('./keyboard')
+  const device = row('usb', 'active')
+  const store = await listed([device])
+  discover.mockResolvedValue([device])
+  await store.connect(device)
+  expect(store.connectedId).toBe(device.id)
+  let finish!: () => void
+  vi.mocked(keyboardStore.disconnect).mockReturnValueOnce(new Promise(resolve => finish = resolve))
+  const opening = store.openFirmware()
+  expect(store.firmware).toBeNull()
+  finish()
+  await opening
+  expect(store.firmware?.transport).toBe(device)
+  expect(store.connectedId).toBeNull()
+  await store.connect(device)
+  await store.pick('hid')
+  expect(device.connect).toHaveBeenCalledOnce()
+  expect(requestHid).not.toHaveBeenCalled()
+  store.firmwareBusy = true
+  store.closeFirmware()
+  expect(store.firmware).not.toBeNull()
+  store.firmwareBusy = false
+  store.closeFirmware()
+  expect(store.firmware).toBeNull()
 })

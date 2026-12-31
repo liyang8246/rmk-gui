@@ -243,6 +243,9 @@
     {:else}
       <Button disabled={busy} onclick={startDemo}>Try a demo keyboard</Button>
     {/if}
+    {#if !trigger}
+      <Button disabled={busy || deviceStore.firstScan} onclick={() => deviceStore.openFirmware()}>Firmware update</Button>
+    {/if}
     {#if canPick && found.length > 0}
       <Button variant='outline' disabled={busy} onclick={() => deviceStore.pick(PICKS[method])}>
         <Icon icon='rmk:plus' width={13} />
@@ -297,7 +300,7 @@
         <h1 class='sr-only'>Connect your keyboard</h1>
         <div class='connect-hero'>
           <CrystalLogo />
-          <p class='connect-note'>RMK GUI now supports only firmware built from RMK’s main branch.</p>
+          <p class='connect-note'>Keyboard editing requires firmware from RMK’s main branch.</p>
         </div>
         {@render devices()}
       </div>
