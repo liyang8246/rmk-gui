@@ -185,7 +185,7 @@
           {/if}
         {/each}
       </div>
-    {:else if deviceStore.scanning}
+    {:else if deviceStore.firstScan}
       <div class='connect-stack'>
         <div class='connect-skeleton' role='status' aria-live='polite'>
           <span class='connect-strip-ic connect-skeleton-ic' aria-hidden='true'>
@@ -297,9 +297,9 @@
         <h1 class='sr-only'>Connect your keyboard</h1>
         <div class='connect-hero'>
           <CrystalLogo />
+          <p class='connect-note'>RMK GUI now supports only firmware built from RMK’s main branch.</p>
         </div>
         {@render devices()}
-        <p class='connect-note'>RMK GUI now supports only firmware built from RMK’s main branch.</p>
       </div>
     </section>
   </div>

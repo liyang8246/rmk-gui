@@ -37,7 +37,7 @@
 }
 .desktop-shell.connect-shell { position: absolute; inset: 0; grid-template-columns: minmax(0, 1fr); }
 @utility connect-page {
-  @apply grid place-items-center;
+  @apply grid justify-items-center items-start;
   margin: var(--frame-inset);
   @apply p-[26px] overflow-y-auto;
 }
@@ -45,8 +45,10 @@
   background-image: linear-gradient(155deg, color-mix(in srgb, var(--surface), #fefdfb var(--warmth)),
     color-mix(in srgb, var(--surface), #fcfbf9 var(--warmth)) 60%, color-mix(in srgb, var(--surface), #faf9f7 var(--warmth)));
 }
-@utility connect-inner { width: min(100%, 524px); min-width: 0; margin-top: -2vh; }
-@utility connect-hero { display: flex; justify-content: center; margin-bottom: 34px; }
+/* Anchored to the window so the logo stays put when the keyboard list changes height. */
+@utility connect-inner { width: min(100%, 524px); min-width: 0; margin-top: max(0px, 50vh - 210px); }
+@utility connect-hero { display: flex; flex-direction: column; align-items: center; gap: 18px; margin-bottom: 34px; }
+@utility connect-note { font: 400 13px/18px var(--font-sans); color: var(--label-ink); text-align: center; text-wrap: balance; }
 @utility connect-bar {
   @apply flex flex-wrap items-center justify-between;
   gap: 8px 12px;
@@ -61,9 +63,10 @@
   cursor: pointer;
 }
 .connect-refresh:hover:enabled { color: var(--control-ink); }
-.connect-refresh:disabled { opacity: 0.45; cursor: default; }
+.connect-refresh:disabled { cursor: default; }
+.connect-refresh:disabled:not([data-scanning]) { opacity: 0.45; }
 @media (prefers-reduced-motion: no-preference) {
-  .connect-refresh[data-scanning] svg { animation: connect-spin 0.9s linear infinite; }
+  .connect-refresh[data-scanning] svg { animation: connect-spin 0.9s linear 0.15s infinite; }
 }
 @keyframes connect-spin {
   to { transform: rotate(360deg); }
@@ -197,7 +200,6 @@
 }
 .connect-quiet:hover:enabled { color: var(--control-ink); }
 .connect-quiet:disabled { opacity: 0.45; cursor: default; }
-@utility connect-note { margin: 26px 0 0; font: 400 12px/17px var(--font-sans); color: var(--label-ink); text-align: center; }
 
 @media (max-width: 500px) {
   .connect-page { padding: 14px; }

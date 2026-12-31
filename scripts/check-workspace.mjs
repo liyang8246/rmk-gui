@@ -33,6 +33,23 @@ async function checkWorkspace(page) {
         && rect.left - ring >= strip.left && rect.right + ring <= strip.right
     }), `The ${name} focus ring must fit inside the scrollport`)
   }
+  await page.locator('.connect-picker-hairline').waitFor()
+  const switchMethod = name => page.evaluate(async (name) => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+    const seen = new Set()
+    const record = () => seen.add(`${document.querySelector('.connect-hero').getBoundingClientRect().top} ${document.querySelector('.connect-region').firstElementChild.className}`)
+    record()
+    const tab = [...document.querySelectorAll('.connect-tools [role=radio]')].find(node => node.textContent.trim() === name)
+    tab.click()
+    for (let i = 0; i < 20; i++) {
+      await frame()
+      record()
+    }
+    return { checked: tab.getAttribute('aria-checked'), states: seen.size }
+  }, name)
+  for (const name of ['Bluetooth', 'USB'])
+    assert.deepEqual(await switchMethod(name), { checked: 'true', states: 1 }, `Switching to ${name} should not move or replace the page`)
+
   await button('Try a demo keyboard').click()
   await key('MO 1').click()
   await category('Layer')
