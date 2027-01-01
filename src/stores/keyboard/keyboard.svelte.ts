@@ -1,6 +1,7 @@
 import type { Result } from 'neverthrow'
 import type { KeyboardBackup } from '../../lib/backup'
 import type {
+  AutoMouseLayer,
   BehaviorConfig,
   Combo,
   ConnectedDevice,
@@ -19,7 +20,8 @@ import type { KeyboardError } from './errors'
 import type { ConnectionState, KeyboardConfig, KeyboardDevice, KeyboardStatus } from './types'
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow'
 import { DEFAULT_STICKY_PROFILE } from '../../lib/action-eq'
-import { keyGroupFits, stickyGroupEntries } from '../../lib/key-groups'
+import { sameDevice } from '../../lib/auto-mouse'
+import { keyGroupFits } from '../../lib/key-groups'
 import { validateMacro } from '../../lib/macro-validate'
 import { loadTapHoldProfileIds, referencedProfileIds, saveTapHoldProfileIds, tapHoldProfileId } from '../../lib/morse-profiles'
 import { stickyProfile } from '../../lib/sticky'
@@ -155,15 +157,14 @@ async function fetchConfig(
   const [behavior, defaultLayer] = initial ?? await readGroup(client, () => client.get_behavior(), () => client.get_default_layer())
   const keymap = await fetchKeymap(client, caps)
   const encoders = await fetchEncoders(client, caps)
-  const [combos, morses, stickyDefault, groupEntries] = await readGroup(
+  const [combos, morses, stickyDefault] = await readGroup(
     client,
     () => client.read_all_combos(),
     () => client.read_all_morses(),
     () => client.get_sticky_profile(DEFAULT_STICKY_PROFILE),
-    () => client.get_key_group_pool_usage(),
   )
   const stickyProfiles = await readSlots(client, caps.max_sticky_profiles, i => client.get_sticky_profile(i))
-  const keyGroupReserved = groupEntries - stickyGroupEntries({ stickyDefault, stickyProfiles })
+  const autoMouseLayers = await readSlots(client, caps.num_auto_mouse_layers, i => client.get_auto_mouse_layer(i))
   const forks = await readSlots(client, caps.max_forks, async (i) => {
     try {
       return await client.get_fork(i)
@@ -176,7 +177,7 @@ async function fetchConfig(
     }
   })
   const macros = await readSlots(client, caps.max_macros, i => client.read_macro(i))
-  return { behavior, combos, defaultLayer, encoders, forks, keyGroupReserved, keymap, macros, morses, stickyDefault, stickyProfiles }
+  return { autoMouseLayers, behavior, combos, defaultLayer, encoders, forks, keymap, macros, morses, stickyDefault, stickyProfiles }
 }
 
 async function fetchStatus(client: RynkClient, caps: DeviceCapabilities): Promise<KeyboardStatus> {
@@ -777,6 +778,23 @@ class KeyboardStoreClass {
     })
   }
 
+  setAutoMouseLayer(index: number, entry: AutoMouseLayer): ResultAsync<void, KeyboardError> {
+    const caps = this.#device?.capabilities
+    if (!this.#config || !caps) return this.rejectWrite('not connected')
+    const entries = this.#config.autoMouseLayers
+    const before = entries[index]
+    if (!before) return this.rejectWrite(`auto mouse layer ${index} out of range`)
+    // The firmware would silently use only the first entry for a device.
+    if (entries.some((other, i) => i !== index && sameDevice(other, entry))) return this.rejectWrite('This device already has auto mouse settings.')
+    if (!keyGroupFits(this.#config, caps, before.deactivate_except, entry.deactivate_except)) return this.rejectWrite(KEY_GROUP_FULL)
+
+    return this.runMutation({
+      matches: async (c, snapshot) => sameRecord(await c.get_auto_mouse_layer(index), snapshot.autoMouseLayers[index]),
+      update: ({ autoMouseLayers }) => ({ autoMouseLayers: replaceAt(autoMouseLayers, index, entry) }),
+      call: c => c.set_auto_mouse_layer(index, entry),
+    })
+  }
+
   lock(): ResultAsync<void, KeyboardError> {
     return this.runCommand(async (c) => {
       await c.lock()
@@ -828,7 +846,10 @@ class KeyboardStoreClass {
           return err({ type: 'invalid', cause: 'Keyboard settings changed. Select the backup again to review the new adjustments.' })
         try {
           await c.set_behavior(config.behavior)
-          for (const { index, profile } of config.stickyWrites) await c.set_sticky_profile(index, profile)
+          for (const write of config.keyGroupWrites) {
+            if ('profile' in write) await c.set_sticky_profile(write.index, write.profile)
+            else await c.set_auto_mouse_layer(write.index, write.entry)
+          }
           await c.set_default_layer(config.defaultLayer)
           await c.write_all_keymap(config.keymap.flat(2))
           await c.write_all_combos(config.combos)

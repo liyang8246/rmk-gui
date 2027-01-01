@@ -209,6 +209,8 @@ count), and a failed write leaves the earlier pages applied.
 | `set_behavior` | `(config: BehaviorConfig)` | `()` |
 | `get_sticky_profile` | `(index: u8)` | `StickyProfile` |
 | `set_sticky_profile` | `(index: u8, config: StickyProfile)` | `()` |
+| `get_auto_mouse_layer` | `(index: u8)` | `AutoMouseLayer` |
+| `set_auto_mouse_layer` | `(index: u8, config: AutoMouseLayer)` | `()` |
 | `get_key_group_pool_usage` | `()` | `u16` |
 
 ### Status

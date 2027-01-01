@@ -72,8 +72,7 @@
       return
     }
     const { info, capabilities, layout } = currentDevice
-    const { keyGroupReserved: _, ...config } = snapshot.value
-    const contents = JSON.stringify({ device: { info, capabilities, layout }, config }, null, 2)
+    const contents = JSON.stringify({ device: { info, capabilities, layout }, config: snapshot.value }, null, 2)
     if (isTauri()) {
       try {
         const name = await invoke<string>('save_backup', { contents })

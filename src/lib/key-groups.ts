@@ -14,15 +14,12 @@ export const KEY_GROUPS: readonly (readonly [keyof BuiltinKeyGroup, string])[] =
   ['right_hand', 'Right hand'],
 ]
 
-type GroupConfig = Pick<KeyboardConfig, 'keyGroupReserved' | 'stickyDefault' | 'stickyProfiles'>
+type GroupConfig = Pick<KeyboardConfig, 'autoMouseLayers' | 'stickyDefault' | 'stickyProfiles'>
 type GroupLimits = Pick<DeviceCapabilities, 'key_group_pool_size' | 'max_key_group_items'>
 
-export function stickyGroupEntries({ stickyDefault, stickyProfiles }: Pick<GroupConfig, 'stickyDefault' | 'stickyProfiles'>): number {
-  return [stickyDefault, ...stickyProfiles].reduce((sum, { ignore }) => sum + ignore.keys.length, 0)
-}
-
-export function keyGroupRoom(config: GroupConfig, limits: GroupLimits): number {
-  return limits.key_group_pool_size - config.keyGroupReserved - stickyGroupEntries(config)
+export function keyGroupRoom({ autoMouseLayers, stickyDefault, stickyProfiles }: GroupConfig, limits: GroupLimits): number {
+  const groups = [...[stickyDefault, ...stickyProfiles].map(profile => profile.ignore), ...autoMouseLayers.map(entry => entry.deactivate_except)]
+  return groups.reduce((room, { keys }) => room - keys.length, limits.key_group_pool_size)
 }
 
 export function keyGroupFits(config: GroupConfig, limits: GroupLimits, before: KeyGroup, next: KeyGroup): boolean {

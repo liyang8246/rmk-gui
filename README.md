@@ -25,6 +25,7 @@ and macOS 10.15+ (intel/apple).
 - Concise and modern user interface, built with Svelte 5 and Tailwind CSS 4.
 - Connects to firmware speaking Rynk 0.4 over raw USB (WebUSB in the browser), BLE, and WebHID.
 - Edits sticky (one-shot) key profiles, including the keys each profile ignores.
+- Edits the auto mouse layers a keyboard is configured with.
 - Reaches a keyboard through an RMK BLE dongle, and binds the keys that pair the two.
 - Support for Windows, macOS, and Linux.
 

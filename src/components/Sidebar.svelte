@@ -29,7 +29,7 @@
   const lock = $derived(keyboardStore.status?.lockStatus)
   const lockable = $derived((lock?.key_positions.length ?? 0) > 0)
   const groups = [
-    { name: 'Keymap and actions', screens: ['keymap', 'combos', 'macros', 'morse', 'sticky', 'forks'] },
+    { name: 'Keymap and actions', screens: ['keymap', 'combos', 'macros', 'morse', 'sticky', 'mouse', 'forks'] },
     { name: 'Keyboard tools', screens: ['tester', 'device'] },
   ] as const satisfies readonly { name: string, screens: readonly ScreenId[] }[]
 
@@ -69,7 +69,7 @@
     {#each groups as group (group.name)}
       <div class='desktop-nav-group' role='group' aria-label={group.name}>
         {#each group.screens as id (id)}
-          {@render link(id)}
+          {#if id !== 'mouse' || device?.capabilities.num_auto_mouse_layers}{@render link(id)}{/if}
         {/each}
       </div>
     {/each}

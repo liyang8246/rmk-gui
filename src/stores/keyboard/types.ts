@@ -1,4 +1,5 @@
 import type {
+  AutoMouseLayer,
   BatteryStatus,
   BehaviorConfig,
   Combo,
@@ -40,8 +41,7 @@ export interface KeyboardDevice {
 }
 
 export interface KeyboardConfig {
-  // Shared key group entries held by auto mouse layers, which Rynk cannot read or edit yet.
-  keyGroupReserved: number
+  autoMouseLayers: AutoMouseLayer[]
   behavior: BehaviorConfig
   combos: Combo[]
   defaultLayer: number
