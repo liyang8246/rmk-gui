@@ -1,6 +1,6 @@
 import type { ConnectedDevice, TransportInfo } from '../rynk'
 import { okAsync } from 'neverthrow'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestHidDevice, WebHidLink } from '../rynk/web'
 
 const { discover, requestHid, keycodeTables, resetStore, initStore, reboot, notify } = vi.hoisted(() => ({
@@ -42,6 +42,9 @@ async function listed(rows: TransportInfo[]) {
   await deviceStore.scan()
   return deviceStore
 }
+
+// A cold import can outlast the per-test timeout on slow CI runners.
+beforeAll(async () => import('./devices.svelte'), 60_000)
 
 beforeEach(() => {
   vi.resetModules()
