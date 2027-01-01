@@ -19,6 +19,14 @@ safe distance.
 Go to the release page to download the corresponding installation package. Supports Windows (x64/x86), Linux (x64/arm64)
 and macOS 10.15+ (intel/apple).
 
+## Firmware updates
+
+Open **Firmware update** in the app or on the web and choose the publisher's signed `.rmkpack`. Keep both halves awake and follow the key prompts. RMK GUI checks the connected device, selects each inactive slot and verifies both halves after restart. Choosing the same package again resumes any unfinished roles. The app and each browser keep separate local caches. A missing cache triggers a full download.
+
+This requires compatible signed-update firmware on every role, a secure context with Ed25519 support and access to the keyboard. On the web, grant access over a supported Bluetooth, USB or HID connection. Use the app if the browser does not offer your connection.
+
+Keyboard makers can open **Publisher tools** to create or import a key, save an encrypted backup and sign a package locally. Keep the passphrase and backup separate. Build each role with the exported public key. For **First install**, verify the package with a separately trusted public key and use the board's provisioning method to install its initial images, state and compatible bootloader.
+
 ## Features
 
 - Based on Rust and Tauri2 frameworks.

@@ -13,11 +13,43 @@ use transport::{ble, tcp, usb, Sessions};
 
 #[tauri::command]
 fn save_backup(app: tauri::AppHandle, contents: String) -> Result<String, String> {
+    save_download(&app, "json", contents.as_bytes())
+}
+
+#[tauri::command]
+fn save_firmware(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let Some(file) = request
+        .headers()
+        .get("x-rmk-filename")
+        .and_then(|h| h.to_str().ok())
+    else {
+        return Err("Missing file name".into());
+    };
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected firmware bytes".into());
+    };
+    let name = match file {
+        "release.pub" | "keyboard.rmkpack" | "release.rmkkey" => file.to_owned(),
+        _ => match file.split_once('.') {
+            Some((role, ext @ ("state" | "bin"))) => {
+                let index: u8 = role.parse().map_err(|_| "Invalid keyboard role")?;
+                format!("{index}.{ext}")
+            }
+            _ => return Err("Invalid firmware file name".into()),
+        },
+    };
+    save_download(&app, &name, bytes)
+}
+
+fn save_download(app: &tauri::AppHandle, suffix: &str, contents: &[u8]) -> Result<String, String> {
     let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
-    let name = format!("RMK-{}.json", uuid::Uuid::new_v4());
+    let name = format!("RMK-{}.{}", uuid::Uuid::new_v4(), suffix);
     let path = downloads.join(&name);
     let mut file = std::fs::File::create_new(&path).map_err(|e| e.to_string())?;
-    if let Err(error) = file.write_all(contents.as_bytes()) {
+    if let Err(error) = file.write_all(contents) {
         drop(file);
         let _ = std::fs::remove_file(path);
         return Err(error.to_string());
@@ -118,6 +150,7 @@ fn main() {
             transport::rynk_close,
             transport::rynk_close_all,
             save_backup,
+            save_firmware,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

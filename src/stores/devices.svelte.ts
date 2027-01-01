@@ -47,6 +47,31 @@ class DeviceStoreClass {
   #booted = false
   #autoConnect = $state(true)
 
+  firmware = $state.raw<{ transport?: TransportInfo } | null>(null)
+  firmwareBusy = $state(false)
+
+  async openFirmware() {
+    if (this.#connecting || this.firstScan || this.firmware || !screens.canLeaveKeyboard()) return
+    const transport = this.#devices.find(d => d.id === this.connectedId)
+    this.#connecting = 'firmware'
+    try {
+      // The normal client must drain writes, lock and release its reader before OTA starts.
+      await keyboardStore.disconnect()
+      this.#connectedId = null
+      this.#rebootedDevice = undefined
+      this.firmware = { transport }
+    }
+    finally {
+      this.#connecting = null
+    }
+  }
+
+  closeFirmware() {
+    if (this.firmwareBusy) return
+    this.firmware = null
+    void this.scan()
+  }
+
   get method() { return this.#method ?? 'usb' }
 
   selectMethod(next: 'usb' | 'ble') {
@@ -144,7 +169,7 @@ class DeviceStoreClass {
   }
 
   async connect(info: TransportInfo): Promise<void> {
-    if (this.#connecting || !screens.canLeaveKeyboard()) return
+    if (this.firmware || this.#connecting || !screens.canLeaveKeyboard()) return
     savePreference(STAY_DISCONNECTED_KEY, null)
     this.#method = methodFor(info.kind)
     this.#connecting = info.id
@@ -199,7 +224,7 @@ class DeviceStoreClass {
 
   // Request the browser picker before the click loses user activation.
   async pick(kind: 'usb' | 'hid'): Promise<void> {
-    if (this.#connecting || !screens.canLeaveKeyboard()) return
+    if (this.firmware || this.#connecting || !screens.canLeaveKeyboard()) return
     this.#connecting = `web-${kind}`
     try {
       // The picker only grants access; the grant then joins the same list every
